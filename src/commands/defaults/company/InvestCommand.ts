@@ -36,6 +36,7 @@ export class InvestCommand extends CompanyCommand {
     }
 
     company.balance -= amount;
+    company.totalInvestment += amount;
     // TODO: 此算法可能待改进
     let increment = LargeCalc.multiply(amount,
       0.1 * (Calculation.getRandomNumber(100, 115) / 100) * (1 / (company.totalInvestment.toString().length - 2) ));
@@ -43,7 +44,6 @@ export class InvestCommand extends CompanyCommand {
       increment = 1n;
     }
     company.ipm += increment;
-    company.totalInvestment += amount;
     await company.save();
 
     sender.reply(`公司成功投资了 ${LargeCalc.toLocalized(amount)}枚钻石。
