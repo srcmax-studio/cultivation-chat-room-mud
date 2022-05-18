@@ -5,7 +5,7 @@ import { CompanyCommand } from './CompanyCommand.js'
 
 export class LookUpCompanyCommand extends CompanyCommand {
   constructor() {
-    super('查询公司');
+    super('查询公司', ['公司查询']);
   }
 
   override async onExecute(sender: CommandSender, company: Company): Promise<boolean> {
