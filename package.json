@@ -1,0 +1,44 @@
+{
+  "name": "cultivation-chat-room",
+  "version": "0.0.1",
+  "type": "module",
+  "engines": {
+    "node": ">=18",
+    "npm": ">=8"
+  },
+  "scripts": {
+    "build": "tsc",
+    "lint": "eslint \"examples/*.ts\" \"tests/*.ts\"",
+    "start": "echo 准备启动修真聊天群机器人服务... && npm run start:xp",
+    "start:confirm": "@cross-env NODE_OPTIONS=\"--no-warnings --loader=ts-node/esm\" node src/Main.ts",
+    "start:xp": "@cross-env WECHATY_PUPPET=wechaty-puppet-xp npm run start:confirm",
+    "start:pl": "@cross-env WECHATY_PUPPET=wechaty-puppet-padlocal npm run start:confirm"
+  },
+  "dependencies": {
+    "@types/node": "^17.0.32",
+    "dotenv": "^16.0.0",
+    "mariadb": "^3.0.0",
+    "qrcode-terminal": "^0.12.0",
+    "sequelize": "^6.19.0",
+    "wechaty": "^1.18.1",
+    "wechaty-cqrs": "^0.7.5",
+    "wechaty-puppet-padlocal": "^1.11.13",
+    "wechaty-puppet-xp": "^1.11.9"
+  },
+  "devDependencies": {
+    "@chatie/eslint-config": "^1.0.4",
+    "@chatie/git-scripts": "^0.6.2",
+    "@chatie/tsconfig": "^4.6.3",
+    "@types/xml2js": "^0.4.9",
+    "check-node-version": "^4.2.1",
+    "cross-env": "^7.0.3",
+    "is-pr": "^2.0.0",
+    "ts-node": "^10.7.0",
+    "wechaty-puppet-mock": "^1.18.2"
+  },
+  "git": {
+    "scripts": {
+      "pre-push": "npx git-scripts-pre-push"
+    }
+  }
+}
