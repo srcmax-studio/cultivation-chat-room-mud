@@ -18,6 +18,10 @@ export class Calculation {
     return /^\d+$/.test(value);
   }
 
+  static testNumber(value: number) {
+    return value && value < Number.MAX_SAFE_INTEGER;
+  }
+
   /**
    * 取 Crash 游戏最高乘积
    * 仅支持 Node.js 18 及更新版本

@@ -1,6 +1,7 @@
 import { Command } from '../Command.js'
 import type { CommandSender } from '../../CommandSender.js'
 import { Consumable } from '../../inventory/Consumable.js'
+import { Calculation } from '../../util/Calculation.js'
 
 export class ConsumeCommand extends Command {
   constructor() {
@@ -13,7 +14,7 @@ export class ConsumeCommand extends Command {
       return false;
     }
     let amount = +(args.shift() ?? 1);
-    if (! amount) {
+    if (! Calculation.testNumber(amount)) {
       return false;
     }
 

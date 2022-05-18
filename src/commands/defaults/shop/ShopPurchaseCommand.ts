@@ -2,6 +2,7 @@ import { Command } from '../../Command.js'
 import type { CommandSender } from '../../../CommandSender.js'
 import ShopItems from '../../../../resources/ShopItems.js'
 import { LargeCalc } from '../../../util/LargeCalc.js'
+import { Calculation } from '../../../util/Calculation.js'
 
 export class ShopPurchaseCommand extends Command {
   constructor() {
@@ -14,7 +15,7 @@ export class ShopPurchaseCommand extends Command {
       return false;
     }
     const amount = +(args.shift() ?? 1);
-    if (! amount) {
+    if (! Calculation.testNumber(amount)) {
       return false;
     }
 
