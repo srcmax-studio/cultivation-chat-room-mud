@@ -6,6 +6,7 @@ import Util from '../util/Util.js'
 export class Company extends Model {
   declare name: string;
   declare balance: bigint;
+  declare totalInvestment: bigint;
   /**
    * Income per minute(每秒收入)
    */
@@ -34,6 +35,13 @@ export class Company extends Model {
         defaultValue: '100',
         get() {
           return BigInt(this.getDataValue('balance'));
+        }
+      },
+      totalInvestment: {
+        type: DataTypes.TEXT('long'),
+        defaultValue: '0',
+        get() {
+          return BigInt(this.getDataValue('totalInvestment'));
         }
       },
       ipm: {
