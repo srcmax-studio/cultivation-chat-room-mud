@@ -1,5 +1,11 @@
 import { Food } from '../Food.js'
 
+export class GeneralFood extends Food {
+  constructor(name: string, potency: number, amount = 1, unit = '个') {
+    super(name, unit, potency, amount);
+  }
+}
+
 export class Bread extends Food {
   constructor(amount = 1) {
     super('面包', '个', 10, amount);

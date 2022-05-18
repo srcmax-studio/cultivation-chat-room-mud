@@ -13,6 +13,9 @@ export class ConsumeCommand extends Command {
       return false;
     }
     let amount = +(args.shift() ?? 1);
+    if (! amount) {
+      return false;
+    }
 
     const user = sender.user;
     const inventory = user.inventory;
