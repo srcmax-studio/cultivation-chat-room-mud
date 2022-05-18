@@ -38,7 +38,7 @@ export class InvestCommand extends CompanyCommand {
     company.balance -= amount;
     // TODO: 此算法可能待改进
     let increment = LargeCalc.multiply(amount,
-      0.01 * (Calculation.getRandomNumber(100, 115) / 100) * (1 / (company.totalInvestment.toString().length - 2) ));
+      0.1 * (Calculation.getRandomNumber(100, 115) / 100) * (1 / (company.totalInvestment.toString().length - 2) ));
     if (increment < 1n) {
       increment = 1n;
     }
