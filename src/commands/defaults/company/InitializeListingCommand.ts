@@ -71,7 +71,7 @@ export class InitializeListingCommand extends CompanyCommand {
     company.listed = boardId;
     await company.save();
 
-    sender.reply(`恭喜！您的公司 ${company.name} 已花费 ${LargeCalc.toLocalized(cost)} 在 ${board} 上市。`);
+    sender.reply(`恭喜！您的公司 ${company.name} 已花费 ${LargeCalc.toLocalized(cost)} 在 ${company.listedOn()} 上市。`);
     return true;
   }
 }
