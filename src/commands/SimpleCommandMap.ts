@@ -23,6 +23,7 @@ import { LookUpCompanyCommand } from './defaults/company/LookUpCompanyCommand.js
 import { InitializeListingCommand } from './defaults/company/InitializeListingCommand.js'
 import { InvestCommand } from './defaults/company/InvestCommand.js'
 import { UpgradeDepartmentCommand } from './defaults/company/UpgradeDepartmentCommand.js'
+import { UpgradeClaimCapacityCommand } from './defaults/company/UpgradeClaimCapacityCommand.js'
 
 export class SimpleCommandMap extends CommandMap {
   constructor() {
@@ -54,7 +55,8 @@ export class SimpleCommandMap extends CommandMap {
       new CompanyHelpCommand(),
       new InitializeListingCommand(),
       new InvestCommand(),
-      new UpgradeDepartmentCommand()
+      new UpgradeDepartmentCommand(),
+      new UpgradeClaimCapacityCommand()
     ]) {
       // @ts-ignore
       this.register(command);

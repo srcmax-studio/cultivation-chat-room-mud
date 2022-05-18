@@ -69,6 +69,7 @@ export class CompanyHelpCommand extends HelpCommand {
   根据您的公司规模，每次投资都可能使公司的基础收入有所提升。
 
   使用 部门升级 <部门名称> 升级您的部门。您的公司部门等级越高，就能为公司带来越高的收入加成。
+  使用 容量升级 升级您的公司待结算收入容量。
 
   若您的公司账户上已积累了 ${LargeCalc.toLocalized(Configurations.COMPANY_LIST_REQUIREMENT)} 钻石，则可以挂牌上市。
   上市后，您的公司将立刻获得 +100% 恒定收入加成。
