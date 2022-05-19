@@ -2,6 +2,8 @@ import { Consumable } from './Consumable.js'
 import type { CommandSender } from '../CommandSender.js'
 
 export class Food extends Consumable {
+  override readonly usageVerb = '吃';
+
   readonly potency: number;
 
   constructor(name: string, unit: string, potency: number, amount = 1) {

@@ -1,6 +1,4 @@
 import { Calculation } from './Calculation.js'
-import type { Consumable } from '../inventory/Consumable.js'
-import { Food } from '../inventory/Food.js'
 import type { Command } from '../commands/Command.js'
 import { AdminCommand } from '../commands/admin/AdminCommand.js'
 
@@ -22,10 +20,6 @@ export default class {
    */
   static getMinutesPassed(date: Date): number {
     return Math.floor((new Date().getTime() - date.getTime()) / 60000);
-  }
-
-  static isConsumableFood(consumable: Consumable): boolean {
-    return consumable instanceof Food;
   }
 
   static isCommandAdminCommand(command: Command): boolean {
