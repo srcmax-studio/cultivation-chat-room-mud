@@ -77,7 +77,6 @@ examples/.pki
 log
 /*.jpg
 .env
-.env.*
 data/
 examples/
 tests/
