@@ -26,6 +26,12 @@ export abstract class StarCard extends Consumable {
 
 export class MVPStarCard extends StarCard {
   constructor(amount = 1) {
-    super("MVP加星卡", 1 , amount);
+    super("MVP加星卡", 1, amount);
+  }
+}
+
+export class ShopStarCard extends StarCard {
+  constructor(amount = 1) {
+    super("加星卡", 1, amount);
   }
 }

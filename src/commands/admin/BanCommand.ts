@@ -12,7 +12,7 @@ export class BanCommand extends AdminCommand {
       return true;
     }
 
-    const mentionList = await sender.message.mentionList();
+    const mentionList = sender.mentions;
     let contact = mentionList.pop();
     if (! contact) {
       return false;

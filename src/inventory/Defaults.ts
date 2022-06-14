@@ -4,7 +4,8 @@
 // 若未在此到处，则动态创建该物品将报错：TypeError: defaultItems[itemStack.clazz] is not a constructor
 
 
-export { MicroDiamondCard, SmallDiamondCard } from './defaults/DiamondCard.js';
+export * from './defaults/DiamondCard.js';
 export * from './defaults/Foods.js';
-export { MVPStarCard } from './defaults/StarCard.js';
+export * from './defaults/StarCard.js';
 export { MealBox } from './defaults/MealBox.js';
+export * from './defaults/Books.js'

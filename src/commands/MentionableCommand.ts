@@ -1,6 +1,5 @@
 import { Command } from './Command.js'
 import type { CommandSender } from '../CommandSender.js'
-import type { ContactInterface } from 'wechaty/dist/esm/src/user-modules/contact.js'
 import { User } from '../models/User.js'
 
 /**
@@ -8,7 +7,7 @@ import { User } from '../models/User.js'
  */
 export abstract class MentionableCommand extends Command {
   override async execute(sender: CommandSender, args: string[]): Promise<void> {
-    const mentionList = await sender.message.mentionList();
+    const mentionList = sender.mentions;
     if (mentionList.length !== 1) {
       sender.reply(this.usage);
       return;
@@ -32,6 +31,6 @@ export abstract class MentionableCommand extends Command {
   }
 
   // @ts-ignore
-  abstract override onExecute(sender: CommandSender, mentionedContact: ContactInterface, mentionedUser: User, args: string[])
+  abstract override onExecute(sender: CommandSender, mentionedContact: any, mentionedUser: User, args: string[])
     : boolean | Promise<boolean>;
 }

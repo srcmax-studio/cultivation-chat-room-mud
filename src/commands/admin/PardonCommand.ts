@@ -12,11 +12,11 @@ export class PardonCommand extends AdminCommand {
       return true;
     }
 
-    const mentionList = await sender.message.mentionList();
+    const mentionList = sender.mentions;
     let contact = mentionList.pop();
     let userId;
     if (! contact) {
-      userId = sender.message.talker().id;
+      userId = sender.data.msg.author.id;
     } else {
       userId = contact.id;
     }

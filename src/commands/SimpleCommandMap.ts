@@ -27,12 +27,18 @@ import { UpgradeClaimCapacityCommand } from './defaults/company/UpgradeClaimCapa
 import { CompanyClaimCommand } from './defaults/company/CompanyClaimCommand.js'
 import { ShopListCommand } from './defaults/shop/ShopListCommand.js'
 import { ShopPurchaseCommand } from './defaults/shop/ShopPurchaseCommand.js'
+import { StudyCommand } from './defaults/education/StudyCommand.js'
+import { TutorCommand } from './defaults/education/TutorCommand.js'
+import { CheatCommand } from './admin/CheatCommand.js'
 
 export class SimpleCommandMap extends CommandMap {
   constructor() {
     super();
 
     for (const command of [
+      // Admin
+      new CheatCommand(),
+
       new PingCommand(),
       new SyncModelCommand(),
       new ClaimDailyReward(),
@@ -66,7 +72,11 @@ export class SimpleCommandMap extends CommandMap {
 
       // Shop
       new ShopListCommand(),
-      new ShopPurchaseCommand()
+      new ShopPurchaseCommand(),
+
+      // Study
+      new StudyCommand(),
+      new TutorCommand()
     ]) {
       // @ts-ignore
       this.register(command);

@@ -1,7 +1,6 @@
 import type { CommandSender } from '../../CommandSender.js'
 import { MentionableCommand } from '../MentionableCommand.js'
 import type { User } from '../../models/User.js'
-import type { ContactInterface } from 'wechaty/dist/esm/src/user-modules/contact.js'
 import { Calculation } from '../../util/Calculation.js'
 import { GoldTransaction } from '../../models/GoldTransaction.js'
 import Configurations from '../../../resources/Configurations.js'
@@ -11,7 +10,7 @@ export class TransferCommand extends MentionableCommand {
     super('转账',[], '@转账对象 转账 <金额>')
   }
 
-  override async onExecute(sender: CommandSender, mentionedContact: ContactInterface,
+  override async onExecute(sender: CommandSender, mentionedContact: any,
                                     mentionedUser: User, args: string[]): Promise<boolean> {
     const amount = args.shift();
     if (! amount) {
@@ -45,8 +44,8 @@ export class TransferCommand extends MentionableCommand {
       return true;
     }
 
-    user.gold -= +amount;
-    mentionedUser.gold += +amount;
+    user.gold -= BigInt(amount);
+    mentionedUser.gold += BigInt(amount);
 
     await user.save();
     await mentionedUser.save();
@@ -57,8 +56,8 @@ export class TransferCommand extends MentionableCommand {
       amount: amount
     }).save();
 
-    sender.reply(`您成功向 ${mentionedContact.name()} 转账了 ${amount} 枚金币。`);
-    sender.message.room()?.say(`\n${sender.message.talker().name()} 已向您转账了 ${amount} 枚金币。`, mentionedContact);
+    sender.reply(`您成功向 ${mentionedContact.username} 转账了 ${amount} 枚金币。`);
+    // sender.message.room()?.say(`\n${sender.message.talker().name()} 已向您转账了 ${amount} 枚金币。`, mentionedContact);
     return true;
   }
 }

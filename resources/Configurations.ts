@@ -2,8 +2,8 @@ import { LargeCalc } from '../src/util/LargeCalc.js'
 
 export default {
   WORK_COST: 15,
-  WORK_MINIMUM: 1000,
-  WORK_MAXIMUM: 2000,
+  WORK_MINIMUM: 100000,
+  WORK_MAXIMUM: 200000,
   WORK_WAIT_MINUTES: 10,
 
   WORK_DESCRIPTIONS: [
@@ -16,6 +16,20 @@ export default {
 
   MATCHMAKE_COST: 30,
   MATCHMAKE_WAIT_MINUTES: 10,
+
+  STUDY_ENERGY_COST: 30,
+  STUDY_WAIT_MINUTES: 10,
+  STUDY_MINIMUM: 10,
+  STUDY_MAXIMUM: 30,
+  STUDY_DESCRIPTIONS: [
+    "在学校学习1天",
+    "在互联网上学习2小时",
+    "在补习班补习作业1小时",
+    "在家自学半个小时",
+    "在家上网课学习半天"
+  ],
+
+  TUTOR_ENERGY_COST: 50,
 
   ROBABANK_BET_MINIMUM: 1,
   ROBABANK_BET_MAXIMUM: 10n ** 64n,

@@ -18,6 +18,12 @@ export class Steak extends Food {
   }
 }
 
+export class Chicken extends Food {
+  constructor(amount = 1) {
+    super('炒鸡', '盘', 60, amount);
+  }
+}
+
 export class FastingPill extends Food {
   constructor(amount = 1) {
     super('辟谷丹', '粒', 99999, amount);

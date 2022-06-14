@@ -12,25 +12,43 @@ import Util from '../util/Util.js'
 import { RankSet } from '../util/game/RankSet.js'
 import type { Company } from './Company.js'
 import { LargeCalc } from '../util/LargeCalc.js'
+import { EducationPhases } from '../util/game/EducationPhases.js'
 
 export class User extends Model {
   declare id: string;
+
+  // Currencies
   declare gold: bigint;
   declare diamond: bigint;
   declare crystal: bigint;
-  declare dailyRewardClaimedOn: string | Date;
+  declare energy: number;
+
+  // Identities
   declare isAdmin: boolean;
   declare isCultivator: boolean;
+  declare premiumRank: number;
+  declare donated: number;
+
+  // Timestamps
   declare lastWorkedAt: string | Date;
+  declare lastStudiedAt: string | Date;
   declare lastMatchmakedAt: string | Date;
-  declare energy: number;
+  declare dailyRewardClaimedOn: string | Date;
+
   declare inventory: Inventory;
-  declare rank: number;
+
+  // RobABank
   declare robABankStartedAt: string | Date | null;
   declare robABankBet: bigint | null;
   declare bannedUntil: string | Date | null;
-  declare premiumRank: number;
-  declare donated: number;
+
+  // Education
+  declare knowledge: bigint;
+  declare educationPhase: number;
+  declare educationTerm: number;
+
+  // Others
+  declare rank: number;
 
   static onInit() {
     const sequelize = ORMService.getInstance();
@@ -55,6 +73,13 @@ export class User extends Model {
           return BigInt(this.getDataValue('diamond'));
         }
       },
+      knowledge: {
+        type: DataTypes.TEXT("long"),
+        defaultValue: '0',
+        get() {
+          return BigInt(this.getDataValue('knowledge'));
+        }
+      },
       crystal: {
         type: DataTypes.TEXT("long"),
         defaultValue: '0',
@@ -71,6 +96,10 @@ export class User extends Model {
         allowNull: true
       },
       lastWorkedAt: {
+        type: DataTypes.DATE,
+        allowNull: true
+      },
+      lastStudiedAt: {
         type: DataTypes.DATE,
         allowNull: true
       },
@@ -123,6 +152,16 @@ export class User extends Model {
       donated: {
         type: DataTypes.FLOAT(20, 2),
         defaultValue: 0.00
+      },
+
+      // Education
+      educationPhase: {
+        type: DataTypes.INTEGER,
+        defaultValue: 0
+      },
+      educationTerm: {
+        type: DataTypes.INTEGER,
+        defaultValue: 0
       }
     }, {
       sequelize,
@@ -144,6 +183,11 @@ export class User extends Model {
   minutesSinceLastMatchmaked(): number {
     return Util.getMinutesPassed(new Date(this.lastMatchmakedAt));
   }
+
+  minutesSinceLastStudied(): number {
+    return Util.getMinutesPassed(new Date(this.lastStudiedAt));
+  }
+
 
   canWork(): boolean {
     return this.minutesSinceLastWorked() >= Configurations.WORK_WAIT_MINUTES;
@@ -173,5 +217,19 @@ export class User extends Model {
 
   applyDiamondMultiplier(value: bigint): bigint {
     return LargeCalc.multiply(value, this.getDiamondMultiplier());
+  }
+
+  getEducationPhase() {
+    return EducationPhases.get(this.educationPhase);
+  }
+
+  getEducationPhaseName(): string {
+    const phase = this.getEducationPhase();
+    return phase ? phase.phase : '未入学';
+  }
+
+  getEducationLevelText(): string {
+    const phase = this.getEducationPhase();
+    return phase ? phase.levels[this.educationTerm] : '';
   }
 }

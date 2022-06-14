@@ -1,43 +1,50 @@
 import { User } from "./models/User.js";
-import type { Message } from "wechaty";
 import Util from './util/Util.js'
-import { log } from 'wechaty'
-import type { ContactInterface } from 'wechaty/dist/esm/src/user-modules/contact.js'
+import { Service } from './Service.js'
+import { Logger } from './util/Logger.js'
 
 export class CommandSender {
-  message: Message;
+  data: any;
   user: User;
+  author: any;
+  mentions: any[] = [];
 
-  constructor(message: Message, user: User) {
-    this.message = message;
+  constructor(data: any, user: User) {
+    this.data = data;
     this.user = user;
-  }
 
-  static async fromId(message: Message, userId: string): Promise<CommandSender> {
-    const [user] = await User.findOrCreate({ where: { id: userId } });
-    return new CommandSender(message, user);
-  }
-
-  reply(text: string) {
-    text = Util.removeIndentation(text);
-    const room = this.message.room();
-    if (room) {
-      room.say("\n" + text, this.message.talker());
-    } else {
-      this.message.say(text);
-    }
-    for (const line of text.split("\n")) {
-      if (line) {
-        log.info('<< BOT', line);
+    this.author = this.data.msg.author;
+    for (const user of this.data.msg.mentions) {
+      if (user !== undefined && user.id !== process.env.BOT_USER_ID) {
+        this.mentions.push(user);
       }
     }
   }
 
-  notify(text: string, recipient: ContactInterface) {
-    this.message.room()?.say("\n" + Util.removeIndentation(text), recipient);
+  static async fromData(data: any) {
+    return this.fromId(data, data.msg.author.id);
   }
 
-  talker(): ContactInterface {
-    return this.message.talker();
+  static async fromId(data: any, userId: string): Promise<CommandSender> {
+    const [user] = await User.findOrCreate({ where: { id: userId } });
+    return new CommandSender(data, user);
   }
+
+  reply(text: string) {
+    text = Util.removeIndentation(text);
+    Service.getInstance().getClient().messageApi.postMessage(this.data.msg.channel_id, { content: text });
+    for (const line of text.split("\n")) {
+      if (line) {
+        Logger.info('<< BOT ' + line);
+      }
+    }
+  }
+
+  // notify(text: string, recipient: ContactInterface) {
+  //   this.message.room()?.say("\n" + Util.removeIndentation(text), recipient);
+  // }
+  //
+  // talker(): ContactInterface {
+  //   return this.message.talker();
+  // }
 }

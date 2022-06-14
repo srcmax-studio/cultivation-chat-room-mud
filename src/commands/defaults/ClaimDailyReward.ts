@@ -3,7 +3,7 @@ import type { CommandSender } from '../../CommandSender.js'
 
 export class ClaimDailyReward extends Command {
   constructor() {
-    super('签到', ['每日奖励'], '用法： ');
+    super('签到', ['每日奖励']);
   }
 
   override async onExecute(sender: CommandSender): Promise<boolean> {
@@ -16,13 +16,13 @@ export class ClaimDailyReward extends Command {
     if (user.isCultivator) {
       user.crystal += 5n;
     } else {
-      user.gold += 2000n;
+      user.gold += 200000n;
     }
     user.dailyRewardClaimedOn = date;
     await user.save();
     await sender.reply('您的' +
       (user.isCultivator ? '仙晶' : '金币') +
-      '加了 ' + (user.isCultivator ? '5' : '2000') + '。');
+      '加了 ' + (user.isCultivator ? '5' : '200000') + '。');
     return true;
   }
 }

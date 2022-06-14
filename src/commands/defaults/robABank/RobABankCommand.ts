@@ -2,9 +2,9 @@ import { Command } from '../../Command.js'
 import type { CommandSender } from '../../../CommandSender.js'
 import { Calculation } from '../../../util/Calculation.js'
 import Configurations from '../../../../resources/Configurations.js'
-import { log } from 'wechaty'
 import { User } from '../../../models/User.js'
 import { LargeCalc } from '../../../util/LargeCalc.js'
+import { Logger } from '../../../util/Logger.js'
 
 export class RobABankCommand extends Command {
   constructor() {
@@ -49,10 +49,10 @@ export class RobABankCommand extends Command {
     user.robABankBet = bet;
     user.gold -= bet;
 
-    log.info("抢银行", `${sender.message.talker().name()} 开始抢银行，倍率：${multiplier}`);
+    Logger.info(`${sender.data.msg.author.username} 开始抢银行，倍率：${multiplier}`);
 
     async function callback(sender: CommandSender) {
-      const user = await User.findOne({ where: { id: sender.message.talker().id } });
+      const user = await User.findOne({ where: { id: sender.data.msg.author.id } });
       if (! user || ! user.robABankStartedAt || ! user.robABankBet) {
         return;
       }
