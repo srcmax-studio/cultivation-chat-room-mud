@@ -4,7 +4,7 @@ import { User } from '../../models/User.js'
 
 export class CheatCommand extends AdminCommand {
   constructor() {
-    super('cheat', [], 'No action specified.');
+    super('cheat', [], 'Action failed due to not being specified or invalid input.');
   }
 
   override async onExecute(sender: CommandSender, args: string[]): Promise<boolean> {
@@ -28,17 +28,29 @@ export class CheatCommand extends AdminCommand {
       return true;
     }
 
-   switch (action) {
-     case 'addgold':
-       const amount = BigInt(args.shift() ?? 0);
-
-       user.gold += amount;
-       await user.save();
-       break;
-     default:
-       sender.reply('Action does not exist;');
-       return true;
-   }
+    const amount = BigInt(args.shift() ?? 0);
+    switch (action) {
+      case 'addgold':
+        user.gold += amount;
+        break;
+      case 'adddiamond':
+        user.diamond += amount;
+        break;
+      case 'addcompanydiamond':
+        const company = await user.getCompany();
+        if (! company) {
+          return false;
+        }
+        company.balance += amount;
+        await company.save();
+        break;
+      case 'factoryreset':
+        await user.destroy();
+        break;
+      default:
+        return false;
+    }
+    await user.save();
 
     sender.reply('Action done.');
     return true;
