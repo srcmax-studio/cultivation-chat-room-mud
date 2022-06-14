@@ -11,9 +11,9 @@ export class SyncModelCommand extends AdminCommand {
     if (! this.checkPerm(sender)) {
       return true;
     }
-    sender.message.say(sender.message.talker().tags() + ' 正在同步模型...');
+    sender.reply('正在同步模型...');
     ORMService.syncModels(true).then(() => {
-      sender.message.say(sender.message.talker().tags() + ' 完成对数据库同步模型。');
+      sender.reply('完成对数据库同步模型。');
     });
     return true;
   }
