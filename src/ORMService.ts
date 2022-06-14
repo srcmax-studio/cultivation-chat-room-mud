@@ -4,11 +4,12 @@ export class ORMService {
   private static instance: Sequelize;
 
   static init() {
+    // @ts-ignore
     this.instance = new Sequelize({
-      dialect: 'mariadb',
-      database: 'cultivation_chat_room',
-      username: 'root',
-      password: 'root',
+      dialect: process.env.DB_DIALECT,
+      database: process.env.DB_NAME,
+      username: process.env.DB_USER,
+      password: process.env.DB_PASSWORD,
       logging: false,
       dialectOptions: {
         autoJsonMap: false,
