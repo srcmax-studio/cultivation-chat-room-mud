@@ -1,12 +1,13 @@
 import { User } from "./models/User.js";
-import Util from './util/Util.js'
 import { Service } from './Service.js'
-import { Logger } from './util/Logger.js'
+import type { MessageToCreate } from 'qq-guild-bot'
+import { MessageBuilder } from './util/message/MessageBuilder.js'
 
 export class CommandSender {
   data: any;
   user: User;
   author: any;
+  channel_id: string;
   mentions: any[] = [];
 
   constructor(data: any, user: User) {
@@ -14,6 +15,7 @@ export class CommandSender {
     this.user = user;
 
     this.author = this.data.msg.author;
+    this.channel_id = this.data.msg.channel_id;
     for (const user of this.data.msg.mentions) {
       if (user !== undefined && user.id !== process.env.BOT_USER_ID) {
         this.mentions.push(user);
@@ -30,21 +32,25 @@ export class CommandSender {
     return new CommandSender(data, user);
   }
 
-  reply(text: string) {
-    text = Util.removeIndentation(text);
-    Service.getInstance().getClient().messageApi.postMessage(this.data.msg.channel_id, { content: text });
-    for (const line of text.split("\n")) {
-      if (line) {
-        Logger.info('<< BOT ' + line);
-      }
-    }
+  sendMessage(message: MessageToCreate) {
+    Service.getInstance().getClient().messageApi.postMessage(this.channel_id, message);
   }
 
-  // notify(text: string, recipient: ContactInterface) {
-  //   this.message.room()?.say("\n" + Util.removeIndentation(text), recipient);
-  // }
-  //
-  // talker(): ContactInterface {
-  //   return this.message.talker();
-  // }
+  messageBuilder(): MessageBuilder {
+    return MessageBuilder.fromSender(this);
+  }
+
+  reply(text: string) {
+    this.sendMessage(
+      this.messageBuilder()
+        .mention(this.author.id)
+        .break()
+        .text(text)
+        .build()
+    );
+  }
+
+  sendToChannel(message: MessageToCreate) {
+    this.sendMessage(message);
+  }
 }
