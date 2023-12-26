@@ -10,14 +10,15 @@
     "build": "tsc",
     "lint": "eslint \"examples/*.ts\" \"tests/*.ts\"",
     "start": "echo 准备启动修真聊天群机器人服务... && npm run start:confirm",
-    "start:confirm": "@cross-env NODE_OPTIONS=\"--no-warnings --loader=ts-node/esm\" node src/Main.ts"
+    "start:confirm": "cross-env NODE_OPTIONS=\"--no-warnings --loader=ts-node/esm\" node src/Main.ts"
   },
   "dependencies": {
     "@types/node": "^17.0.32",
     "dotenv": "^16.0.0",
     "mariadb": "^3.0.0",
     "qq-guild-bot": "^2.9.5",
-    "sequelize": "^6.19.0"
+    "sequelize": "^6.19.0",
+    "uuid": "^9.0.1"
   },
   "devDependencies": {
     "@chatie/eslint-config": "^1.0.4",

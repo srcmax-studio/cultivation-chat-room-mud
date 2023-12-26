@@ -35,7 +35,9 @@ export class InternalEventListener {
       if (! (command instanceof AdminCommand) && new Date(user.bannedUntil ?? 0) > new Date()) {
         return;
       }
-      command.execute(await CommandSender.fromId(data, data.msg.author.id), args);
+      command.execute(await CommandSender.fromId(data, data.msg.author.id, data.socket), args);
+    } else {
+      data.socket.write("未知指令：" + commandName + "\n")
     }
   }
 }

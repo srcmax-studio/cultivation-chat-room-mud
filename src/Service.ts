@@ -8,14 +8,14 @@ import { RankSet } from './util/game/RankSet.js'
 import { EducationPhases } from './util/game/EducationPhases.js'
 import { Logger } from './util/Logger.js'
 import 'dotenv/config'
-import { createOpenAPI, createWebsocket } from 'qq-guild-bot';
+import { createServer } from 'net';
+import { v4 as uuidv4 } from 'uuid';
 // import { EducationPhases } from './util/game/EducationPhases.js'
 //import Education from '../resources/Education.js'
 
 export class Service {
   private static instance: Service;
-  private client: any;
-  private ws: any;
+  private server: any;
 
   private commandMap = new CommandMap();
 
@@ -51,32 +51,38 @@ export class Service {
 
           Logger.info(`载入生成了 ${EducationPhases.generate()} 个教育阶段。`)
 
-          Logger.info('注册前置协议事件...');
+          Logger.info('启动 telnet 服务器...');
 
-          // TODO: qqbot implementation
-          const testConfig = {
-            appID: process.env.BOT_APP_ID, // 申请机器人时获取到的机器人 BotAppID
-            token: process.env.BOT_TOKEN, // 申请机器人时获取到的机器人 BotToken
-            secret: process.env.BOT_SECRET,
-            intents: ['PUBLIC_GUILD_MESSAGES'], // 事件订阅,用于开启可接收的消息类型
-            sandbox: true, // 沙箱支持，可选，默认false. v2.7.0+
-          };
+          this.server = createServer(socket => {
+            Logger.info("用户 " + socket.remoteAddress + " 连接。")
 
-          // @ts-ignore
-          this.client = createOpenAPI(testConfig);
-          // @ts-ignore
-          this.ws = createWebsocket(testConfig);
+            const uuid = uuidv4()
+            socket.write("欢迎来到修真聊天室MUD。由于还没有做用户验证系统，已为您分配临时ID：" + uuid + "\n")
 
-          // @ts-ignore
-          this.ws.on('READY', (wsdata) => {
-            Logger.info(`WebSocket 监听成功。`);
+            socket.on('data', async (data) => {
+              await InternalEventListener.onMessage({
+                msg: {
+                  content: data.toString(),
+                  author: {
+                    id: uuid,
+                    username: uuid
+                  },
+                  channel_id: 1,
+                  mentions: []
+                },
+                socket: socket
+              });
+            });
+
+            socket.on('end', () => {
+              console.log("用户 " + socket.remoteAddress + " 断开连接。");
+            });
+          })
+
+          this.server.listen(3001, () => {
+            Logger.info(`telnet 正在监听 :3001`);
             Logger.info(`启动完成! (${new Date().getTime() - startedAt}ms)`);
-          });
-
-          this.ws.on('PUBLIC_GUILD_MESSAGES', async (eventData: any) => {
-            // console.log('[PUBLIC_GUILD_MESSAGES] 事件接收 :', eventData);
-            await InternalEventListener.onMessage(eventData);
-          });
+          })
         });
       });
     } catch (e) {
@@ -94,13 +100,5 @@ export class Service {
 
   getCommand(commandName: string): Command | undefined {
     return this.commandMap.get(commandName);
-  }
-
-  getClient() {
-    return this.client;
-  }
-
-  getWs() {
-    return this.ws;
   }
 }

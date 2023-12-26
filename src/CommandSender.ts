@@ -1,7 +1,7 @@
 import { User } from "./models/User.js";
 import { Service } from './Service.js'
-import type { MessageToCreate } from 'qq-guild-bot'
 import { MessageBuilder } from './util/message/MessageBuilder.js'
+import { Socket } from "net";
 
 export class CommandSender {
   data: any;
@@ -9,10 +9,12 @@ export class CommandSender {
   author: any;
   channel_id: string;
   mentions: any[] = [];
+  socket: Socket;
 
-  constructor(data: any, user: User) {
+  constructor(data: any, user: User, socket: Socket) {
     this.data = data;
     this.user = user;
+    this.socket = socket;
 
     this.author = this.data.msg.author;
     this.channel_id = this.data.msg.channel_id;
@@ -23,17 +25,13 @@ export class CommandSender {
     }
   }
 
-  static async fromData(data: any) {
-    return this.fromId(data, data.msg.author.id);
-  }
-
-  static async fromId(data: any, userId: string): Promise<CommandSender> {
+  static async fromId(data: any, userId: string, socket: Socket): Promise<CommandSender> {
     const [user] = await User.findOrCreate({ where: { id: userId } });
-    return new CommandSender(data, user);
+    return new CommandSender(data, user, socket);
   }
 
-  sendMessage(message: MessageToCreate) {
-    Service.getInstance().getClient().messageApi.postMessage(this.channel_id, message);
+  sendMessage(message: string) {
+    this.socket.write(message + "\n");
   }
 
   messageBuilder(): MessageBuilder {
@@ -41,16 +39,10 @@ export class CommandSender {
   }
 
   reply(text: string) {
-    this.sendMessage(
-      this.messageBuilder()
-        .mention(this.author.id)
-        .break()
-        .text(text)
-        .build()
-    );
+    this.sendMessage(text);
   }
 
-  sendToChannel(message: MessageToCreate) {
+  sendToChannel(message: string) {
     this.sendMessage(message);
   }
 }

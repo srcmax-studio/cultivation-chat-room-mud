@@ -6,13 +6,12 @@ import { MentionMessageComponent } from './components/MentionMessageComponent.js
 import { MentionAllMessageComponent } from './components/MentionAllMessageComponent.js'
 import { EmojiMessageComponent } from './components/EmojiMessageComponent.js'
 import { ChannelRedirectMessageComponent } from './components/ChannelRedirectMessageComponent.js'
-import type { MessageToCreate } from 'qq-guild-bot'
 
 export class MessageBuilder {
   msg_id: string | undefined;
   components: MessageComponent[] = [];
 
-  build(): MessageToCreate {
+  build() {
     let output = '';
     for (const component of this.components) {
       output += component;
