@@ -1,7 +1,10 @@
-export { ContentCatalog } from './catalog/ContentCatalog.js'
-export { ContentComposer, type ComposedContent } from './catalog/ContentComposer.js'
-export { ContentLoader } from './catalog/ContentLoader.js'
-export { ContentValidationError } from './catalog/ContentValidationError.js'
+export { ContentCatalog } from "./catalog/ContentCatalog.js";
+export {
+  ContentComposer,
+  type ComposedContent,
+} from "./catalog/ContentComposer.js";
+export { ContentLoader } from "./catalog/ContentLoader.js";
+export { ContentValidationError } from "./catalog/ContentValidationError.js";
 export type {
   AcademyCourseDefinition,
   ContentPackData,
@@ -15,4 +18,9 @@ export type {
   RoomDefinition,
   RoomExtensionDefinition,
   TechniqueDefinition,
-} from './catalog/ContentTypes.js'
+  EnemyDefinition,
+  ExpeditionDefinition,
+  ExpeditionStageDefinition,
+  CompanyIndustryDefinition,
+  LegacyAliasDefinition,
+} from "./catalog/ContentTypes.js";

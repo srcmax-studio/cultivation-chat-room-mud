@@ -1,34 +1,66 @@
-import type { Sequelize } from 'sequelize'
-import { Account } from './Account.js'
-import { AuditLog } from './AuditLog.js'
-import { Character } from './Character.js'
-import { LedgerEntry } from './LedgerEntry.js'
-import { LedgerTransaction } from './LedgerTransaction.js'
-import { SessionRecord } from './SessionRecord.js'
-import { WalletAccount } from './WalletAccount.js'
-import { AcademyEnrollment } from './AcademyEnrollment.js'
-import { BreakthroughInstance } from './BreakthroughInstance.js'
-import { CharacterCultivation } from './CharacterCultivation.js'
-import { CharacterProfile } from './CharacterProfile.js'
-import { CharacterTechnique } from './CharacterTechnique.js'
-import { QuestInstance } from './QuestInstance.js'
-import { RetreatInstance } from './RetreatInstance.js'
-import { CultivationRecord } from './CultivationRecord.js'
+import type { Sequelize } from "sequelize";
+import { Account } from "./Account.js";
+import { AuditLog } from "./AuditLog.js";
+import { Character } from "./Character.js";
+import { LedgerEntry } from "./LedgerEntry.js";
+import { LedgerTransaction } from "./LedgerTransaction.js";
+import { SessionRecord } from "./SessionRecord.js";
+import { WalletAccount } from "./WalletAccount.js";
+import { AcademyEnrollment } from "./AcademyEnrollment.js";
+import { BreakthroughInstance } from "./BreakthroughInstance.js";
+import { CharacterCultivation } from "./CharacterCultivation.js";
+import { CharacterProfile } from "./CharacterProfile.js";
+import { CharacterTechnique } from "./CharacterTechnique.js";
+import { QuestInstance } from "./QuestInstance.js";
+import { RetreatInstance } from "./RetreatInstance.js";
+import { CultivationRecord } from "./CultivationRecord.js";
+import { ChatMessage } from "./ChatMessage.js";
+import { SocialRelation } from "./SocialRelation.js";
+import { ContractRecord } from "./ContractRecord.js";
+import { PlayerGroup } from "./PlayerGroup.js";
+import { GroupMember } from "./GroupMember.js";
+import { PlayerReport } from "./PlayerReport.js";
+import { ModerationAction } from "./ModerationAction.js";
+import { ModerationAppeal } from "./ModerationAppeal.js";
+import { CombatInstance } from "./CombatInstance.js";
+import { RankedProfile } from "./RankedProfile.js";
+import { ExpeditionInstance } from "./ExpeditionInstance.js";
+import { ServerHistory } from "./ServerHistory.js";
+import { CompanyRecord } from "./CompanyRecord.js";
+import { CompanyMember } from "./CompanyMember.js";
+import { CompanyInvestment } from "./CompanyInvestment.js";
+import { CompanyOrder } from "./CompanyOrder.js";
 
 export function initializeModels(sequelize: Sequelize): void {
-  Account.initialize(sequelize)
-  Character.initialize(sequelize)
-  WalletAccount.initialize(sequelize)
-  LedgerTransaction.initialize(sequelize)
-  LedgerEntry.initialize(sequelize)
-  AuditLog.initialize(sequelize)
-  SessionRecord.initialize(sequelize)
-  CharacterProfile.initialize(sequelize)
-  CharacterCultivation.initialize(sequelize)
-  CharacterTechnique.initialize(sequelize)
-  BreakthroughInstance.initialize(sequelize)
-  RetreatInstance.initialize(sequelize)
-  QuestInstance.initialize(sequelize)
-  AcademyEnrollment.initialize(sequelize)
-  CultivationRecord.initialize(sequelize)
+  Account.initialize(sequelize);
+  Character.initialize(sequelize);
+  WalletAccount.initialize(sequelize);
+  LedgerTransaction.initialize(sequelize);
+  LedgerEntry.initialize(sequelize);
+  AuditLog.initialize(sequelize);
+  SessionRecord.initialize(sequelize);
+  CharacterProfile.initialize(sequelize);
+  CharacterCultivation.initialize(sequelize);
+  CharacterTechnique.initialize(sequelize);
+  BreakthroughInstance.initialize(sequelize);
+  RetreatInstance.initialize(sequelize);
+  QuestInstance.initialize(sequelize);
+  AcademyEnrollment.initialize(sequelize);
+  CultivationRecord.initialize(sequelize);
+  ChatMessage.initialize(sequelize);
+  SocialRelation.initialize(sequelize);
+  ContractRecord.initialize(sequelize);
+  PlayerGroup.initialize(sequelize);
+  GroupMember.initialize(sequelize);
+  PlayerReport.initialize(sequelize);
+  ModerationAction.initialize(sequelize);
+  ModerationAppeal.initialize(sequelize);
+  CombatInstance.initialize(sequelize);
+  RankedProfile.initialize(sequelize);
+  ExpeditionInstance.initialize(sequelize);
+  ServerHistory.initialize(sequelize);
+  CompanyRecord.initialize(sequelize);
+  CompanyMember.initialize(sequelize);
+  CompanyInvestment.initialize(sequelize);
+  CompanyOrder.initialize(sequelize);
 }

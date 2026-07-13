@@ -1,0 +1,68 @@
+import type { ContentCatalog } from "../../content/catalog/ContentCatalog.js";
+import { Character } from "../../infrastructure/database/models/Character.js";
+import { CharacterCultivation } from "../../infrastructure/database/models/CharacterCultivation.js";
+import { ExpeditionInstance } from "../../infrastructure/database/models/ExpeditionInstance.js";
+import { QuestInstance } from "../../infrastructure/database/models/QuestInstance.js";
+import { RankedProfile } from "../../infrastructure/database/models/RankedProfile.js";
+import { ServerHistory } from "../../infrastructure/database/models/ServerHistory.js";
+export class LeaderboardService {
+  constructor(private readonly catalog: ContentCatalog) {}
+  private async names(ids: string[]): Promise<Map<string, string>> {
+    const chars = await Character.findAll({ where: { id: ids } });
+    return new Map(chars.map((c) => [c.id, `${c.name}(${c.publicId})`]));
+  }
+  async list(type: string): Promise<string[]> {
+    if (type === "rank") {
+      const rows = await RankedProfile.findAll({
+        order: [["points", "DESC"]],
+        limit: 10,
+      });
+      const n = await this.names(rows.map((r) => r.characterId));
+      return rows.map(
+        (r, i) =>
+          `${i + 1}. ${n.get(r.characterId)} — ${r.points}分 ${r.wins}胜`,
+      );
+    }
+    if (type === "realm") {
+      const rows = await CharacterCultivation.findAll();
+      rows.sort((a, b) => {
+        const realmDifference =
+          (this.catalog.getRealm(b.realmId)?.order ?? 0) -
+          (this.catalog.getRealm(a.realmId)?.order ?? 0);
+        if (realmDifference !== 0) return realmDifference;
+        const cultivationDifference =
+          BigInt(b.cultivation) - BigInt(a.cultivation);
+        return cultivationDifference > 0n
+          ? 1
+          : cultivationDifference < 0n
+            ? -1
+            : 0;
+      });
+      const top = rows.slice(0, 10),
+        n = await this.names(top.map((r) => r.characterId));
+      return top.map(
+        (r, i) =>
+          `${i + 1}. ${n.get(r.characterId)} — ${this.catalog.getRealm(r.realmId)?.name} 修为${r.cultivation}`,
+      );
+    }
+    const rows =
+      type === "quest"
+        ? await QuestInstance.findAll({ where: { status: "COMPLETED" } })
+        : await ExpeditionInstance.findAll({ where: { status: "EXTRACTED" } });
+    const counts = new Map<string, number>();
+    for (const r of rows)
+      counts.set(r.characterId, (counts.get(r.characterId) ?? 0) + 1);
+    const top = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 10),
+      n = await this.names(top.map((x) => x[0]));
+    return top.map((x, i) => `${i + 1}. ${n.get(x[0])} — ${x[1]} 次`);
+  }
+  async history(): Promise<string[]> {
+    const rows = await ServerHistory.findAll({
+      order: [["createdAt", "DESC"]],
+      limit: 20,
+    });
+    return rows.map(
+      (r) => `${r.createdAt.toLocaleString()} [${r.eventType}] ${r.summary}`,
+    );
+  }
+}

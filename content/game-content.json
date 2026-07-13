@@ -2,161 +2,685 @@
   "schemaVersion": 1,
   "defaultRoomId": "city_square",
   "items": [
-    { "id": "bread", "name": "面包", "unit": "个", "price": "1000", "description": "普通面包，恢复 10 点体力。", "effect": { "type": "ENERGY", "amount": 10 } },
-    { "id": "steak", "name": "牛排", "unit": "份", "price": "3000", "description": "煎制牛排，恢复 30 点体力。", "effect": { "type": "ENERGY", "amount": 30 } },
-    { "id": "chicken", "name": "炒鸡", "unit": "盘", "price": "6000", "description": "热腾腾的炒鸡，恢复 60 点体力。", "effect": { "type": "ENERGY", "amount": 60 } },
-    { "id": "rank_card", "name": "论道加星卡", "unit": "张", "price": "100000", "description": "旧灵网论道凭证，增加 1 点论道星级。", "effect": { "type": "RANK", "amount": 1 } },
-    { "id": "primary_chinese", "name": "小学语文", "unit": "本", "price": "1000", "description": "基础读物，增加 100 点学识。", "effect": { "type": "KNOWLEDGE", "amount": "100" } },
-    { "id": "energy_drink", "name": "灵能饮料", "unit": "瓶", "price": "8000", "description": "灵网管理局监制的提神饮料。", "effect": { "type": "ENERGY", "amount": 80 } },
-    { "id": "rice_box", "name": "道场便当", "unit": "盒", "price": "5000", "description": "道场食堂的标准便当。", "effect": { "type": "ENERGY", "amount": 50 } },
-    { "id": "spirit_tea", "name": "清心灵茶", "unit": "杯", "price": "12000", "description": "微量灵气有助于恢复精神。", "effect": { "type": "ENERGY", "amount": 100 } },
-    { "id": "academy_notes", "name": "灵网公开课笔记", "unit": "本", "price": "5000", "description": "整理详尽的公开课笔记。", "effect": { "type": "KNOWLEDGE", "amount": "250" } },
-    { "id": "formation_primer", "name": "阵法入门", "unit": "册", "price": "18000", "description": "天工联合会编写的基础教材。", "effect": { "type": "KNOWLEDGE", "amount": "600" } },
-    { "id": "law_handbook", "name": "修真法律手册", "unit": "册", "price": "10000", "description": "管理局发布的修士行为规范。", "effect": { "type": "KNOWLEDGE", "amount": "350" } },
-    { "id": "old_map", "name": "旧城区手绘地图", "unit": "张", "price": "2500", "description": "标记着几处难以解释的巷道。", "effect": { "type": "KNOWLEDGE", "amount": "80" } },
-    { "id": "incense", "name": "安神香", "unit": "支", "price": "9000", "description": "闭关前常用的安神香。", "effect": { "type": "ENERGY", "amount": 70 } },
-    { "id": "meditation_mat", "name": "便携蒲团", "unit": "张", "price": "15000", "description": "折叠后可放入背包的修炼蒲团。", "effect": { "type": "ENERGY", "amount": 90 } },
-    { "id": "herbal_soup", "name": "百草汤", "unit": "碗", "price": "11000", "description": "百草丹盟的温和食疗配方。", "effect": { "type": "ENERGY", "amount": 120 } },
-    { "id": "sword_manual", "name": "基础剑理", "unit": "册", "price": "22000", "description": "剑修入门前应读的理论教材。", "effect": { "type": "KNOWLEDGE", "amount": "800" } },
-    { "id": "body_manual", "name": "都市锻体指南", "unit": "册", "price": "22000", "description": "利用现代器械进行安全锻体。", "effect": { "type": "KNOWLEDGE", "amount": "800" } },
-    { "id": "spell_manual", "name": "基础术式导论", "unit": "册", "price": "22000", "description": "法修必须掌握的术式结构。", "effect": { "type": "KNOWLEDGE", "amount": "800" } },
-    { "id": "lucky_token", "name": "便利店抽奖券", "unit": "张", "price": "3000", "description": "据说被城隍事务司祝福过。", "effect": { "type": "RANK", "amount": 1 } },
-    { "id": "research_digest", "name": "灵气研究摘要", "unit": "份", "price": "30000", "description": "天工联合会的公开研究摘要。", "effect": { "type": "KNOWLEDGE", "amount": "1500" } }
+    {
+      "id": "bread",
+      "name": "面包",
+      "unit": "个",
+      "price": "1000",
+      "description": "普通面包，恢复 10 点体力。",
+      "effect": { "type": "ENERGY", "amount": 10 }
+    },
+    {
+      "id": "steak",
+      "name": "牛排",
+      "unit": "份",
+      "price": "3000",
+      "description": "煎制牛排，恢复 30 点体力。",
+      "effect": { "type": "ENERGY", "amount": 30 }
+    },
+    {
+      "id": "chicken",
+      "name": "炒鸡",
+      "unit": "盘",
+      "price": "6000",
+      "description": "热腾腾的炒鸡，恢复 60 点体力。",
+      "effect": { "type": "ENERGY", "amount": 60 }
+    },
+    {
+      "id": "rank_card",
+      "name": "论道加星卡",
+      "unit": "张",
+      "price": "100000",
+      "description": "旧灵网论道凭证，增加 1 点论道星级。",
+      "effect": { "type": "RANK", "amount": 1 }
+    },
+    {
+      "id": "primary_chinese",
+      "name": "小学语文",
+      "unit": "本",
+      "price": "1000",
+      "description": "基础读物，增加 100 点学识。",
+      "effect": { "type": "KNOWLEDGE", "amount": "100" }
+    },
+    {
+      "id": "energy_drink",
+      "name": "灵能饮料",
+      "unit": "瓶",
+      "price": "8000",
+      "description": "灵网管理局监制的提神饮料。",
+      "effect": { "type": "ENERGY", "amount": 80 }
+    },
+    {
+      "id": "rice_box",
+      "name": "道场便当",
+      "unit": "盒",
+      "price": "5000",
+      "description": "道场食堂的标准便当。",
+      "effect": { "type": "ENERGY", "amount": 50 }
+    },
+    {
+      "id": "spirit_tea",
+      "name": "清心灵茶",
+      "unit": "杯",
+      "price": "12000",
+      "description": "微量灵气有助于恢复精神。",
+      "effect": { "type": "ENERGY", "amount": 100 }
+    },
+    {
+      "id": "academy_notes",
+      "name": "灵网公开课笔记",
+      "unit": "本",
+      "price": "5000",
+      "description": "整理详尽的公开课笔记。",
+      "effect": { "type": "KNOWLEDGE", "amount": "250" }
+    },
+    {
+      "id": "formation_primer",
+      "name": "阵法入门",
+      "unit": "册",
+      "price": "18000",
+      "description": "天工联合会编写的基础教材。",
+      "effect": { "type": "KNOWLEDGE", "amount": "600" }
+    },
+    {
+      "id": "law_handbook",
+      "name": "修真法律手册",
+      "unit": "册",
+      "price": "10000",
+      "description": "管理局发布的修士行为规范。",
+      "effect": { "type": "KNOWLEDGE", "amount": "350" }
+    },
+    {
+      "id": "old_map",
+      "name": "旧城区手绘地图",
+      "unit": "张",
+      "price": "2500",
+      "description": "标记着几处难以解释的巷道。",
+      "effect": { "type": "KNOWLEDGE", "amount": "80" }
+    },
+    {
+      "id": "incense",
+      "name": "安神香",
+      "unit": "支",
+      "price": "9000",
+      "description": "闭关前常用的安神香。",
+      "effect": { "type": "ENERGY", "amount": 70 }
+    },
+    {
+      "id": "meditation_mat",
+      "name": "便携蒲团",
+      "unit": "张",
+      "price": "15000",
+      "description": "折叠后可放入背包的修炼蒲团。",
+      "effect": { "type": "ENERGY", "amount": 90 }
+    },
+    {
+      "id": "herbal_soup",
+      "name": "百草汤",
+      "unit": "碗",
+      "price": "11000",
+      "description": "百草丹盟的温和食疗配方。",
+      "effect": { "type": "ENERGY", "amount": 120 }
+    },
+    {
+      "id": "sword_manual",
+      "name": "基础剑理",
+      "unit": "册",
+      "price": "22000",
+      "description": "剑修入门前应读的理论教材。",
+      "effect": { "type": "KNOWLEDGE", "amount": "800" }
+    },
+    {
+      "id": "body_manual",
+      "name": "都市锻体指南",
+      "unit": "册",
+      "price": "22000",
+      "description": "利用现代器械进行安全锻体。",
+      "effect": { "type": "KNOWLEDGE", "amount": "800" }
+    },
+    {
+      "id": "spell_manual",
+      "name": "基础术式导论",
+      "unit": "册",
+      "price": "22000",
+      "description": "法修必须掌握的术式结构。",
+      "effect": { "type": "KNOWLEDGE", "amount": "800" }
+    },
+    {
+      "id": "lucky_token",
+      "name": "便利店抽奖券",
+      "unit": "张",
+      "price": "3000",
+      "description": "据说被城隍事务司祝福过。",
+      "effect": { "type": "RANK", "amount": 1 }
+    },
+    {
+      "id": "research_digest",
+      "name": "灵气研究摘要",
+      "unit": "份",
+      "price": "30000",
+      "description": "天工联合会的公开研究摘要。",
+      "effect": { "type": "KNOWLEDGE", "amount": "1500" }
+    }
   ],
   "rooms": [
     {
-      "id": "city_square", "areaId": "changning_city", "name": "长宁城·中心广场", "aura": 1, "danger": 0,
+      "id": "city_square",
+      "areaId": "changning_city",
+      "name": "长宁城·中心广场",
+      "aura": 1,
+      "danger": 0,
       "description": "写字楼与旧式商铺围绕着一块并不起眼的广场。手机信号满格，灵网终端却偶尔跳出无法识别的坐标。",
-      "exits": [{ "direction": "north", "target": "spirit_office" }, { "direction": "east", "target": "university_gate" }, { "direction": "west", "target": "old_lane" }, { "direction": "south", "target": "metro_station" }],
-      "npcs": [{ "id": "courier", "name": "匆忙的快递员", "description": "他的配送箱上贴着一张褪色的符纸。", "dialogue": "今天旧城区的单子特别多，可那边的导航总是漂移。" }],
-      "objects": [{ "id": "terminal", "name": "公共灵网终端", "description": "一台只有登记修士才能看见界面的终端。" }]
+      "exits": [
+        { "direction": "north", "target": "spirit_office" },
+        { "direction": "east", "target": "university_gate" },
+        { "direction": "west", "target": "old_lane" },
+        { "direction": "south", "target": "metro_station" }
+      ],
+      "npcs": [
+        {
+          "id": "courier",
+          "name": "匆忙的快递员",
+          "description": "他的配送箱上贴着一张褪色的符纸。",
+          "dialogue": "今天旧城区的单子特别多，可那边的导航总是漂移。"
+        }
+      ],
+      "objects": [
+        {
+          "id": "terminal",
+          "name": "公共灵网终端",
+          "description": "一台只有登记修士才能看见界面的终端。"
+        }
+      ]
     },
     {
-      "id": "spirit_office", "areaId": "changning_city", "name": "九州灵网办事处", "aura": 3, "danger": 0,
+      "id": "spirit_office",
+      "areaId": "changning_city",
+      "name": "九州灵网办事处",
+      "aura": 3,
+      "danger": 0,
       "description": "办事处藏在政务大厅二层的消防通道后。墙上滚动显示着委托、课程与安全提示。",
-      "exits": [{ "direction": "south", "target": "city_square" }, { "direction": "east", "target": "market" }],
-      "npcs": [{ "id": "registrar", "name": "登记员林姐", "description": "她熟练地在普通键盘和玉制阵盘之间切换。", "dialogue": "新人先学会基础纳息，再考虑那些危险的秘境。" }],
-      "objects": [{ "id": "quest_board", "name": "委托屏", "description": "屏幕上列出了当前可以接取的灵网委托。" }]
+      "exits": [
+        { "direction": "south", "target": "city_square" },
+        { "direction": "east", "target": "market" }
+      ],
+      "npcs": [
+        {
+          "id": "registrar",
+          "name": "登记员林姐",
+          "description": "她熟练地在普通键盘和玉制阵盘之间切换。",
+          "dialogue": "新人先学会基础纳息，再考虑那些危险的秘境。"
+        }
+      ],
+      "objects": [
+        {
+          "id": "quest_board",
+          "name": "委托屏",
+          "description": "屏幕上列出了当前可以接取的灵网委托。"
+        }
+      ]
     },
     {
-      "id": "university_gate", "areaId": "changning_city", "name": "长宁大学·东门", "aura": 2, "danger": 0,
+      "id": "university_gate",
+      "areaId": "changning_city",
+      "name": "长宁大学·东门",
+      "aura": 2,
+      "danger": 0,
       "description": "学生穿过闸机，没人注意到门卫室上方悬着一枚微弱发光的铜铃。",
-      "exits": [{ "direction": "west", "target": "city_square" }, { "direction": "north", "target": "library" }, { "direction": "east", "target": "riverside_park" }],
-      "npcs": [{ "id": "student", "name": "熬夜学生", "description": "他抱着厚厚的教材，黑眼圈里似乎有灵光。", "dialogue": "图书馆地下层最近多了一排查不到索引的书架。" }],
-      "objects": [{ "id": "school_bell", "name": "镇灵铜铃", "description": "铜铃以极低频率震动，普通人无法听见。" }]
+      "exits": [
+        { "direction": "west", "target": "city_square" },
+        { "direction": "north", "target": "library" },
+        { "direction": "east", "target": "riverside_park" }
+      ],
+      "npcs": [
+        {
+          "id": "student",
+          "name": "熬夜学生",
+          "description": "他抱着厚厚的教材，黑眼圈里似乎有灵光。",
+          "dialogue": "图书馆地下层最近多了一排查不到索引的书架。"
+        }
+      ],
+      "objects": [
+        {
+          "id": "school_bell",
+          "name": "镇灵铜铃",
+          "description": "铜铃以极低频率震动，普通人无法听见。"
+        }
+      ]
     },
     {
-      "id": "library", "areaId": "changning_city", "name": "长宁大学·图书馆", "aura": 4, "danger": 0,
+      "id": "library",
+      "areaId": "changning_city",
+      "name": "长宁大学·图书馆",
+      "aura": 4,
+      "danger": 0,
       "description": "纸张与电子屏幕的微光交织。靠窗的位置非常适合阅读和静坐。",
       "exits": [{ "direction": "south", "target": "university_gate" }],
-      "npcs": [{ "id": "librarian", "name": "图书管理员", "description": "她似乎知道每一本书现在在哪里。", "dialogue": "公开课资料在第三排，未登记功法不要擅自翻阅。" }],
-      "objects": [{ "id": "hidden_shelf", "name": "无索引书架", "description": "书脊上的文字会随着观看角度变化。" }]
+      "npcs": [
+        {
+          "id": "librarian",
+          "name": "图书管理员",
+          "description": "她似乎知道每一本书现在在哪里。",
+          "dialogue": "公开课资料在第三排，未登记功法不要擅自翻阅。"
+        }
+      ],
+      "objects": [
+        {
+          "id": "hidden_shelf",
+          "name": "无索引书架",
+          "description": "书脊上的文字会随着观看角度变化。"
+        }
+      ]
     },
     {
-      "id": "riverside_park", "areaId": "changning_city", "name": "滨河公园", "aura": 5, "danger": 1,
+      "id": "riverside_park",
+      "areaId": "changning_city",
+      "name": "滨河公园",
+      "aura": 5,
+      "danger": 1,
       "description": "河风带来比城区其他地方更浓的灵气。清晨常有修士混在晨练人群中吐纳。",
-      "exits": [{ "direction": "west", "target": "university_gate" }, { "direction": "south", "target": "metro_station" }],
-      "npcs": [{ "id": "old_practitioner", "name": "打太极的老人", "description": "他的动作缓慢，却让附近的气流形成稳定循环。", "dialogue": "呼吸别急，先听见河水，再听见自己。" }],
-      "objects": [{ "id": "stone_platform", "name": "临河石台", "description": "石台表面有长期静坐留下的淡淡痕迹。" }]
+      "exits": [
+        { "direction": "west", "target": "university_gate" },
+        { "direction": "south", "target": "metro_station" }
+      ],
+      "npcs": [
+        {
+          "id": "old_practitioner",
+          "name": "打太极的老人",
+          "description": "他的动作缓慢，却让附近的气流形成稳定循环。",
+          "dialogue": "呼吸别急，先听见河水，再听见自己。"
+        }
+      ],
+      "objects": [
+        {
+          "id": "stone_platform",
+          "name": "临河石台",
+          "description": "石台表面有长期静坐留下的淡淡痕迹。"
+        }
+      ]
     },
     {
-      "id": "old_lane", "areaId": "changning_city", "name": "旧城区·长宁巷", "aura": 3, "danger": 2,
+      "id": "old_lane",
+      "areaId": "changning_city",
+      "name": "旧城区·长宁巷",
+      "aura": 3,
+      "danger": 2,
       "description": "路灯接触不良，深处传来与城市格格不入的风铃声。墙角残留着微弱阴气。",
-      "exits": [{ "direction": "east", "target": "city_square" }, { "direction": "north", "target": "convenience_store" }, { "direction": "west", "target": "abandoned_courtyard" }],
-      "npcs": [{ "id": "stranger", "name": "陌生青年", "description": "他靠墙看着手机，屏幕上却没有任何应用图标。", "dialogue": "如果你也看得见那扇门，就别在午夜后进去。" }],
-      "objects": [{ "id": "spirit_trace", "name": "墙角灵痕", "description": "像是某种小型传送阵留下的烧灼痕迹。" }]
+      "exits": [
+        { "direction": "east", "target": "city_square" },
+        { "direction": "north", "target": "convenience_store" },
+        { "direction": "west", "target": "abandoned_courtyard" }
+      ],
+      "npcs": [
+        {
+          "id": "stranger",
+          "name": "陌生青年",
+          "description": "他靠墙看着手机，屏幕上却没有任何应用图标。",
+          "dialogue": "如果你也看得见那扇门，就别在午夜后进去。"
+        }
+      ],
+      "objects": [
+        {
+          "id": "spirit_trace",
+          "name": "墙角灵痕",
+          "description": "像是某种小型传送阵留下的烧灼痕迹。"
+        }
+      ]
     },
     {
-      "id": "convenience_store", "areaId": "changning_city", "name": "旧城区·二十四小时便利店", "aura": 1, "danger": 0,
+      "id": "convenience_store",
+      "areaId": "changning_city",
+      "name": "旧城区·二十四小时便利店",
+      "aura": 1,
+      "danger": 0,
       "description": "店内播放着过时的流行歌曲，收银台旁摆着几样只对修士出售的商品。",
       "exits": [{ "direction": "south", "target": "old_lane" }],
-      "npcs": [{ "id": "shopkeeper", "name": "便利店老板", "description": "老板总能准确叫出每个熟客的名字。", "dialogue": "帮我把这袋东西送到办事处，别走那座废院。" }],
-      "objects": [{ "id": "sealed_fridge", "name": "贴符冰柜", "description": "冰柜门上的黄符用来阻止灵气外泄。" }]
+      "npcs": [
+        {
+          "id": "shopkeeper",
+          "name": "便利店老板",
+          "description": "老板总能准确叫出每个熟客的名字。",
+          "dialogue": "帮我把这袋东西送到办事处，别走那座废院。"
+        }
+      ],
+      "objects": [
+        {
+          "id": "sealed_fridge",
+          "name": "贴符冰柜",
+          "description": "冰柜门上的黄符用来阻止灵气外泄。"
+        }
+      ]
     },
     {
-      "id": "abandoned_courtyard", "areaId": "changning_city", "name": "旧城区·废弃院落", "aura": 6, "danger": 3,
+      "id": "abandoned_courtyard",
+      "areaId": "changning_city",
+      "name": "旧城区·废弃院落",
+      "aura": 6,
+      "danger": 3,
       "description": "院墙爬满青藤，中央枯井不断逸出凉意。这里可能是未来秘境的入口。",
       "exits": [{ "direction": "east", "target": "old_lane" }],
       "npcs": [],
-      "objects": [{ "id": "dry_well", "name": "封印枯井", "description": "井口的封印已经缺失一角，暂时仍无法进入。" }]
+      "objects": [
+        {
+          "id": "dry_well",
+          "name": "封印枯井",
+          "description": "井口的封印已经缺失一角，暂时仍无法进入。"
+        }
+      ]
     },
     {
-      "id": "metro_station", "areaId": "changning_city", "name": "长宁路地铁站", "aura": 2, "danger": 1,
+      "id": "metro_station",
+      "areaId": "changning_city",
+      "name": "长宁路地铁站",
+      "aura": 2,
+      "danger": 1,
       "description": "列车带起的风在隧道中形成奇怪回声。末班车后，这里偶尔会出现不存在的站台编号。",
-      "exits": [{ "direction": "north", "target": "city_square" }, { "direction": "east", "target": "riverside_park" }, { "direction": "west", "target": "market" }],
-      "npcs": [{ "id": "inspector", "name": "地铁巡检员", "description": "他的工具包里同时放着万用表和桃木尺。", "dialogue": "如果广播报出十三号站台，留在原地，不要上车。" }],
-      "objects": [{ "id": "ghost_platform_sign", "name": "模糊站牌", "description": "站牌上的数字在十二和十三之间闪烁。" }]
+      "exits": [
+        { "direction": "north", "target": "city_square" },
+        { "direction": "east", "target": "riverside_park" },
+        { "direction": "west", "target": "market" }
+      ],
+      "npcs": [
+        {
+          "id": "inspector",
+          "name": "地铁巡检员",
+          "description": "他的工具包里同时放着万用表和桃木尺。",
+          "dialogue": "如果广播报出十三号站台，留在原地，不要上车。"
+        }
+      ],
+      "objects": [
+        {
+          "id": "ghost_platform_sign",
+          "name": "模糊站牌",
+          "description": "站牌上的数字在十二和十三之间闪烁。"
+        }
+      ]
     },
     {
-      "id": "market", "areaId": "changning_city", "name": "散修便民坊市", "aura": 4, "danger": 0,
+      "id": "market",
+      "areaId": "changning_city",
+      "name": "散修便民坊市",
+      "aura": 4,
+      "danger": 0,
       "description": "坊市伪装成地下二手市场，摊位上同时出售旧手机、灵植种子和低阶符箓。",
-      "exits": [{ "direction": "west", "target": "spirit_office" }, { "direction": "east", "target": "metro_station" }],
-      "npcs": [{ "id": "market_broker", "name": "坊市经纪人", "description": "她能迅速判断一件物品的世俗价格与灵网价格。", "dialogue": "新人别急着买法器，先把基础纳息练稳。" }],
-      "objects": [{ "id": "price_board", "name": "灵价牌", "description": "价格会根据灵网供需缓慢变化。" }]
+      "exits": [
+        { "direction": "west", "target": "spirit_office" },
+        { "direction": "east", "target": "metro_station" }
+      ],
+      "npcs": [
+        {
+          "id": "market_broker",
+          "name": "坊市经纪人",
+          "description": "她能迅速判断一件物品的世俗价格与灵网价格。",
+          "dialogue": "新人别急着买法器，先把基础纳息练稳。"
+        }
+      ],
+      "objects": [
+        {
+          "id": "price_board",
+          "name": "灵价牌",
+          "description": "价格会根据灵网供需缓慢变化。"
+        }
+      ]
     }
   ],
   "realms": [
-    { "id": "mortal", "name": "凡躯", "order": 0, "stages": ["候补修行者"], "breakthrough": { "cultivation": "100", "mind": 10, "body": 10 } },
-    { "id": "breath", "name": "纳息", "order": 1, "stages": ["初期", "中期", "后期", "圆满"], "breakthrough": { "cultivation": "500", "mind": 20, "body": 15 } },
-    { "id": "meridian", "name": "开脉", "order": 2, "stages": ["初期", "中期", "后期", "圆满"], "breakthrough": { "cultivation": "2000", "mind": 35, "body": 30 } },
-    { "id": "foundation", "name": "筑台", "order": 3, "stages": ["初期", "中期", "后期", "圆满"], "breakthrough": null }
+    {
+      "id": "mortal",
+      "name": "凡躯",
+      "order": 0,
+      "stages": ["候补修行者"],
+      "breakthrough": { "cultivation": "100", "mind": 10, "body": 10 }
+    },
+    {
+      "id": "breath",
+      "name": "纳息",
+      "order": 1,
+      "stages": ["初期", "中期", "后期", "圆满"],
+      "breakthrough": { "cultivation": "500", "mind": 20, "body": 15 }
+    },
+    {
+      "id": "meridian",
+      "name": "开脉",
+      "order": 2,
+      "stages": ["初期", "中期", "后期", "圆满"],
+      "breakthrough": { "cultivation": "2000", "mind": 35, "body": 30 }
+    },
+    {
+      "id": "foundation",
+      "name": "筑台",
+      "order": 3,
+      "stages": ["初期", "中期", "后期", "圆满"],
+      "breakthrough": null
+    }
   ],
   "techniques": [
-    { "id": "basic_breathing", "name": "基础纳息法", "path": "MAGIC", "realmRequired": "mortal", "efficiency": 1.0, "description": "管理局公开发布的安全吐纳法，适合所有新人。" },
-    { "id": "urban_sword_breath", "name": "都市剑息诀", "path": "SWORD", "realmRequired": "mortal", "efficiency": 1.08, "description": "以城市车流和人群节律磨炼剑意的入门法。" },
-    { "id": "commuter_body_art", "name": "通勤锻体法", "path": "BODY", "realmRequired": "mortal", "efficiency": 1.12, "description": "将步行、负重和站立转化为锻体功课。" }
+    {
+      "id": "basic_breathing",
+      "name": "基础纳息法",
+      "path": "MAGIC",
+      "realmRequired": "mortal",
+      "efficiency": 1.0,
+      "description": "管理局公开发布的安全吐纳法，适合所有新人。"
+    },
+    {
+      "id": "urban_sword_breath",
+      "name": "都市剑息诀",
+      "path": "SWORD",
+      "realmRequired": "mortal",
+      "efficiency": 1.08,
+      "description": "以城市车流和人群节律磨炼剑意的入门法。"
+    },
+    {
+      "id": "commuter_body_art",
+      "name": "通勤锻体法",
+      "path": "BODY",
+      "realmRequired": "mortal",
+      "efficiency": 1.12,
+      "description": "将步行、负重和站立转化为锻体功课。"
+    }
   ],
   "martialArts": [
-    { "id": "finger_spark", "name": "指尖灵光", "path": "MAGIC", "realmRequired": "mortal", "techniqueRequired": "basic_breathing", "energyCost": 2, "power": 8, "description": "将一缕灵气凝于指尖，用于照明和驱散微弱阴气。" },
-    { "id": "traffic_sword_step", "name": "流光剑步", "path": "SWORD", "realmRequired": "mortal", "techniqueRequired": "urban_sword_breath", "energyCost": 4, "power": 12, "description": "借人流与车灯变化调整身位的基础剑步。" },
-    { "id": "iron_commute_stance", "name": "铁桩通勤势", "path": "BODY", "realmRequired": "mortal", "techniqueRequired": "commuter_body_art", "energyCost": 3, "power": 14, "description": "在晃动与负重中稳定重心的锻体架势。" }
+    {
+      "id": "finger_spark",
+      "name": "指尖灵光",
+      "path": "MAGIC",
+      "realmRequired": "mortal",
+      "techniqueRequired": "basic_breathing",
+      "energyCost": 2,
+      "power": 8,
+      "description": "将一缕灵气凝于指尖，用于照明和驱散微弱阴气。"
+    },
+    {
+      "id": "traffic_sword_step",
+      "name": "流光剑步",
+      "path": "SWORD",
+      "realmRequired": "mortal",
+      "techniqueRequired": "urban_sword_breath",
+      "energyCost": 4,
+      "power": 12,
+      "description": "借人流与车灯变化调整身位的基础剑步。"
+    },
+    {
+      "id": "iron_commute_stance",
+      "name": "铁桩通勤势",
+      "path": "BODY",
+      "realmRequired": "mortal",
+      "techniqueRequired": "commuter_body_art",
+      "energyCost": 3,
+      "power": 14,
+      "description": "在晃动与负重中稳定重心的锻体架势。"
+    }
   ],
+  "enemies": [],
+  "expeditions": [],
+  "companyIndustries": [],
+  "legacyAliases": [],
   "quests": [
     {
-      "id": "newcomer_path", "title": "灵网新人登记", "category": "LONG", "startRoom": "city_square",
+      "id": "newcomer_path",
+      "title": "灵网新人登记",
+      "category": "LONG",
+      "startRoom": "city_square",
       "description": "前往灵网办事处完成登记，选择功法并进行第一次吐纳。",
       "steps": [
-        { "id": "visit_office", "type": "VISIT", "target": "spirit_office", "amount": 1, "text": "到达九州灵网办事处" },
-        { "id": "talk_registrar", "type": "TALK", "target": "registrar", "amount": 1, "text": "与登记员林姐交谈" },
-        { "id": "learn_breathing", "type": "PRACTICE", "target": "basic_breathing", "amount": 1, "text": "学习基础纳息法" },
-        { "id": "first_meditation", "type": "MEDITATE", "amount": 5, "text": "累计吐纳 5 分钟" }
+        {
+          "id": "visit_office",
+          "type": "VISIT",
+          "target": "spirit_office",
+          "amount": 1,
+          "text": "到达九州灵网办事处"
+        },
+        {
+          "id": "talk_registrar",
+          "type": "TALK",
+          "target": "registrar",
+          "amount": 1,
+          "text": "与登记员林姐交谈"
+        },
+        {
+          "id": "learn_breathing",
+          "type": "PRACTICE",
+          "target": "basic_breathing",
+          "amount": 1,
+          "text": "学习基础纳息法"
+        },
+        {
+          "id": "first_meditation",
+          "type": "MEDITATE",
+          "amount": 5,
+          "text": "累计吐纳 5 分钟"
+        }
       ],
-      "rewards": { "mundane": "50000", "spiritStone": "10", "cultivation": "50", "items": [{ "itemId": "academy_notes", "quantity": 1 }] }
+      "rewards": {
+        "mundane": "50000",
+        "spiritStone": "10",
+        "cultivation": "50",
+        "items": [{ "itemId": "academy_notes", "quantity": 1 }]
+      }
     },
     {
-      "id": "city_walk", "title": "旧城区巡查", "category": "NORMAL", "startRoom": "city_square",
+      "id": "city_walk",
+      "title": "旧城区巡查",
+      "category": "NORMAL",
+      "startRoom": "city_square",
       "description": "前往长宁巷确认异常灵气来源。",
-      "steps": [{ "id": "visit_lane", "type": "VISIT", "target": "old_lane", "amount": 1, "text": "到达长宁巷" }],
-      "rewards": { "mundane": "20000", "items": [{ "itemId": "old_map", "quantity": 1 }] }
+      "steps": [
+        {
+          "id": "visit_lane",
+          "type": "VISIT",
+          "target": "old_lane",
+          "amount": 1,
+          "text": "到达长宁巷"
+        }
+      ],
+      "rewards": {
+        "mundane": "20000",
+        "items": [{ "itemId": "old_map", "quantity": 1 }]
+      }
     },
     {
-      "id": "grocery_help", "title": "便利店的委托", "category": "NORMAL", "startRoom": "convenience_store",
+      "id": "grocery_help",
+      "title": "便利店的委托",
+      "category": "NORMAL",
+      "startRoom": "convenience_store",
       "description": "听听便利店老板遇到了什么麻烦。",
-      "steps": [{ "id": "talk_shopkeeper", "type": "TALK", "target": "shopkeeper", "amount": 1, "text": "与便利店老板交谈" }],
-      "rewards": { "mundane": "15000", "items": [{ "itemId": "energy_drink", "quantity": 1 }] }
+      "steps": [
+        {
+          "id": "talk_shopkeeper",
+          "type": "TALK",
+          "target": "shopkeeper",
+          "amount": 1,
+          "text": "与便利店老板交谈"
+        }
+      ],
+      "rewards": {
+        "mundane": "15000",
+        "items": [{ "itemId": "energy_drink", "quantity": 1 }]
+      }
     },
     {
-      "id": "library_read", "title": "无索引书架", "category": "NORMAL", "startRoom": "university_gate",
+      "id": "library_read",
+      "title": "无索引书架",
+      "category": "NORMAL",
+      "startRoom": "university_gate",
       "description": "前往大学图书馆调查无索引书架。",
-      "steps": [{ "id": "visit_library", "type": "VISIT", "target": "library", "amount": 1, "text": "进入图书馆" }],
-      "rewards": { "mundane": "18000", "items": [{ "itemId": "primary_chinese", "quantity": 1 }] }
+      "steps": [
+        {
+          "id": "visit_library",
+          "type": "VISIT",
+          "target": "library",
+          "amount": 1,
+          "text": "进入图书馆"
+        }
+      ],
+      "rewards": {
+        "mundane": "18000",
+        "items": [{ "itemId": "primary_chinese", "quantity": 1 }]
+      }
     },
     {
-      "id": "first_breath", "title": "河畔吐纳", "category": "NORMAL", "startRoom": "riverside_park",
+      "id": "first_breath",
+      "title": "河畔吐纳",
+      "category": "NORMAL",
+      "startRoom": "riverside_park",
       "description": "在滨河公园累计吐纳十分钟。",
-      "steps": [{ "id": "meditate_ten", "type": "MEDITATE", "amount": 10, "text": "累计吐纳 10 分钟" }],
-      "rewards": { "spiritStone": "5", "cultivation": "20", "items": [{ "itemId": "incense", "quantity": 1 }] }
+      "steps": [
+        {
+          "id": "meditate_ten",
+          "type": "MEDITATE",
+          "amount": 10,
+          "text": "累计吐纳 10 分钟"
+        }
+      ],
+      "rewards": {
+        "spiritStone": "5",
+        "cultivation": "20",
+        "items": [{ "itemId": "incense", "quantity": 1 }]
+      }
     },
     {
-      "id": "market_delivery", "title": "坊市送件", "category": "NORMAL", "startRoom": "spirit_office",
+      "id": "market_delivery",
+      "title": "坊市送件",
+      "category": "NORMAL",
+      "startRoom": "spirit_office",
       "description": "把办事处的密封文件送到散修坊市。",
-      "steps": [{ "id": "visit_market", "type": "VISIT", "target": "market", "amount": 1, "text": "到达散修坊市" }],
-      "rewards": { "mundane": "30000", "items": [{ "itemId": "law_handbook", "quantity": 1 }] }
+      "steps": [
+        {
+          "id": "visit_market",
+          "type": "VISIT",
+          "target": "market",
+          "amount": 1,
+          "text": "到达散修坊市"
+        }
+      ],
+      "rewards": {
+        "mundane": "30000",
+        "items": [{ "itemId": "law_handbook", "quantity": 1 }]
+      }
     }
   ],
   "academyCourses": [
-    { "id": "cultivation_safety", "name": "修炼安全导论", "energyCost": 10, "knowledgeReward": "120", "description": "认识走火入魔、灵气污染和紧急中断流程。" },
-    { "id": "spirit_law", "name": "修真法律基础", "energyCost": 12, "knowledgeReward": "160", "description": "学习管理局条例、因果责任和秘境所有权。" },
-    { "id": "field_survival", "name": "灵境生存课", "energyCost": 15, "knowledgeReward": "220", "description": "学习辨认灵痕、保存物资和安全撤离。" }
+    {
+      "id": "cultivation_safety",
+      "name": "修炼安全导论",
+      "energyCost": 10,
+      "knowledgeReward": "120",
+      "description": "认识走火入魔、灵气污染和紧急中断流程。"
+    },
+    {
+      "id": "spirit_law",
+      "name": "修真法律基础",
+      "energyCost": 12,
+      "knowledgeReward": "160",
+      "description": "学习管理局条例、因果责任和秘境所有权。"
+    },
+    {
+      "id": "field_survival",
+      "name": "灵境生存课",
+      "energyCost": 15,
+      "knowledgeReward": "220",
+      "description": "学习辨认灵痕、保存物资和安全撤离。"
+    }
   ]
 }

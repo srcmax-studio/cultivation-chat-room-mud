@@ -1,15 +1,22 @@
-import { DataTypes, QueryTypes, type Sequelize } from 'sequelize'
-import { createRebornCoreMigration } from './migrations/001-create-reborn-core.js'
-import { createM2GameplayMigration } from './migrations/002-create-m2-gameplay.js'
-import type { Migration } from './migrations/Migration.js'
-import type { AppLogger } from '../logging/AppLogger.js'
+import { DataTypes, QueryTypes, type Sequelize } from "sequelize";
+import { createRebornCoreMigration } from "./migrations/001-create-reborn-core.js";
+import { createM2GameplayMigration } from "./migrations/002-create-m2-gameplay.js";
+import { createM3SocialMigration } from "./migrations/003-create-m3-social.js";
+import { createM4MvpMigration } from "./migrations/004-create-m4-mvp.js";
+import type { Migration } from "./migrations/Migration.js";
+import type { AppLogger } from "../logging/AppLogger.js";
 
 interface AppliedMigration {
-  name: string
+  name: string;
 }
 
 export class MigrationRunner {
-  private readonly migrations: Migration[] = [createRebornCoreMigration, createM2GameplayMigration]
+  private readonly migrations: Migration[] = [
+    createRebornCoreMigration,
+    createM2GameplayMigration,
+    createM3SocialMigration,
+    createM4MvpMigration,
+  ];
 
   constructor(
     private readonly sequelize: Sequelize,
@@ -17,31 +24,37 @@ export class MigrationRunner {
   ) {}
 
   async up(): Promise<void> {
-    const queryInterface = this.sequelize.getQueryInterface()
-    const tables = await queryInterface.showAllTables()
-    if (! tables.map(String).includes('schema_migrations')) {
-      await queryInterface.createTable('schema_migrations', {
-        name: { type: DataTypes.STRING(128), primaryKey: true, allowNull: false },
+    const queryInterface = this.sequelize.getQueryInterface();
+    const tables = await queryInterface.showAllTables();
+    if (!tables.map(String).includes("schema_migrations")) {
+      await queryInterface.createTable("schema_migrations", {
+        name: {
+          type: DataTypes.STRING(128),
+          primaryKey: true,
+          allowNull: false,
+        },
         applied_at: { type: DataTypes.DATE, allowNull: false },
-      })
+      });
     }
 
     const applied = await this.sequelize.query<AppliedMigration>(
-      'SELECT name FROM schema_migrations',
+      "SELECT name FROM schema_migrations",
       { type: QueryTypes.SELECT },
-    )
-    const appliedNames = new Set(applied.map(migration => migration.name))
+    );
+    const appliedNames = new Set(applied.map((migration) => migration.name));
 
     for (const migration of this.migrations) {
       if (appliedNames.has(migration.name)) {
-        continue
+        continue;
       }
-      this.logger.info('正在执行数据库迁移。', { migration: migration.name })
-      await migration.up(queryInterface)
-      await queryInterface.bulkInsert('schema_migrations', [{
-        name: migration.name,
-        applied_at: new Date(),
-      }])
+      this.logger.info("正在执行数据库迁移。", { migration: migration.name });
+      await migration.up(queryInterface);
+      await queryInterface.bulkInsert("schema_migrations", [
+        {
+          name: migration.name,
+          applied_at: new Date(),
+        },
+      ]);
     }
   }
 }

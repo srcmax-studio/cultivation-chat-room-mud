@@ -1,6 +1,6 @@
 # 修真聊天群 MUD
 
-一个以“九州灵网”为舞台的多人在线文字 MUD。当前 `reborn` 版本已完成 M0/M1，并交付扩展后的 M2 修炼玩法 Alpha：稳定身份、Telnet 命令管线、事务账本、长宁城与北郊地图、任务、书院、功法武技、修炼、突破与离线闭关。
+一个以“九州灵网”为舞台的多人在线文字 MUD。当前 `reborn` 版本已完成 M0–M3，并交付 M4A/M4B 多人 MVP：在稳定身份、Telnet 命令管线、事务账本和修炼循环之上，加入持久化聊天与关系、自动战斗、论道排位、秘境撤离、排行榜、服务器历史及事务化公司经营。
 
 总体设计和开发计划位于：
 
@@ -76,7 +76,29 @@ li <账号> <恢复密钥>
 | 任务 | `quests/qs/任务`、`accept/ac/接取 <任务>`、`abandon/ab/放弃任务 <任务>`、`submit/su/提交任务 <任务>` |
 | 书院/内容 | `academy/ad/书院 enroll/status/courses/study`、`content/co/内容` |
 
-M2 内容由 `content/game-content.json` 和 `content/packs/*.json` 驱动。目前包含 15 个地点、28 种物品、6 部功法、9 项武技和 8 条任务。服务启动时会校验内容版本、唯一 ID、跨内容引用及最低内容配额；配置错误会直接阻止启动。内容包格式与 TypeScript 直接导入方式见 [`content/README.md`](content/README.md)。
+M2 及后续长期扩展内容由 `content/game-content.json` 和 `content/packs/*.json` 驱动。目前包含 22 个地点、50 种物品、6 部功法、9 项武技、13 条任务、3 类敌人、1 个秘境和 3 个公司行业。服务启动时会校验内容版本、唯一 ID、跨内容引用及最低内容配额；配置错误会直接阻止启动。内容包格式与 TypeScript 直接导入方式见 [`content/README.md`](content/README.md)。
+
+## M3 命令
+
+| 系统 | 命令 |
+| --- | --- |
+| 聊天 | `say/sa/说话`、`chat/ch/聊天`、`tell/te/私聊`、`reply/re/回复`、`messages/ms/消息`、`who/w/在线` |
+| 玩家 | `profile/pf/档案`、`transfer/tr/转账`、`friend/fr/好友`、`block/bl/屏蔽` |
+| 关系 | `contract/ct/结契`、`group/gr/群组` |
+| 治理 | `report/rp/举报`、`appeal/ap/申诉`、`moderate/mod/管理`（管理员） |
+
+聊天记录、好友/黑名单、结契、群组、举报、申诉和管理操作均持久化。玩家转账统一使用双向账本；目标解析支持公开编号和精确昵称，昵称歧义时会返回候选而不会误选。
+
+## M4A / M4B 命令
+
+| 系统 | 命令 |
+| --- | --- |
+| 战斗 | `challenge/du/切磋`、`duel/dv/应战`、`combat/cb/战斗`、`rank/rk/论道` |
+| 世界记录 | `leaderboard/lb/排行榜`、`history/his/历史` |
+| 秘境 | `expedition/ex/秘境 list/enter/status/explore/extract` |
+| 公司 | `company/coi/公司 industries/create/status/invest/order/settle/appoint` |
+
+战斗、秘境和公司订单均保存固定随机种子及结算状态，断线或重启不会依赖内存定时器。公司资本、投资、订单押金与回款全部经过账本，重复结算使用稳定请求号保持幂等。
 
 ## 质量检查
 
@@ -87,7 +109,7 @@ npm run content:validate
 npm test
 ```
 
-数据库集成测试默认跳过。配置以下变量后，`npm test` 会同时验证迁移、注册恢复和账本幂等性：
+数据库集成测试默认跳过。配置以下变量后，`npm test` 会同时验证 M1–M4 migration、注册恢复、账本幂等、多人社交、战斗、秘境和公司经营：
 
 ```bash
 TEST_DB_HOST=127.0.0.1
@@ -97,7 +119,7 @@ TEST_DB_USER=root
 TEST_DB_PASSWORD=your-password
 ```
 
-测试数据库必须是可安全清空的专用数据库，集成测试会截断其中的 M1/M2 业务表。
+测试数据库必须是可安全清空的专用数据库，集成测试会截断其中的 M1–M4 业务表。
 
 ## 新架构
 
@@ -108,7 +130,8 @@ Telnet Gateway
   → Command Parser / Registry / Executor
   → Permission / Ban / Character Queue / Transaction / Audit
   → Application Services
-  → World / Quest / Cultivation / Academy / Ledger / Inventory
+  → World / Quest / Cultivation / Social / Combat / Expedition / Company
+  → Academy / Ledger / Inventory / Ranking / Compatibility
   → Sequelize Models / Migrations / MariaDB
 ```
 

@@ -1,0 +1,589 @@
+{
+  "schemaVersion": 1,
+  "packId": "m4_mvp_world",
+  "name": "临海城与潮汐秘境",
+  "description": "M4 多人 MVP 的第三城区、战斗敌人、秘境、公司行业和兼容映射。",
+  "items": [
+    {
+      "id": "tide_shell",
+      "name": "潮纹贝",
+      "unit": "枚",
+      "price": "7000",
+      "description": "带有微弱潮汐灵气。",
+      "effect": { "type": "KNOWLEDGE", "amount": "120" }
+    },
+    {
+      "id": "sea_spirit_salt",
+      "name": "海灵盐",
+      "unit": "袋",
+      "price": "9000",
+      "description": "秘境边缘析出的灵盐。",
+      "effect": { "type": "ENERGY", "amount": 60 }
+    },
+    {
+      "id": "blue_algae_pill",
+      "name": "蓝藻丸",
+      "unit": "粒",
+      "price": "12000",
+      "description": "恢复训练后的体力。",
+      "effect": { "type": "ENERGY", "amount": 90 }
+    },
+    {
+      "id": "storm_glass",
+      "name": "风暴玻璃",
+      "unit": "块",
+      "price": "18000",
+      "description": "内部封存细小电光。",
+      "effect": { "type": "KNOWLEDGE", "amount": "450" }
+    },
+    {
+      "id": "reef_iron",
+      "name": "礁铁",
+      "unit": "块",
+      "price": "16000",
+      "description": "适合炼制低阶法器的矿材。",
+      "effect": { "type": "ENERGY", "amount": 75 }
+    },
+    {
+      "id": "mist_talisman",
+      "name": "避雾符",
+      "unit": "张",
+      "price": "15000",
+      "description": "降低海雾对神识的影响。",
+      "effect": { "type": "RANK", "amount": 1 }
+    },
+    {
+      "id": "harbor_bento",
+      "name": "港区便当",
+      "unit": "盒",
+      "price": "6500",
+      "description": "码头修士常备的高热量便当。",
+      "effect": { "type": "ENERGY", "amount": 65 }
+    },
+    {
+      "id": "spirit_compass",
+      "name": "灵潮罗盘",
+      "unit": "只",
+      "price": "24000",
+      "description": "指向附近灵气潮汐。",
+      "effect": { "type": "KNOWLEDGE", "amount": "700" }
+    },
+    {
+      "id": "rescue_flare",
+      "name": "救援灵焰",
+      "unit": "支",
+      "price": "20000",
+      "description": "秘境救援队使用的信号物。",
+      "effect": { "type": "ENERGY", "amount": 100 }
+    },
+    {
+      "id": "coral_fragment",
+      "name": "灵珊瑚碎片",
+      "unit": "片",
+      "price": "22000",
+      "description": "可用于阵法和炼器。",
+      "effect": { "type": "KNOWLEDGE", "amount": "800" }
+    },
+    {
+      "id": "moonwater",
+      "name": "月潮水",
+      "unit": "瓶",
+      "price": "26000",
+      "description": "月夜涨潮时收集的灵水。",
+      "effect": { "type": "ENERGY", "amount": 140 }
+    },
+    {
+      "id": "wreck_map",
+      "name": "沉船残图",
+      "unit": "张",
+      "price": "30000",
+      "description": "标注着潮汐秘境深处坐标。",
+      "effect": { "type": "KNOWLEDGE", "amount": "1100" }
+    },
+    {
+      "id": "wave_jade",
+      "name": "叠浪玉",
+      "unit": "枚",
+      "price": "36000",
+      "description": "记录叠浪灵力变化的玉片。",
+      "effect": { "type": "KNOWLEDGE", "amount": "1400" }
+    },
+    {
+      "id": "dock_pass",
+      "name": "临海港通行证",
+      "unit": "张",
+      "price": "5000",
+      "description": "港区公开区域通行凭证。",
+      "effect": { "type": "RANK", "amount": 1 }
+    },
+    {
+      "id": "seaweed_soup",
+      "name": "灵海带汤",
+      "unit": "碗",
+      "price": "8000",
+      "description": "补充体力的港区小吃。",
+      "effect": { "type": "ENERGY", "amount": 80 }
+    },
+    {
+      "id": "tide_manual",
+      "name": "潮汐观测手册",
+      "unit": "册",
+      "price": "19000",
+      "description": "秘境生存基础读物。",
+      "effect": { "type": "KNOWLEDGE", "amount": "650" }
+    },
+    {
+      "id": "waterproof_pack",
+      "name": "防水乾坤袋",
+      "unit": "只",
+      "price": "28000",
+      "description": "经过防潮处理的储物袋。",
+      "effect": { "type": "ENERGY", "amount": 105 }
+    },
+    {
+      "id": "echo_pearl",
+      "name": "回声珠",
+      "unit": "枚",
+      "price": "40000",
+      "description": "能重复一段微弱神识波动。",
+      "effect": { "type": "KNOWLEDGE", "amount": "1600" }
+    },
+    {
+      "id": "crab_armor_piece",
+      "name": "灵蟹甲片",
+      "unit": "片",
+      "price": "17000",
+      "description": "坚硬的低阶炼器材料。",
+      "effect": { "type": "ENERGY", "amount": 70 }
+    },
+    {
+      "id": "tide_core",
+      "name": "潮汐灵核",
+      "unit": "枚",
+      "price": "60000",
+      "description": "秘境深层产出的灵力结晶。",
+      "effect": { "type": "RANK", "amount": 1 }
+    },
+    {
+      "id": "company_charter",
+      "name": "灵业执照",
+      "unit": "份",
+      "price": "50000",
+      "description": "创建灵网公司的备案凭证。",
+      "effect": { "type": "KNOWLEDGE", "amount": "500" }
+    },
+    {
+      "id": "academy_transcript",
+      "name": "旧学籍转换证明",
+      "unit": "份",
+      "price": "1000",
+      "description": "旧教育数据转换后的存档证明。",
+      "effect": { "type": "KNOWLEDGE", "amount": "100" }
+    }
+  ],
+  "rooms": [
+    {
+      "id": "linhai_terminal",
+      "areaId": "linhai_city",
+      "name": "临海城换乘站",
+      "aura": 3,
+      "danger": 0,
+      "description": "地铁尽头连接着临海灵网支线。",
+      "exits": [
+        { "direction": "up", "target": "metro_station" },
+        { "direction": "east", "target": "harbor_square" }
+      ],
+      "npcs": [
+        {
+          "id": "linhai_guide",
+          "name": "临海引导员",
+          "description": "负责发放港区安全手册。",
+          "dialogue": "潮汐秘境开放时，港务大厅会亮起蓝灯。"
+        }
+      ],
+      "objects": []
+    },
+    {
+      "id": "harbor_square",
+      "areaId": "linhai_city",
+      "name": "临海港广场",
+      "aura": 4,
+      "danger": 0,
+      "description": "货轮、阵法塔和灵网终端共同组成繁忙天际线。",
+      "exits": [
+        { "direction": "west", "target": "linhai_terminal" },
+        { "direction": "east", "target": "harbor_office" },
+        { "direction": "north", "target": "tide_market" },
+        { "direction": "south", "target": "breakwater" }
+      ],
+      "npcs": [],
+      "objects": [
+        {
+          "id": "harbor_map",
+          "name": "港区地图",
+          "description": "标出公开区域与秘境警戒线。"
+        }
+      ]
+    },
+    {
+      "id": "harbor_office",
+      "areaId": "linhai_city",
+      "name": "港务灵修大厅",
+      "aura": 5,
+      "danger": 0,
+      "description": "秘境登记、公司备案和救援调度集中在这里。",
+      "exits": [
+        { "direction": "west", "target": "harbor_square" },
+        { "direction": "east", "target": "expedition_gate" }
+      ],
+      "npcs": [
+        {
+          "id": "expedition_clerk",
+          "name": "秘境登记官",
+          "description": "核对撤离记录和救援信标。",
+          "dialogue": "固定随机种子会封存在实例里，断线也不会改变结果。"
+        }
+      ],
+      "objects": []
+    },
+    {
+      "id": "tide_market",
+      "areaId": "linhai_city",
+      "name": "潮生材料市场",
+      "aura": 5,
+      "danger": 0,
+      "description": "散修在此交易灵盐、礁铁和秘境样本。",
+      "exits": [
+        { "direction": "south", "target": "harbor_square" },
+        { "direction": "east", "target": "academy_annex" }
+      ],
+      "npcs": [
+        {
+          "id": "material_broker",
+          "name": "材料经纪人",
+          "description": "熟悉各种潮汐材料行情。",
+          "dialogue": "撤离越晚收益越高，但活着回来才算收益。"
+        }
+      ],
+      "objects": []
+    },
+    {
+      "id": "academy_annex",
+      "areaId": "linhai_city",
+      "name": "书院临海分部",
+      "aura": 6,
+      "danger": 0,
+      "description": "提供秘境生存、救援与公司经营课程。",
+      "exits": [{ "direction": "west", "target": "tide_market" }],
+      "npcs": [
+        {
+          "id": "annex_tutor",
+          "name": "分部导师",
+          "description": "负责旧学籍兼容审查。",
+          "dialogue": "旧阶段会转换为课程记录，不会直接兑换修为。"
+        }
+      ],
+      "objects": []
+    },
+    {
+      "id": "breakwater",
+      "areaId": "linhai_city",
+      "name": "镇潮防波堤",
+      "aura": 8,
+      "danger": 2,
+      "description": "海浪撞击刻满阵纹的堤坝，适合观潮修炼。",
+      "exits": [{ "direction": "north", "target": "harbor_square" }],
+      "npcs": [],
+      "objects": [
+        {
+          "id": "tide_obelisk",
+          "name": "镇潮碑",
+          "description": "记录历次异常灵潮和救援名单。"
+        }
+      ]
+    },
+    {
+      "id": "expedition_gate",
+      "areaId": "linhai_city",
+      "name": "潮汐秘境入口",
+      "aura": 10,
+      "danger": 3,
+      "description": "水幕状空间裂隙被多层阵法固定，入口只在备案后开放。",
+      "exits": [{ "direction": "west", "target": "harbor_office" }],
+      "npcs": [
+        {
+          "id": "rescue_captain",
+          "name": "救援队长",
+          "description": "随时准备响应被困信标。",
+          "dialogue": "进入前确认撤离命令，超过截止时间会强制结算。"
+        }
+      ],
+      "objects": [
+        {
+          "id": "tide_portal",
+          "name": "潮汐水幕",
+          "description": "输入 expedition enter tide_ruins 进入秘境。"
+        }
+      ]
+    }
+  ],
+  "roomExtensions": [
+    {
+      "roomId": "metro_station",
+      "exits": [{ "direction": "down", "target": "linhai_terminal" }]
+    }
+  ],
+  "enemies": [
+    {
+      "id": "mist_crab",
+      "name": "雾甲灵蟹",
+      "realmId": "mortal",
+      "maxHealth": 90,
+      "attack": 16,
+      "spiritualPower": 6,
+      "defense": 8,
+      "speed": 6,
+      "description": "甲壳覆盖海雾的低阶灵兽。"
+    },
+    {
+      "id": "tide_wraith",
+      "name": "潮声残影",
+      "realmId": "breath",
+      "maxHealth": 130,
+      "attack": 18,
+      "spiritualPower": 24,
+      "defense": 9,
+      "speed": 14,
+      "martialArtId": "clear_mind_seal",
+      "description": "沉船记忆凝成的神识残影。"
+    },
+    {
+      "id": "reef_guardian",
+      "name": "礁岩守卫",
+      "realmId": "breath",
+      "maxHealth": 180,
+      "attack": 28,
+      "spiritualPower": 10,
+      "defense": 18,
+      "speed": 7,
+      "description": "由礁铁和珊瑚组成的古老傀儡。"
+    }
+  ],
+  "expeditions": [
+    {
+      "id": "tide_ruins",
+      "name": "潮汐沉船遗迹",
+      "entryRoomId": "expedition_gate",
+      "realmRequired": "mortal",
+      "durationMinutes": 60,
+      "description": "随时间涨潮的撤离型秘境，越深入掉落越好，危险也越高。",
+      "stages": [
+        {
+          "id": "shore",
+          "name": "雾岸",
+          "unlockMinute": 0,
+          "danger": 0.1,
+          "enemyId": "mist_crab",
+          "description": "潮水刚没过脚踝。",
+          "rewards": [
+            { "itemId": "tide_shell", "quantity": 2, "chance": 1 },
+            { "itemId": "sea_spirit_salt", "quantity": 1, "chance": 0.8 }
+          ]
+        },
+        {
+          "id": "wreck",
+          "name": "沉船甲板",
+          "unlockMinute": 15,
+          "danger": 0.3,
+          "enemyId": "tide_wraith",
+          "description": "残破甲板传来不属于海浪的回声。",
+          "rewards": [
+            { "itemId": "storm_glass", "quantity": 1, "chance": 0.7 },
+            { "itemId": "wreck_map", "quantity": 1, "chance": 0.35 }
+          ]
+        },
+        {
+          "id": "core",
+          "name": "潮核舱",
+          "unlockMinute": 35,
+          "danger": 0.55,
+          "enemyId": "reef_guardian",
+          "description": "灵潮在船舱中央形成稳定漩涡。",
+          "rewards": [
+            { "itemId": "tide_core", "quantity": 1, "chance": 0.45 },
+            { "itemId": "echo_pearl", "quantity": 1, "chance": 0.65 }
+          ]
+        }
+      ]
+    }
+  ],
+  "companyIndustries": [
+    {
+      "id": "spirit_logistics",
+      "name": "灵材物流",
+      "minimumCapital": "50000",
+      "cycleMinutes": 30,
+      "baseReturnBps": 10800,
+      "riskBps": 1200,
+      "description": "在城市与坊市之间运输备案灵材。"
+    },
+    {
+      "id": "academy_publishing",
+      "name": "修真出版",
+      "minimumCapital": "80000",
+      "cycleMinutes": 60,
+      "baseReturnBps": 11200,
+      "riskBps": 1600,
+      "description": "制作公开课教材和安全手册。"
+    },
+    {
+      "id": "expedition_supply",
+      "name": "秘境补给",
+      "minimumCapital": "120000",
+      "cycleMinutes": 90,
+      "baseReturnBps": 11800,
+      "riskBps": 2400,
+      "description": "向备案探索队提供消耗品和救援器材。"
+    }
+  ],
+  "legacyAliases": [
+    { "type": "CURRENCY", "legacyId": "gold", "targetId": "MUNDANE" },
+    { "type": "CURRENCY", "legacyId": "diamond", "targetId": "SPIRIT_STONE" },
+    { "type": "ITEM", "legacyId": "MVPStarCard", "targetId": "rank_card" },
+    { "type": "ITEM", "legacyId": "DiamondCard", "targetId": "lucky_token" },
+    { "type": "EDUCATION", "legacyId": "0", "targetId": "cultivation_safety" },
+    { "type": "EDUCATION", "legacyId": "1", "targetId": "spirit_law" },
+    { "type": "EDUCATION", "legacyId": "2", "targetId": "field_survival" },
+    { "type": "EDUCATION", "legacyId": "3", "targetId": "north_fieldwork" }
+  ],
+  "quests": [
+    {
+      "id": "harbor_orientation",
+      "title": "临海报到",
+      "category": "NORMAL",
+      "startRoom": "linhai_terminal",
+      "description": "到港务大厅了解秘境规则。",
+      "steps": [
+        {
+          "id": "visit_office",
+          "type": "VISIT",
+          "target": "harbor_office",
+          "amount": 1,
+          "text": "到达港务大厅"
+        },
+        {
+          "id": "talk_clerk",
+          "type": "TALK",
+          "target": "expedition_clerk",
+          "amount": 1,
+          "text": "咨询登记官"
+        }
+      ],
+      "rewards": {
+        "mundane": "30000",
+        "items": [{ "itemId": "dock_pass", "quantity": 1 }]
+      }
+    },
+    {
+      "id": "tide_market_research",
+      "title": "潮材调查",
+      "category": "NORMAL",
+      "startRoom": "harbor_square",
+      "description": "调查材料市场。",
+      "steps": [
+        {
+          "id": "visit_market",
+          "type": "VISIT",
+          "target": "tide_market",
+          "amount": 1,
+          "text": "到达材料市场"
+        }
+      ],
+      "rewards": {
+        "mundane": "28000",
+        "items": [{ "itemId": "tide_manual", "quantity": 1 }]
+      }
+    },
+    {
+      "id": "breakwater_meditation",
+      "title": "镇潮吐纳",
+      "category": "NORMAL",
+      "startRoom": "harbor_square",
+      "description": "在防波堤完成吐纳。",
+      "steps": [
+        {
+          "id": "visit_breakwater",
+          "type": "VISIT",
+          "target": "breakwater",
+          "amount": 1,
+          "text": "到达防波堤"
+        },
+        {
+          "id": "meditate",
+          "type": "MEDITATE",
+          "amount": 15,
+          "text": "吐纳十五分钟"
+        }
+      ],
+      "rewards": {
+        "spiritStone": "8",
+        "cultivation": "40",
+        "items": [{ "itemId": "moonwater", "quantity": 1 }]
+      }
+    },
+    {
+      "id": "tide_ruins_story",
+      "title": "潮下旧船",
+      "category": "LONG",
+      "startRoom": "harbor_office",
+      "description": "完成秘境前置调查。",
+      "steps": [
+        {
+          "id": "visit_gate",
+          "type": "VISIT",
+          "target": "expedition_gate",
+          "amount": 1,
+          "text": "到达秘境入口"
+        },
+        {
+          "id": "talk_rescue",
+          "type": "TALK",
+          "target": "rescue_captain",
+          "amount": 1,
+          "text": "听取撤离规则"
+        }
+      ],
+      "rewards": {
+        "spiritStone": "15",
+        "items": [{ "itemId": "rescue_flare", "quantity": 1 }]
+      }
+    },
+    {
+      "id": "linhai_academy_story",
+      "title": "学籍与新城",
+      "category": "LONG",
+      "startRoom": "tide_market",
+      "description": "了解书院分部和旧学籍转换。",
+      "steps": [
+        {
+          "id": "visit_annex",
+          "type": "VISIT",
+          "target": "academy_annex",
+          "amount": 1,
+          "text": "到达书院分部"
+        },
+        {
+          "id": "talk_tutor",
+          "type": "TALK",
+          "target": "annex_tutor",
+          "amount": 1,
+          "text": "咨询分部导师"
+        }
+      ],
+      "rewards": {
+        "mundane": "40000",
+        "items": [{ "itemId": "academy_transcript", "quantity": 1 }]
+      }
+    }
+  ]
+}

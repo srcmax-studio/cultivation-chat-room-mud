@@ -1,6 +1,6 @@
 # 内容包开发接口
 
-运行时先加载 `game-content.json`，再按文件名顺序加载 `packs/*.json`。扩展包可以独立添加物品、地图房间、功法、武技、任务和书院课程，不需要修改应用服务或命令代码。
+运行时先加载 `game-content.json`，再按文件名顺序加载 `packs/*.json`。扩展包可以独立添加物品、地图房间、功法、武技、敌人、秘境、任务、书院课程、公司行业和旧数据映射，不需要修改应用服务或命令代码。
 
 ## 最小内容包
 
@@ -15,6 +15,10 @@
   "roomExtensions": [],
   "techniques": [],
   "martialArts": [],
+  "enemies": [],
+  "expeditions": [],
+  "companyIndustries": [],
+  "legacyAliases": [],
   "quests": [],
   "academyCourses": []
 }
@@ -82,6 +86,6 @@ const catalog = new ContentLoader().loadData(core, [customPack])
 npm run content:validate
 ```
 
-校验覆盖内容版本、内容包 ID、条目 ID、房间出口、境界、功法前置、武技前置、任务目标、奖励物品和最低内容配额。任何错误都会以非零状态退出并阻止服务启动。
+校验覆盖内容版本、内容包 ID、条目 ID、房间出口、境界、功法前置、武技前置、敌人引用、秘境阶段与奖励、公司行业数值、旧数据映射、任务目标、奖励物品和最低内容配额。任何错误都会以非零状态退出并阻止服务启动。
 
-可参考完整扩展示例：`packs/010-changning-north.json`。
+可参考扩展示例：`packs/010-changning-north.json` 和 `packs/020-m4-mvp.json`。
