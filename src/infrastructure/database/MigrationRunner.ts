@@ -1,5 +1,6 @@
 import { DataTypes, QueryTypes, type Sequelize } from 'sequelize'
 import { createRebornCoreMigration } from './migrations/001-create-reborn-core.js'
+import { createM2GameplayMigration } from './migrations/002-create-m2-gameplay.js'
 import type { Migration } from './migrations/Migration.js'
 import type { AppLogger } from '../logging/AppLogger.js'
 
@@ -8,7 +9,7 @@ interface AppliedMigration {
 }
 
 export class MigrationRunner {
-  private readonly migrations: Migration[] = [createRebornCoreMigration]
+  private readonly migrations: Migration[] = [createRebornCoreMigration, createM2GameplayMigration]
 
   constructor(
     private readonly sequelize: Sequelize,

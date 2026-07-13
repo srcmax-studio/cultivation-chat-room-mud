@@ -1,6 +1,6 @@
 # 修真聊天群 MUD
 
-一个以“九州灵网”为舞台的多人在线文字 MUD。当前 `reborn` 版本完成了 M0 安全基线与 M1 Telnet 单人版的核心架构：稳定账号、角色恢复、逐行协议、命令管线、事务账本、背包和基础经济命令。
+一个以“九州灵网”为舞台的多人在线文字 MUD。当前 `reborn` 版本已完成 M0/M1，并交付 M2 修炼玩法 Alpha：稳定身份、Telnet 命令管线、事务账本、长宁城地图、任务、书院、三系功法、修炼、突破与离线闭关。
 
 总体设计和开发计划位于：
 
@@ -62,6 +62,18 @@ login <账号> <恢复密钥>
 
 签到、工作和购买产生的货币变化全部经过双向账本，业务命令不直接修改钱包余额。
 
+## M2 命令
+
+| 系统 | 命令 |
+| --- | --- |
+| 探索 | `look`、`go <方向>`、`map`、`scan`、`talk <人物>`、`interact <对象>`、`where`、`players` |
+| 修炼 | `cultivate`、`techniques`、`practice <功法>`、`meditate <1-30>` |
+| 突破/闭关 | `breakthrough prepare/start`、`retreat start/status/stop` |
+| 任务 | `quests`、`accept <任务>`、`abandon <任务>`、`submit <任务>` |
+| 书院 | `academy enroll/status/courses/study <课程>` |
+
+M2 内容由 `content/game-content.json` 驱动。服务启动时会校验内容版本、唯一 ID、跨内容引用及最低内容配额；配置错误会直接阻止启动。玩家位置、每次修炼、突破快照与确定性结果、最多 8 小时的闭关、任务进度和课程进度均持久化到 MariaDB。
+
 ## 质量检查
 
 ```bash
@@ -80,7 +92,7 @@ TEST_DB_USER=root
 TEST_DB_PASSWORD=your-password
 ```
 
-测试数据库必须是可安全清空的专用数据库，集成测试会截断其中的 M1 业务表。
+测试数据库必须是可安全清空的专用数据库，集成测试会截断其中的 M1/M2 业务表。
 
 ## 新架构
 
@@ -91,7 +103,7 @@ Telnet Gateway
   → Command Parser / Registry / Executor
   → Permission / Ban / Character Queue / Transaction / Audit
   → Application Services
-  → Domain + Ledger + Inventory
+  → World / Quest / Cultivation / Academy / Ledger / Inventory
   → Sequelize Models / Migrations / MariaDB
 ```
 
@@ -103,7 +115,7 @@ Telnet Gateway
 - `src/application`：身份、经济、背包和命令用例
 - `src/domain`：与接入层无关的规则和不变量
 - `src/infrastructure`：数据库、迁移、模型和日志
-- `src/content`：数据驱动内容定义
+- `src/content` 与 `content`：内容类型、加载校验和可运营 JSON 内容包
 
 旧命令与模型目前仍保留用于行为迁移和对照，但正式启动入口已经切换到 `src/bootstrap/application.ts`。新代码不得继续依赖旧平台消息对象。
 

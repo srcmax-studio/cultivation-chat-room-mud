@@ -16,6 +16,10 @@ export class Database {
       database: config.database.database,
       username: config.database.username,
       password: config.database.password,
+      dialectOptions: {
+        // 货币与修为使用 DECIMAL(65, 0)，必须以字符串读取以避免 IEEE-754 精度损失。
+        bigNumberStrings: true,
+      },
       logging: config.database.logging
         ? message => logger.info('数据库查询。', { sql: message })
         : false,

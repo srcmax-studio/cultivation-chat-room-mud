@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { InventoryService } from '../../src/application/inventory/InventoryService.js'
-import { findItemDefinition } from '../../src/content/items/itemDefinitions.js'
+import { ContentLoader } from '../../src/content/catalog/ContentLoader.js'
 import type { Character } from '../../src/infrastructure/database/models/Character.js'
 
 function character(): Character {
@@ -13,11 +13,12 @@ function character(): Character {
 }
 
 describe('InventoryService', () => {
-  const service = new InventoryService()
+  const catalog = new ContentLoader().load('content')
+  const service = new InventoryService(catalog)
 
   it('叠加、列出并消耗旧商店物品', () => {
     const player = character()
-    const bread = findItemDefinition('面包')!
+    const bread = catalog.findItem('面包')!
     service.add(player, bread, 3)
     service.add(player, bread, 2)
     expect(service.list(player)).toMatchObject([{ itemId: 'bread', quantity: 5 }])

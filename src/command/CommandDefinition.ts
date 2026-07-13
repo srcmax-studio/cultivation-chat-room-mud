@@ -16,6 +16,7 @@ export interface CommandDefinition {
   description: string
   usage: string
   mutates: boolean
+  allowedDuringRetreat?: boolean
   minimumRole?: AccountRole
   handler(context: CommandContext): Promise<CommandResult>
 }

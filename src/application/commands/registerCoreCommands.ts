@@ -3,7 +3,7 @@ import type { Transaction } from 'sequelize'
 import { CommandError } from '../../command/CommandError.js'
 import type { CommandContext } from '../../command/CommandDefinition.js'
 import type { CommandRegistry } from '../../command/CommandRegistry.js'
-import { ITEM_DEFINITIONS, findItemDefinition } from '../../content/items/itemDefinitions.js'
+import type { ContentCatalog } from '../../content/catalog/ContentCatalog.js'
 import type { AppConfig } from '../../bootstrap/config.js'
 import { Character } from '../../infrastructure/database/models/Character.js'
 import type { Currency, WalletAccount } from '../../infrastructure/database/models/WalletAccount.js'
@@ -22,6 +22,7 @@ export interface CoreCommandDependencies {
   config: AppConfig
   ledger: LedgerService
   inventory: InventoryService
+  catalog: ContentCatalog
 }
 
 async function loadCharacter(context: CommandContext, forUpdate = false): Promise<Character> {
@@ -247,8 +248,8 @@ export function registerCoreCommands(
     async handler() {
       return info(
         '当前商店：',
-        ...ITEM_DEFINITIONS.map(item =>
-          `${item.id.padEnd(16)} ${item.name} / ${formatAmount(item.price)} 世俗货币 — ${item.description}`,
+        ...dependencies.catalog.items.map(item =>
+          `${item.id.padEnd(20)} ${item.name} / ${formatAmount(item.price)} 世俗货币 — ${item.description}`,
         ),
       )
     },
@@ -265,12 +266,12 @@ export function registerCoreCommands(
       if (! query) {
         return failure('用法：buy <物品ID或名称> [数量]')
       }
-      const item = findItemDefinition(query)
+      const item = dependencies.catalog.findItem(query)
       if (! item) {
         return failure(`商店没有出售「${query}」。`)
       }
       const quantity = parseQuantity(quantityText)
-      const price = item.price * BigInt(quantity)
+      const price = BigInt(item.price) * BigInt(quantity)
       const transaction = context.transaction!
       const character = await loadCharacter(context, true)
       const playerWallet = await requireWallet(dependencies.ledger, character.id, 'MUNDANE', transaction)

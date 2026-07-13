@@ -1,4 +1,5 @@
-import { findItemDefinition, type ItemDefinition } from '../../content/items/itemDefinitions.js'
+import type { ContentCatalog } from '../../content/catalog/ContentCatalog.js'
+import type { ItemDefinitionData } from '../../content/catalog/ContentTypes.js'
 import { EMPTY_INVENTORY, type InventoryState } from '../../domain/inventory/InventoryState.js'
 import type { Character } from '../../infrastructure/database/models/Character.js'
 import { InventoryError } from './InventoryError.js'
@@ -14,6 +15,8 @@ export interface InventoryLine {
 }
 
 export class InventoryService {
+  constructor(private readonly catalog: ContentCatalog) {}
+
   parse(serialized: string): InventoryState {
     try {
       const value = JSON.parse(serialized) as Partial<InventoryState>
@@ -35,7 +38,7 @@ export class InventoryService {
 
   list(character: Character): InventoryLine[] {
     return this.parse(character.inventoryData).stacks.map(stack => {
-      const definition = findItemDefinition(stack.itemId)
+      const definition = this.catalog.findItem(stack.itemId)
       return {
         itemId: stack.itemId,
         name: definition?.name ?? `未知物品(${stack.itemId})`,
@@ -46,7 +49,7 @@ export class InventoryService {
     })
   }
 
-  add(character: Character, item: ItemDefinition, quantity: number): void {
+  add(character: Character, item: ItemDefinitionData, quantity: number): void {
     this.assertQuantity(quantity)
     const inventory = this.parse(character.inventoryData)
     const stack = inventory.stacks.find(candidate => candidate.itemId === item.id)
@@ -63,7 +66,7 @@ export class InventoryService {
 
   consume(character: Character, query: string, quantity: number): string {
     this.assertQuantity(quantity)
-    const item = findItemDefinition(query)
+    const item = this.catalog.findItem(query)
     if (! item) {
       throw new InventoryError(`未找到物品「${query}」。`, 'ITEM_NOT_FOUND')
     }
@@ -86,7 +89,7 @@ export class InventoryService {
         return `体力增加了 ${amount} 点。`
       }
       case 'KNOWLEDGE': {
-        const amount = item.effect.amount * BigInt(quantity)
+        const amount = BigInt(item.effect.amount) * BigInt(quantity)
         character.knowledge = (BigInt(character.knowledge) + amount).toString()
         return `学识增加了 ${amount} 点。`
       }

@@ -6,6 +6,9 @@ import type { Database } from '../../infrastructure/database/Database.js'
 import type { LedgerService } from '../economy/LedgerService.js'
 import { AuthenticationError } from './AuthenticationError.js'
 import { CredentialService } from './CredentialService.js'
+import type { ContentCatalog } from '../../content/catalog/ContentCatalog.js'
+import { CharacterCultivation } from '../../infrastructure/database/models/CharacterCultivation.js'
+import { CharacterProfile } from '../../infrastructure/database/models/CharacterProfile.js'
 
 export interface RegistrationResult {
   account: Account
@@ -31,6 +34,7 @@ export class AuthenticationService {
   constructor(
     private readonly database: Database,
     private readonly ledger: LedgerService,
+    private readonly catalog: ContentCatalog,
   ) {}
 
   async register(usernameInput: string, characterName: string): Promise<RegistrationResult> {
@@ -73,6 +77,20 @@ export class AuthenticationService {
         await this.ledger.getOrCreateWallet('CHARACTER', character.id, currency, transaction)
         await this.ledger.getSystemWallet(currency, transaction)
       }
+      await CharacterProfile.create({
+        characterId: character.id,
+        roomId: this.catalog.defaultRoomId,
+      }, { transaction })
+      await CharacterCultivation.create({
+        characterId: character.id,
+        realmId: this.catalog.realms[0]!.id,
+        stage: 0,
+        cultivation: '0',
+        mind: 10,
+        body: 10,
+        primaryPath: null,
+        activeTechniqueId: null,
+      }, { transaction })
       return { account, character, recoverySecret }
     })
   }

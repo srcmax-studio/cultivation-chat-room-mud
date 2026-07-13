@@ -22,6 +22,7 @@ export interface TelnetConfig {
 export interface AppConfig {
   environment: Environment
   timeZone: string
+  contentDirectory: string
   database: DatabaseConfig
   telnet: TelnetConfig
 }
@@ -67,6 +68,7 @@ export function loadConfig(): AppConfig {
   return {
     environment: currentEnvironment,
     timeZone,
+    contentDirectory: resolve(process.env.CONTENT_DIR ?? 'content'),
     database: {
       host: process.env.DB_HOST ?? '127.0.0.1',
       port: integer('DB_PORT', 3306),
@@ -86,3 +88,4 @@ export function loadConfig(): AppConfig {
     },
   }
 }
+import { resolve } from 'node:path'

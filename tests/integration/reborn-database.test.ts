@@ -5,6 +5,15 @@ import type { AppConfig } from '../../src/bootstrap/config.js'
 import { Database } from '../../src/infrastructure/database/Database.js'
 import { LedgerEntry } from '../../src/infrastructure/database/models/LedgerEntry.js'
 import { AppLogger } from '../../src/infrastructure/logging/AppLogger.js'
+import { ContentLoader } from '../../src/content/catalog/ContentLoader.js'
+import { InventoryService } from '../../src/application/inventory/InventoryService.js'
+import { QuestService } from '../../src/application/quest/QuestService.js'
+import { WorldService } from '../../src/application/world/WorldService.js'
+import { CultivationService } from '../../src/application/cultivation/CultivationService.js'
+import { AcademyService } from '../../src/application/academy/AcademyService.js'
+import { QuestInstance } from '../../src/infrastructure/database/models/QuestInstance.js'
+import { CultivationRecord } from '../../src/infrastructure/database/models/CultivationRecord.js'
+import { CharacterCultivation } from '../../src/infrastructure/database/models/CharacterCultivation.js'
 
 const enabled = Boolean(process.env.TEST_DB_NAME)
 
@@ -12,11 +21,16 @@ describe.skipIf(! enabled)('reborn database integration', () => {
   let database: Database
   let ledger: LedgerService
   let authentication: AuthenticationService
+  let quests: QuestService
+  let world: WorldService
+  let cultivation: CultivationService
+  let academy: AcademyService
 
   beforeAll(async () => {
     const config: AppConfig = {
       environment: 'test',
       timeZone: 'Asia/Shanghai',
+      contentDirectory: 'content',
       database: {
         host: process.env.TEST_DB_HOST ?? '127.0.0.1',
         port: Number(process.env.TEST_DB_PORT ?? 3306),
@@ -38,12 +52,26 @@ describe.skipIf(! enabled)('reborn database integration', () => {
     database = new Database(config, new AppLogger({ test: 'integration' }))
     await database.connect()
     ledger = new LedgerService()
-    authentication = new AuthenticationService(database, ledger)
+    const catalog = new ContentLoader().load(config.contentDirectory)
+    const inventory = new InventoryService(catalog)
+    authentication = new AuthenticationService(database, ledger, catalog)
+    quests = new QuestService(catalog, ledger, inventory)
+    world = new WorldService(catalog, quests)
+    cultivation = new CultivationService(catalog, world, quests)
+    academy = new AcademyService(catalog)
   })
 
   beforeEach(async () => {
     await database.sequelize.query('SET FOREIGN_KEY_CHECKS = 0')
     for (const table of [
+      'academy_enrollments',
+      'quest_instances',
+      'retreat_instances',
+      'breakthrough_instances',
+      'cultivation_records',
+      'character_techniques',
+      'character_cultivations',
+      'character_profiles',
       'ledger_entries',
       'ledger_transactions',
       'audit_logs',
@@ -117,5 +145,28 @@ describe.skipIf(! enabled)('reborn database integration', () => {
         requestId: 'same-wallet-request',
       }, transaction)
     })).rejects.toMatchObject({ code: 'SAME_ACCOUNT' })
+  })
+
+  it('持久化完成探索、任务、修炼与书院闭环', async () => {
+    const registered = await authentication.register('m2_player', '云舟')
+    const characterId = registered.character.id
+    await database.transaction(async transaction => {
+      await quests.accept(characterId, 'newcomer_path', 'city_square', transaction)
+      await world.move(characterId, 'north', transaction)
+      await world.talk(characterId, 'registrar', transaction)
+      await cultivation.practice(characterId, 'basic_breathing', transaction)
+      await cultivation.meditate(characterId, 5, transaction)
+      await quests.submit(characterId, 'newcomer_path', 'm2-integration', transaction)
+      await academy.enroll(characterId, transaction)
+      await academy.study(characterId, 'cultivation_safety', transaction)
+    })
+
+    expect(await QuestInstance.findOne({ where: { characterId, questId: 'newcomer_path' } }))
+      .toMatchObject({ status: 'COMPLETED' })
+    expect(await CultivationRecord.count({ where: { characterId, type: 'MEDITATION' } })).toBe(1)
+    expect(await CharacterCultivation.findByPk(characterId)).toMatchObject({
+      cultivation: '65', primaryPath: 'MAGIC', activeTechniqueId: 'basic_breathing',
+    })
+    expect(await academy.status(characterId)).toContain('1/3')
   })
 })

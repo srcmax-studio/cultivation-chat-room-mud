@@ -4,6 +4,7 @@ import { LedgerError } from '../domain/economy/LedgerError.js'
 import type { Database } from '../infrastructure/database/Database.js'
 import { Account } from '../infrastructure/database/models/Account.js'
 import { AuditLog } from '../infrastructure/database/models/AuditLog.js'
+import { RetreatInstance } from '../infrastructure/database/models/RetreatInstance.js'
 import type { AppLogger } from '../infrastructure/logging/AppLogger.js'
 import type { Session } from '../session/Session.js'
 import { failure, type CommandResult } from '../transport/renderer/CommandResult.js'
@@ -45,6 +46,7 @@ export class CommandExecutor {
       }
 
       await this.authorize(session, command)
+      await this.ensureNotRetreating(session, command)
       const run = () => this.runCommand(command, {
         requestId,
         session,
@@ -81,6 +83,12 @@ export class CommandExecutor {
         })
       }
     }
+  }
+
+  private async ensureNotRetreating(session: Session, command: CommandDefinition): Promise<void> {
+    if (! command.mutates || command.allowedDuringRetreat) return
+    const retreat = await RetreatInstance.findOne({ where: { characterId: session.characterId, status: 'ACTIVE' } })
+    if (retreat) throw new CommandError('闭关期间不能执行该操作，请先使用 retreat stop 结束闭关。', 'RETREAT_ACTIVE')
   }
 
   private async authorize(session: Session, command: CommandDefinition): Promise<void> {
