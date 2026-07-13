@@ -19,12 +19,13 @@ afterEach(() => {
 describe("ContentLoader", () => {
   it("加载并索引 M2 内容目录", () => {
     const catalog = new ContentLoader().load("content");
-    expect(catalog.rooms).toHaveLength(22);
-    expect(catalog.items).toHaveLength(50);
-    expect(catalog.martialArts).toHaveLength(9);
+    expect(catalog.rooms).toHaveLength(30);
+    expect(catalog.items).toHaveLength(70);
+    expect(catalog.martialArts).toHaveLength(15);
     expect(catalog.loadedPacks.map((pack) => pack.id)).toEqual([
       "changning_north",
       "m4_mvp_world",
+      "s3_s9_foundation",
     ]);
     expect(catalog.getRoom("market")?.exits).toContainEqual({
       direction: "north",
@@ -35,9 +36,43 @@ describe("ContentLoader", () => {
       "breath",
       "meridian",
       "foundation",
+      "golden_core",
+      "nascent_soul",
+      "spirit_transformation",
+      "void_refining",
     ]);
     expect(catalog.findTechnique("基础纳息法")?.id).toBe("basic_breathing");
     expect(catalog.findQuest("灵网新人登记")?.category).toBe("LONG");
+    expect(catalog.findGlossary("灵石")?.id).toBe("spirit_stone_currency");
+    expect(
+      catalog.findBreakthroughEvent("foundation", "golden_core")?.successText,
+    ).toContain("凝丹");
+    expect(catalog.findItem("云纹木剑")?.equipment?.bonuses.attack).toBe(8);
+  });
+
+  it("已发布道具和装备的描述包含实际效果数值", () => {
+    const catalog = new ContentLoader().load("content");
+    for (const item of catalog.items) {
+      if (item.effect.type !== "NONE") {
+        expect(item.description, `${item.id} 未写明消耗效果`).toContain(
+          String(item.effect.amount),
+        );
+      }
+      if (item.category === "KEY") {
+        expect(item.purchasable, `${item.id} 关键物品不应公开售卖`).toBe(
+          false,
+        );
+      }
+      for (const [bonus, value] of Object.entries(
+        item.equipment?.bonuses ?? {},
+      )) {
+        const displayed =
+          bonus === "cultivationEfficiencyBps" ? `${value / 100}%` : String(value);
+        expect(item.description, `${item.id} 未写明装备属性`).toContain(
+          displayed,
+        );
+      }
+    }
   });
 
   it("可直接导入类型化数据包且拒绝静默覆盖 ID", () => {

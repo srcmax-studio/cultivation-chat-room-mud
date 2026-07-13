@@ -32,4 +32,16 @@ describe('InventoryService', () => {
     player.inventoryData = 'not-json'
     expect(service.list(player)).toEqual([])
   })
+
+  it('材料和装备不能被当作消耗品使用，描述与规则一致', () => {
+    const player = character()
+    const material = catalog.findItem('礁铁')!
+    const equipment = catalog.findItem('云纹木剑')!
+    service.add(player, material, 1)
+    service.add(player, equipment, 1)
+    expect(() => service.consume(player, material.id, 1)).toThrow('不是可消耗道具')
+    expect(() => service.consume(player, equipment.id, 1)).toThrow('equipment equip')
+    expect(service.describeEffect(equipment)).toContain('攻击+8')
+    expect(service.list(player).map(line => line.category)).toEqual(['MATERIAL', 'EQUIPMENT'])
+  })
 })

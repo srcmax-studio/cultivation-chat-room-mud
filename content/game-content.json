@@ -516,6 +516,8 @@
   "expeditions": [],
   "companyIndustries": [],
   "legacyAliases": [],
+  "breakthroughEvents": [],
+  "glossary": [],
   "quests": [
     {
       "id": "newcomer_path",

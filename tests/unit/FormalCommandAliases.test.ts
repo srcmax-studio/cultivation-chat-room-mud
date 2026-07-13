@@ -1,30 +1,21 @@
 import { describe, expect, it } from "vitest";
-import {
-  registerCoreCommands,
-  type CoreCommandDependencies,
-} from "../../src/application/commands/registerCoreCommands.js";
-import {
-  registerM2Commands,
-  type M2CommandDependencies,
-} from "../../src/application/commands/registerM2Commands.js";
-import {
-  registerM3Commands,
-  type M3CommandDependencies,
-} from "../../src/application/commands/registerM3Commands.js";
-import {
-  registerM4Commands,
-  type M4CommandDependencies,
-} from "../../src/application/commands/registerM4Commands.js";
+import type { CoreCommandDependencies } from "../../src/application/commands/registerCoreCommands.js";
+import type { M2CommandDependencies } from "../../src/application/commands/registerM2Commands.js";
+import type { M3CommandDependencies } from "../../src/application/commands/registerM3Commands.js";
+import type { M4CommandDependencies } from "../../src/application/commands/registerM4Commands.js";
 import { CommandRegistry } from "../../src/command/CommandRegistry.js";
 import { UNAUTHENTICATED_COMMAND_ALIASES } from "../../src/session/UnauthenticatedCommandAliases.js";
+import { registerAllCommands } from "../../src/application/commands/registerAllCommands.js";
 
 describe("正式命令别名规范", () => {
   it("每条正式命令同时提供中文别名和不超过四字符的短指令", () => {
     const registry = new CommandRegistry();
-    registerCoreCommands(registry, {} as CoreCommandDependencies);
-    registerM2Commands(registry, {} as M2CommandDependencies);
-    registerM3Commands(registry, {} as M3CommandDependencies);
-    registerM4Commands(registry, {} as M4CommandDependencies);
+    registerAllCommands(registry, {
+      core: {} as CoreCommandDependencies,
+      m2: {} as M2CommandDependencies,
+      m3: {} as M3CommandDependencies,
+      m4: {} as M4CommandDependencies,
+    });
 
     for (const command of registry.list()) {
       const aliases = command.aliases ?? [];
@@ -36,6 +27,8 @@ describe("正式命令别名规范", () => {
       expect(shortAlias, `${command.name} 缺少短指令`).toBeTruthy();
       expect(registry.get(chineseAlias!)).toBe(command);
       expect(registry.get(shortAlias!)).toBe(command);
+      expect(command.description.trim(), `${command.name} 缺少描述`).not.toBe("");
+      expect(command.usage.trim(), `${command.name} 缺少用法`).not.toBe("");
     }
   });
 

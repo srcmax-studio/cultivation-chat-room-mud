@@ -1,5 +1,7 @@
 # 内容包开发接口
 
+完整字段、装备/武技效果、S3–S9 生产流程与提交清单见 [`docs/内容包开发指南.md`](../docs/内容包开发指南.md)。本文件保留最短接入示例。
+
 运行时先加载 `game-content.json`，再按文件名顺序加载 `packs/*.json`。扩展包可以独立添加物品、地图房间、功法、武技、敌人、秘境、任务、书院课程、公司行业和旧数据映射，不需要修改应用服务或命令代码。
 
 ## 最小内容包
@@ -11,14 +13,19 @@
   "name": "我的第一个内容包",
   "description": "可选的内容包说明。",
   "items": [],
+  "itemExtensions": [],
   "rooms": [],
   "roomExtensions": [],
+  "realms": [],
+  "realmExtensions": [],
   "techniques": [],
   "martialArts": [],
   "enemies": [],
   "expeditions": [],
   "companyIndustries": [],
   "legacyAliases": [],
+  "breakthroughEvents": [],
+  "glossary": [],
   "quests": [],
   "academyCourses": []
 }

@@ -30,6 +30,11 @@ import { ExpeditionInstance } from "../../src/infrastructure/database/models/Exp
 import { CombatInstance } from "../../src/infrastructure/database/models/CombatInstance.js";
 import { CompanyOrder } from "../../src/infrastructure/database/models/CompanyOrder.js";
 import { CompanyInvestment } from "../../src/infrastructure/database/models/CompanyInvestment.js";
+import { EquipmentService } from "../../src/application/inventory/EquipmentService.js";
+import { CharacterEquipment } from "../../src/infrastructure/database/models/CharacterEquipment.js";
+import { CharacterMartialArt } from "../../src/infrastructure/database/models/CharacterMartialArt.js";
+import { Character } from "../../src/infrastructure/database/models/Character.js";
+import { BreakthroughInstance } from "../../src/infrastructure/database/models/BreakthroughInstance.js";
 
 const enabled = Boolean(process.env.TEST_DB_NAME);
 
@@ -47,6 +52,7 @@ describe.skipIf(!enabled)("reborn database integration", () => {
   let combat: CombatService;
   let expedition: ExpeditionService;
   let company: CompanyService;
+  let equipment: EquipmentService;
 
   beforeAll(async () => {
     const config: AppConfig = {
@@ -76,10 +82,11 @@ describe.skipIf(!enabled)("reborn database integration", () => {
     ledger = new LedgerService();
     const catalog = new ContentLoader().load(config.contentDirectory);
     const inventory = new InventoryService(catalog);
+    equipment = new EquipmentService(catalog, inventory);
     authentication = new AuthenticationService(database, ledger, catalog);
     quests = new QuestService(catalog, ledger, inventory);
     world = new WorldService(catalog, quests);
-    cultivation = new CultivationService(catalog, world, quests);
+    cultivation = new CultivationService(catalog, world, quests, equipment);
     academy = new AcademyService(catalog);
     const targets = new TargetResolver();
     social = new SocialService(targets);
@@ -89,7 +96,7 @@ describe.skipIf(!enabled)("reborn database integration", () => {
       publish: () => undefined,
     };
     chat = new ChatService(catalog, live, targets);
-    combat = new CombatService(catalog, targets);
+    combat = new CombatService(catalog, targets, equipment);
     expedition = new ExpeditionService(catalog, inventory, combat);
     company = new CompanyService(catalog, ledger, targets);
   });
@@ -97,6 +104,8 @@ describe.skipIf(!enabled)("reborn database integration", () => {
   beforeEach(async () => {
     await database.sequelize.query("SET FOREIGN_KEY_CHECKS = 0");
     for (const table of [
+      "character_equipment",
+      "character_martial_arts",
       "company_orders",
       "company_investments",
       "company_members",
@@ -266,7 +275,121 @@ describe.skipIf(!enabled)("reborn database integration", () => {
       primaryPath: "MAGIC",
       activeTechniqueId: "basic_breathing",
     });
-    expect(await academy.status(characterId)).toContain("1/4");
+    expect(await academy.status(characterId)).toContain("1/7");
+  });
+
+  it("装备、功法和武技的实际效果会持久化并进入战斗快照", async () => {
+    const left = await authentication.register("build_left", "配装道友");
+    const right = await authentication.register("build_right", "木人道友");
+    await database.transaction(async (transaction) => {
+      const character = await Character.findByPk(left.character.id, {
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      const catalog = new ContentLoader().load("content");
+      const inventory = new InventoryService(catalog);
+      inventory.add(character!, catalog.findItem("cloudwood_sword")!, 1);
+      await character!.save({ transaction });
+      await equipment.equip(left.character.id, "cloudwood_sword", transaction);
+      await cultivation.practice(
+        left.character.id,
+        "cloudstep_breathing",
+        transaction,
+      );
+      await cultivation.learnMartialArt(
+        left.character.id,
+        "cloud_palm",
+        transaction,
+      );
+      await cultivation.setMartialArt(
+        left.character.id,
+        "cloud_palm",
+        transaction,
+      );
+      await combat.challenge(
+        left.character.id,
+        right.character.publicId,
+        "FRIENDLY_DUEL",
+        transaction,
+      );
+      await combat.respond(right.character.id, true, undefined, transaction);
+    });
+    expect(await CharacterEquipment.count()).toBe(1);
+    expect(await CharacterMartialArt.count()).toBe(1);
+    const fight = await CombatInstance.findOne({
+      where: { challengerId: left.character.id, status: "COMPLETED" },
+    });
+    expect(fight?.snapshotData).toContain("拨云掌");
+    expect(fight?.snapshotData).toContain('"attack":30');
+    expect(fight?.roundLogData).toContain("灵力-3");
+  });
+
+  it("突破成败两条分支均使用内容包文案并持久化结果", async () => {
+    const catalog = new ContentLoader().load("content");
+    const event = catalog.findBreakthroughEvent("mortal", "breath");
+    expect(event).toBeDefined();
+
+    const resolveAtChance = async (
+      accountName: string,
+      characterName: string,
+      chance: number,
+    ): Promise<string> => {
+      const registered = await authentication.register(accountName, characterName);
+      return database.transaction(async (transaction) => {
+        const state = await CharacterCultivation.findByPk(
+          registered.character.id,
+          { transaction, lock: transaction.LOCK.UPDATE },
+        );
+        const realm = catalog.getRealm(state!.realmId)!;
+        state!.cultivation = realm.breakthrough!.cultivation;
+        state!.mind = realm.breakthrough!.mind;
+        state!.body = realm.breakthrough!.body;
+        await state!.save({ transaction });
+        await cultivation.prepareBreakthrough(
+          registered.character.id,
+          transaction,
+        );
+        const instance = await BreakthroughInstance.findOne({
+          where: {
+            characterId: registered.character.id,
+            status: "PREPARED",
+          },
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
+        const snapshot = JSON.parse(instance!.snapshotData) as Record<
+          string,
+          unknown
+        >;
+        snapshot.chance = chance;
+        instance!.snapshotData = JSON.stringify(snapshot);
+        await instance!.save({ transaction });
+        return cultivation.startBreakthrough(
+          registered.character.id,
+          transaction,
+        );
+      });
+    };
+
+    const successText = await resolveAtChance(
+      "breakthrough_success",
+      "稳息道友",
+      1,
+    );
+    const failureText = await resolveAtChance(
+      "breakthrough_failure",
+      "岔气道友",
+      0,
+    );
+
+    expect(successText).toContain(event!.successText);
+    expect(failureText).toContain(event!.failureText);
+    expect(
+      await BreakthroughInstance.count({ where: { status: "SUCCEEDED" } }),
+    ).toBe(1);
+    expect(
+      await BreakthroughInstance.count({ where: { status: "FAILED" } }),
+    ).toBe(1);
   });
 
   it("持久化完成 M3 转账、好友、结契、群组和私聊闭环", async () => {

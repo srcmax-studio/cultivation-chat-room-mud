@@ -10,6 +10,7 @@ export class CharacterCultivation extends Model {
   declare body: number
   declare primaryPath: CultivationPath | null
   declare activeTechniqueId: string | null
+  declare activeMartialArtId: string | null
 
   static initialize(sequelize: Sequelize): void {
     CharacterCultivation.init({
@@ -21,6 +22,7 @@ export class CharacterCultivation extends Model {
       body: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 10 },
       primaryPath: { type: DataTypes.STRING(16), allowNull: true, field: 'primary_path' },
       activeTechniqueId: { type: DataTypes.STRING(64), allowNull: true, field: 'active_technique_id' },
+      activeMartialArtId: { type: DataTypes.STRING(64), allowNull: true, field: 'active_martial_art_id' },
     }, { sequelize, tableName: 'character_cultivations', underscored: true })
   }
 }

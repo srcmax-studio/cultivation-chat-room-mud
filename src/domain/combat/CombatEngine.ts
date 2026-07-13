@@ -10,12 +10,15 @@ export interface CombatFighter {
   speed: number;
   skillName: string;
   skillPower: number;
+  maxEnergy: number;
+  skillEnergyCost: number;
 }
 export interface CombatResolution {
   winnerId: string | null;
   rounds: number;
   logs: string[];
   remaining: Record<string, number>;
+  remainingEnergy: Record<string, number>;
 }
 function random(seed: string, index: number): number {
   return (
@@ -41,6 +44,10 @@ export class CombatEngine {
       [right.id]: right.health,
     };
     const logs: string[] = [];
+    const energy: Record<string, number> = {
+      [left.id]: left.maxEnergy,
+      [right.id]: right.maxEnergy,
+    };
     let roll = 0;
     for (let round = 1; round <= maxRounds; round += 1) {
       const order = [left, right].sort(
@@ -53,8 +60,12 @@ export class CombatEngine {
         const targetTactic = tactics[target.id === left.id ? 0 : 1];
         const critical = random(seed, roll++) < 0.12;
         const variance = 0.9 + random(seed, roll++) * 0.2;
+        const usesSkill = energy[actor.id]! >= actor.skillEnergyCost;
+        if (usesSkill) energy[actor.id] -= actor.skillEnergyCost;
         const raw =
-          (actor.attack + actor.spiritualPower * 0.5 + actor.skillPower) *
+          (actor.attack +
+            actor.spiritualPower * 0.5 +
+            (usesSkill ? actor.skillPower : 0)) *
           modifiers(tactic).attack;
         const damage = Math.max(
           1,
@@ -66,7 +77,7 @@ export class CombatEngine {
         );
         hp[target.id] = Math.max(0, hp[target.id]! - damage);
         logs.push(
-          `第${round}回合：${actor.name}施展${actor.skillName}，对${target.name}造成${damage}伤害${critical ? "（会心）" : ""}。`,
+          `第${round}回合：${actor.name}${usesSkill ? `施展${actor.skillName}（灵力-${actor.skillEnergyCost}）` : "改用基础攻势"}，对${target.name}造成${damage}伤害${critical ? "（会心）" : ""}。`,
         );
       }
       if (hp[left.id] === 0 || hp[right.id] === 0)
@@ -75,6 +86,7 @@ export class CombatEngine {
           rounds: round,
           logs,
           remaining: hp,
+          remainingEnergy: energy,
         };
     }
     return {
@@ -87,6 +99,7 @@ export class CombatEngine {
       rounds: maxRounds,
       logs,
       remaining: hp,
+      remainingEnergy: energy,
     };
   }
 }

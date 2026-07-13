@@ -1,5 +1,5 @@
 import type { ContentCatalog } from '../../content/catalog/ContentCatalog.js'
-import type { ItemDefinitionData } from '../../content/catalog/ContentTypes.js'
+import type { ItemCategory, ItemDefinitionData } from '../../content/catalog/ContentTypes.js'
 import { EMPTY_INVENTORY, type InventoryState } from '../../domain/inventory/InventoryState.js'
 import type { Character } from '../../infrastructure/database/models/Character.js'
 import { InventoryError } from './InventoryError.js'
@@ -12,6 +12,7 @@ export interface InventoryLine {
   unit: string
   quantity: number
   known: boolean
+  category: ItemCategory
 }
 
 export class InventoryService {
@@ -45,6 +46,7 @@ export class InventoryService {
         unit: definition?.unit ?? '件',
         quantity: stack.quantity,
         known: Boolean(definition),
+        category: definition ? this.categoryOf(definition) : 'MATERIAL',
       }
     })
   }
@@ -70,17 +72,11 @@ export class InventoryService {
     if (! item) {
       throw new InventoryError(`未找到物品「${query}」。`, 'ITEM_NOT_FOUND')
     }
-    const inventory = this.parse(character.inventoryData)
-    const stack = inventory.stacks.find(candidate => candidate.itemId === item.id)
-    if (! stack || stack.quantity < quantity) {
-      throw new InventoryError(`「${item.name}」数量不足 ${quantity}${item.unit}。`, 'INSUFFICIENT_ITEMS')
+    if (this.categoryOf(item) !== 'CONSUMABLE' || item.effect.type === 'NONE') {
+      const hint = item.equipment ? '请使用 equipment equip <物品> 进行装备。' : '该物品不能直接使用。'
+      throw new InventoryError(`「${item.name}」不是可消耗道具。${hint}`, 'ITEM_NOT_CONSUMABLE')
     }
-
-    stack.quantity -= quantity
-    if (stack.quantity === 0) {
-      inventory.stacks = inventory.stacks.filter(candidate => candidate !== stack)
-    }
-    character.inventoryData = JSON.stringify(inventory)
+    this.take(character, item, quantity)
 
     switch (item.effect.type) {
       case 'ENERGY': {
@@ -97,6 +93,50 @@ export class InventoryService {
         const amount = item.effect.amount * quantity
         character.rank += amount
         return `论道星级增加了 ${amount} 点。`
+      }
+    }
+  }
+
+  take(character: Character, item: ItemDefinitionData, quantity: number): void {
+    this.assertQuantity(quantity)
+    const inventory = this.parse(character.inventoryData)
+    const stack = inventory.stacks.find(candidate => candidate.itemId === item.id)
+    if (! stack || stack.quantity < quantity) {
+      throw new InventoryError(`「${item.name}」数量不足 ${quantity}${item.unit}。`, 'INSUFFICIENT_ITEMS')
+    }
+
+    stack.quantity -= quantity
+    if (stack.quantity === 0) {
+      inventory.stacks = inventory.stacks.filter(candidate => candidate !== stack)
+    }
+    character.inventoryData = JSON.stringify(inventory)
+  }
+
+  categoryOf(item: ItemDefinitionData): ItemCategory {
+    return item.category ?? (item.effect.type === 'NONE' ? 'MATERIAL' : 'CONSUMABLE')
+  }
+
+  describeEffect(item: ItemDefinitionData): string {
+    if (item.equipment) {
+      const labels: Record<string, string> = {
+        attack: '攻击', defense: '防御', maxHealth: '生命', spiritualPower: '灵力',
+        speed: '身法', cultivationEfficiencyBps: '修炼效率(万分比)',
+      }
+      const bonuses = Object.entries(item.equipment.bonuses)
+        .map(([key, value]) => `${labels[key] ?? key}+${value}`)
+      return `装备槽：${item.equipment.slot}；${bonuses.join('、')}`
+    }
+    switch (item.effect.type) {
+      case 'NONE':
+        return '不可直接使用'
+      case 'ENERGY': {
+        return `每${item.unit}恢复 ${item.effect.amount} 点体力`
+      }
+      case 'KNOWLEDGE': {
+        return `每${item.unit}增加 ${item.effect.amount} 点学识`
+      }
+      case 'RANK': {
+        return `每${item.unit}增加 ${item.effect.amount} 点论道星级`
       }
     }
   }

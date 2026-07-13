@@ -30,6 +30,8 @@ import { CompanyRecord } from "./CompanyRecord.js";
 import { CompanyMember } from "./CompanyMember.js";
 import { CompanyInvestment } from "./CompanyInvestment.js";
 import { CompanyOrder } from "./CompanyOrder.js";
+import { CharacterMartialArt } from "./CharacterMartialArt.js";
+import { CharacterEquipment } from "./CharacterEquipment.js";
 
 export function initializeModels(sequelize: Sequelize): void {
   Account.initialize(sequelize);
@@ -63,4 +65,6 @@ export function initializeModels(sequelize: Sequelize): void {
   CompanyMember.initialize(sequelize);
   CompanyInvestment.initialize(sequelize);
   CompanyOrder.initialize(sequelize);
+  CharacterMartialArt.initialize(sequelize);
+  CharacterEquipment.initialize(sequelize);
 }

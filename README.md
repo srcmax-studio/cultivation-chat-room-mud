@@ -7,6 +7,9 @@
 - `docs/《修真聊天群MUD》游戏总体框架设计.md`
 - `docs/《修真聊天群MUD》后续开发计划.md`
 - `docs/CODE_REVIEW_AND_PROGRESS.md`
+- `docs/完整命令手册.md`
+- `docs/内容包开发指南.md`
+- `docs/系统审查与优化报告-S3-S9.md`
 
 ## 运行要求
 
@@ -72,11 +75,12 @@ li <账号> <恢复密钥>
 | --- | --- |
 | 探索 | `look/l/查看`、`go/g/走 <方向>`、`map/m/地图`、`scan/sc/感知`、`talk/t/交谈 <人物>`、`interact/x/互动 <对象>`、`where/wh/位置`、`players/pl/附近` |
 | 修炼 | `cultivate/c/修炼`、`techniques/tech/功法`、`martialarts/ma/武技`、`practice/pr/研习 <功法>`、`meditate/med/吐纳 <1-30>` |
+| 构筑 | `learnart/la/研习武技`、`setart/art/主武技`、`equipment/eq/装备`、`inspect/ins/鉴定` |
 | 突破/闭关 | `breakthrough/bt/突破 prepare/start`、`retreat/rt/闭关 start/status/stop` |
 | 任务 | `quests/qs/任务`、`accept/ac/接取 <任务>`、`abandon/ab/放弃任务 <任务>`、`submit/su/提交任务 <任务>` |
-| 书院/内容 | `academy/ad/书院 enroll/status/courses/study`、`content/co/内容` |
+| 书院/内容 | `academy/ad/书院 enroll/status/courses/study`、`content/co/内容`、`lore/lo/世界观` |
 
-M2 及后续长期扩展内容由 `content/game-content.json` 和 `content/packs/*.json` 驱动。目前包含 22 个地点、50 种物品、6 部功法、9 项武技、13 条任务、3 类敌人、1 个秘境和 3 个公司行业。服务启动时会校验内容版本、唯一 ID、跨内容引用及最低内容配额；配置错误会直接阻止启动。内容包格式与 TypeScript 直接导入方式见 [`content/README.md`](content/README.md)。
+M2 及后续长期扩展内容由 `content/game-content.json` 和 `content/packs/*.json` 驱动。目前包含 30 个地点、70 种物品、12 部功法、15 项武技、17 条任务、7 门课程、8 个境界、3 类敌人、1 个秘境和 3 个公司行业。服务启动时会校验内容版本、唯一 ID、跨内容引用、物品分类、装备效果、突破路径及最低内容配额；配置错误会直接阻止启动。简要格式见 [`content/README.md`](content/README.md)，完整生产流程见 [`docs/内容包开发指南.md`](docs/内容包开发指南.md)。
 
 ## M3 命令
 

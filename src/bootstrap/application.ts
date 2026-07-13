@@ -1,8 +1,5 @@
 import { AuthenticationService } from "../application/auth/AuthenticationService.js";
-import { registerCoreCommands } from "../application/commands/registerCoreCommands.js";
-import { registerM2Commands } from "../application/commands/registerM2Commands.js";
-import { registerM3Commands } from "../application/commands/registerM3Commands.js";
-import { registerM4Commands } from "../application/commands/registerM4Commands.js";
+import { registerAllCommands } from "../application/commands/registerAllCommands.js";
 import { AcademyService } from "../application/academy/AcademyService.js";
 import { CultivationService } from "../application/cultivation/CultivationService.js";
 import { LedgerService } from "../application/economy/LedgerService.js";
@@ -28,6 +25,7 @@ import { CombatService } from "../application/combat/CombatService.js";
 import { ExpeditionService } from "../application/expedition/ExpeditionService.js";
 import { LeaderboardService } from "../application/ranking/LeaderboardService.js";
 import { CompanyService } from "../application/company/CompanyService.js";
+import { EquipmentService } from "../application/inventory/EquipmentService.js";
 
 export class Application {
   private readonly logger = new AppLogger({
@@ -44,44 +42,54 @@ export class Application {
   constructor() {
     const ledger = new LedgerService();
     const inventory = new InventoryService(this.catalog);
+    const equipment = new EquipmentService(this.catalog, inventory);
     const authentication = new AuthenticationService(
       this.database,
       ledger,
       this.catalog,
     );
     const registry = new CommandRegistry();
-    registerCoreCommands(registry, {
-      config: this.config,
-      ledger,
-      inventory,
-      catalog: this.catalog,
-    });
     const quests = new QuestService(this.catalog, ledger, inventory);
     const world = new WorldService(this.catalog, quests);
-    const cultivation = new CultivationService(this.catalog, world, quests);
-    const academy = new AcademyService(this.catalog);
-    registerM2Commands(registry, {
+    const cultivation = new CultivationService(
+      this.catalog,
       world,
-      cultivation,
       quests,
-      academy,
-      catalog: this.catalog,
-    });
+      equipment,
+    );
+    const academy = new AcademyService(this.catalog);
     const connections = new ConnectionRegistry();
     const targets = new TargetResolver();
-    registerM3Commands(registry, {
-      chat: new ChatService(this.catalog, connections, targets),
-      social: new SocialService(targets),
-      transfer: new PlayerTransferService(ledger, targets),
-      moderation: new ModerationService(targets),
-      targets,
-    });
-    const combat = new CombatService(this.catalog, targets);
-    registerM4Commands(registry, {
-      combat,
-      expedition: new ExpeditionService(this.catalog, inventory, combat),
-      leaderboard: new LeaderboardService(this.catalog),
-      company: new CompanyService(this.catalog, ledger, targets),
+    const combat = new CombatService(this.catalog, targets, equipment);
+    registerAllCommands(registry, {
+      core: {
+        config: this.config,
+        ledger,
+        inventory,
+        catalog: this.catalog,
+      },
+      m2: {
+        world,
+        cultivation,
+        quests,
+        academy,
+        catalog: this.catalog,
+        equipment,
+        inventory,
+      },
+      m3: {
+        chat: new ChatService(this.catalog, connections, targets),
+        social: new SocialService(targets),
+        transfer: new PlayerTransferService(ledger, targets),
+        moderation: new ModerationService(targets),
+        targets,
+      },
+      m4: {
+        combat,
+        expedition: new ExpeditionService(this.catalog, inventory, combat),
+        leaderboard: new LeaderboardService(this.catalog),
+        company: new CompanyService(this.catalog, ledger, targets),
+      },
     });
     const executor = new CommandExecutor(registry, this.database, this.logger);
     const sessions = new SessionManager(

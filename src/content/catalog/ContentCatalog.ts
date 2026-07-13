@@ -12,6 +12,8 @@ import type {
   ExpeditionDefinition,
   CompanyIndustryDefinition,
   LegacyAliasDefinition,
+  BreakthroughEventDefinition,
+  GlossaryDefinition,
 } from "./ContentTypes.js";
 
 export class ContentCatalog {
@@ -25,6 +27,8 @@ export class ContentCatalog {
   readonly expeditions: readonly ExpeditionDefinition[];
   readonly companyIndustries: readonly CompanyIndustryDefinition[];
   readonly legacyAliases: readonly LegacyAliasDefinition[];
+  readonly breakthroughEvents: readonly BreakthroughEventDefinition[];
+  readonly glossary: readonly GlossaryDefinition[];
   readonly quests: readonly QuestDefinition[];
   readonly academyCourses: readonly AcademyCourseDefinition[];
 
@@ -38,6 +42,7 @@ export class ContentCatalog {
   private readonly industryMap: Map<string, CompanyIndustryDefinition>;
   private readonly questMap: Map<string, QuestDefinition>;
   private readonly courseMap: Map<string, AcademyCourseDefinition>;
+  private readonly glossaryMap: Map<string, GlossaryDefinition>;
 
   readonly loadedPacks: readonly LoadedContentPack[];
 
@@ -57,6 +62,8 @@ export class ContentCatalog {
     this.expeditions = data.expeditions;
     this.companyIndustries = data.companyIndustries;
     this.legacyAliases = data.legacyAliases;
+    this.breakthroughEvents = data.breakthroughEvents;
+    this.glossary = data.glossary;
     this.quests = data.quests;
     this.academyCourses = data.academyCourses;
     this.itemMap = this.indexWithNames(data.items);
@@ -69,6 +76,7 @@ export class ContentCatalog {
     this.industryMap = this.indexWithNames(data.companyIndustries);
     this.questMap = this.indexWithNames(data.quests, "title");
     this.courseMap = this.indexWithNames(data.academyCourses);
+    this.glossaryMap = this.indexWithNames(data.glossary, "term");
     this.loadedPacks = loadedPacks;
   }
 
@@ -125,6 +133,20 @@ export class ContentCatalog {
     return this.courseMap.get(this.normalize(query));
   }
 
+  findGlossary(query: string): GlossaryDefinition | undefined {
+    return this.glossaryMap.get(this.normalize(query));
+  }
+
+  findBreakthroughEvent(
+    fromRealmId: string,
+    toRealmId: string,
+  ): BreakthroughEventDefinition | undefined {
+    return this.breakthroughEvents.find(
+      (event) =>
+        event.fromRealmId === fromRealmId && event.toRealmId === toRealmId,
+    );
+  }
+
   private index<T extends { id: string }>(
     values: readonly T[],
   ): Map<string, T> {
@@ -132,8 +154,11 @@ export class ContentCatalog {
   }
 
   private indexWithNames<
-    T extends { id: string; name?: string; title?: string },
-  >(values: readonly T[], nameKey: "name" | "title" = "name"): Map<string, T> {
+    T extends { id: string; name?: string; title?: string; term?: string },
+  >(
+    values: readonly T[],
+    nameKey: "name" | "title" | "term" = "name",
+  ): Map<string, T> {
     const output = this.index(values);
     for (const value of values) {
       const name = value[nameKey];

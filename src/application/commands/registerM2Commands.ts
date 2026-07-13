@@ -5,6 +5,9 @@ import type { CultivationService } from '../cultivation/CultivationService.js'
 import type { QuestService } from '../quest/QuestService.js'
 import type { WorldService } from '../world/WorldService.js'
 import type { ContentCatalog } from '../../content/catalog/ContentCatalog.js'
+import type { EquipmentService } from '../inventory/EquipmentService.js'
+import type { InventoryService } from '../inventory/InventoryService.js'
+import type { EquipmentSlot } from '../../content/catalog/ContentTypes.js'
 
 export interface M2CommandDependencies {
   world: WorldService
@@ -12,6 +15,8 @@ export interface M2CommandDependencies {
   quests: QuestService
   academy: AcademyService
   catalog: ContentCatalog
+  equipment: EquipmentService
+  inventory: InventoryService
 }
 
 function required(value: string | undefined): string | null {
@@ -86,6 +91,73 @@ export function registerM2Commands(registry: CommandRegistry, dependencies: M2Co
   registry.register({
     name: 'martialarts', aliases: ['武技', '招式', 'ma'], description: '查看已载入的武技及研习条件。', usage: 'martialarts', mutates: false,
     async handler(context) { return info(...await dependencies.cultivation.martialArts(context.session.characterId)) },
+  })
+  registry.register({
+    name: 'learnart', aliases: ['研习武技', '学招', 'la'], description: '学习或提升一项满足条件的武技。', usage: 'learnart <武技>', mutates: true,
+    async handler(context) {
+      const query = required(context.args.join(' '))
+      if (! query) return failure('用法：learnart <武技>')
+      return success(await dependencies.cultivation.learnMartialArt(context.session.characterId, query, context.transaction!))
+    },
+  })
+  registry.register({
+    name: 'setart', aliases: ['主武技', '装配武技', 'art'], description: '将已习得武技设为战斗主武技。', usage: 'setart <武技>', mutates: true,
+    async handler(context) {
+      const query = required(context.args.join(' '))
+      if (! query) return failure('用法：setart <武技>')
+      return success(await dependencies.cultivation.setMartialArt(context.session.characterId, query, context.transaction!))
+    },
+  })
+  registry.register({
+    name: 'equipment', aliases: ['装备', '穿戴', 'eq'], description: '查看、装备或卸下物品。', usage: 'equipment <status|equip|unequip> [物品或槽位]', mutates: true,
+    async handler(context) {
+      const action = context.args[0]?.toLocaleLowerCase('en-US') ?? 'status'
+      if (['status', '状态', 'st'].includes(action)) {
+        return info(...await dependencies.equipment.list(context.session.characterId))
+      }
+      if (['equip', '装备', '穿戴', 'e'].includes(action)) {
+        const query = required(context.args.slice(1).join(' '))
+        if (! query) return failure('用法：equipment equip <物品>')
+        return success(await dependencies.equipment.equip(context.session.characterId, query, context.transaction!))
+      }
+      if (['unequip', '卸下', '脱下', 'u'].includes(action)) {
+        const aliases: Record<string, EquipmentSlot> = {
+          weapon: 'WEAPON', '武器': 'WEAPON', armor: 'ARMOR', '护甲': 'ARMOR',
+          accessory: 'ACCESSORY', '饰品': 'ACCESSORY', footwear: 'FOOTWEAR', '鞋履': 'FOOTWEAR',
+        }
+        const slot = aliases[context.args[1]?.toLocaleLowerCase('en-US') ?? '']
+        if (! slot) return failure('槽位支持 weapon/armor/accessory/footwear（武器/护甲/饰品/鞋履）。')
+        return success(await dependencies.equipment.unequip(context.session.characterId, slot, context.transaction!))
+      }
+      return failure('用法：equipment <status|equip|unequip> [物品或槽位]')
+    },
+  })
+  registry.register({
+    name: 'inspect', aliases: ['鉴定', '查效果', 'ins'], description: '查看物品、功法、武技或境界的真实规则效果。', usage: 'inspect <ID或名称>', mutates: false,
+    async handler(context) {
+      const query = required(context.args.join(' '))
+      if (! query) return failure('用法：inspect <ID或名称>')
+      const item = dependencies.catalog.findItem(query)
+      if (item) return info(`${item.name} [${dependencies.inventory.categoryOf(item)}]`, item.description, `实际效果：${dependencies.inventory.describeEffect(item)}`)
+      const technique = dependencies.catalog.findTechnique(query)
+      if (technique) return info(`${technique.name} [${technique.path}]`, technique.description, `实际效果：吐纳与闭关基础收益 ×${technique.efficiency.toFixed(2)}；需要境界 ${dependencies.catalog.getRealm(technique.realmRequired)?.name ?? technique.realmRequired}`)
+      const martialArt = dependencies.catalog.findMartialArt(query)
+      if (martialArt) return info(`${martialArt.name} [${martialArt.path}]`, martialArt.description, `实际效果：战斗威力 ${martialArt.power}；每次成功施展消耗 ${martialArt.energyCost} 灵力；需要境界 ${dependencies.catalog.getRealm(martialArt.realmRequired)?.name ?? martialArt.realmRequired}`)
+      const realm = dependencies.catalog.getRealm(query)
+      if (realm) return info(`${realm.name}（顺序 ${realm.order}）`, `阶段：${realm.stages.join('、')}`, realm.breakthrough ? `下一境界要求：修为 ${realm.breakthrough.cultivation}、心境 ${realm.breakthrough.mind}、体魄 ${realm.breakthrough.body}` : '当前没有更高突破配置。')
+      return failure(`未找到内容「${query}」。`)
+    },
+  })
+  registry.register({
+    name: 'lore', aliases: ['世界观', '词条', 'lo'], description: '查看世界观词表及统一术语。', usage: 'lore [词条]', mutates: false,
+    async handler(context) {
+      const query = required(context.args.join(' '))
+      if (query) {
+        const entry = dependencies.catalog.findGlossary(query)
+        return entry ? info(`${entry.term} [${entry.category}]`, entry.description) : failure(`未找到词条「${query}」。`)
+      }
+      return info(...dependencies.catalog.glossary.map(entry => `${entry.id.padEnd(22)} ${entry.term} [${entry.category}] — ${entry.description}`))
+    },
   })
   registry.register({
     name: 'practice', aliases: ['研习', '练功', 'pr'], description: '研习并选定功法。', usage: 'practice <功法>', mutates: true,

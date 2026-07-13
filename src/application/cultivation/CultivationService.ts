@@ -11,17 +11,20 @@ import { BreakthroughInstance } from "../../infrastructure/database/models/Break
 import { Character } from "../../infrastructure/database/models/Character.js";
 import { CharacterCultivation } from "../../infrastructure/database/models/CharacterCultivation.js";
 import { CharacterTechnique } from "../../infrastructure/database/models/CharacterTechnique.js";
+import { CharacterMartialArt } from "../../infrastructure/database/models/CharacterMartialArt.js";
 import { RetreatInstance } from "../../infrastructure/database/models/RetreatInstance.js";
 import { CultivationRecord } from "../../infrastructure/database/models/CultivationRecord.js";
 import { ServerHistory } from "../../infrastructure/database/models/ServerHistory.js";
 import type { QuestService } from "../quest/QuestService.js";
 import type { WorldService } from "../world/WorldService.js";
+import type { EquipmentService } from "../inventory/EquipmentService.js";
 
 export class CultivationService {
   constructor(
     private readonly catalog: ContentCatalog,
     private readonly world: WorldService,
     private readonly quests: QuestService,
+    private readonly equipment?: EquipmentService,
   ) {}
 
   async ensureState(
@@ -66,18 +69,25 @@ export class CultivationService {
     const learnedMap = new Map(learned.map((item) => [item.techniqueId, item]));
     return this.catalog.techniques.map((technique) => {
       const record = learnedMap.get(technique.id);
-      return `${technique.id.padEnd(22)} ${technique.name} [${technique.path}] ${record ? `熟练度 ${record.proficiency}` : "未习得"} — ${technique.description}`;
+      return `${technique.id.padEnd(22)} ${technique.name} [${technique.path}] ${record ? `熟练度 ${record.proficiency}` : "未习得"} / 修炼效率 ×${technique.efficiency.toFixed(2)} — ${technique.description}`;
     });
   }
 
   async martialArts(characterId: string): Promise<string[]> {
-    const [state, learnedTechniques] = await Promise.all([
+    const [state, learnedTechniques, learnedMartialArts] = await Promise.all([
       this.ensureState(characterId),
       CharacterTechnique.findAll({ where: { characterId } }),
+      CharacterMartialArt.findAll({ where: { characterId } }),
     ]);
     const currentRealm = this.catalog.getRealm(state.realmId);
     const learnedIds = new Set(
       learnedTechniques.map((technique) => technique.techniqueId),
+    );
+    const learnedArtMap = new Map(
+      learnedMartialArts.map((martialArt) => [
+        martialArt.martialArtId,
+        martialArt,
+      ]),
     );
     return this.catalog.martialArts.map((martialArt) => {
       const requiredRealm = this.catalog.getRealm(martialArt.realmRequired);
@@ -97,8 +107,86 @@ export class CultivationService {
         : techniqueAvailable
           ? "可研习"
           : "前置功法未习得";
-      return `${martialArt.id.padEnd(22)} ${martialArt.name} [${martialArt.path}] ${availability} / 消耗 ${martialArt.energyCost} / 威力 ${martialArt.power}${prerequisite} — ${martialArt.description}`;
+      const learned = learnedArtMap.get(martialArt.id);
+      const stateText =
+        state.activeMartialArtId === martialArt.id
+          ? `主武技/熟练度 ${learned?.proficiency ?? 0}`
+          : learned
+            ? `已习得/熟练度 ${learned.proficiency}`
+            : availability;
+      return `${martialArt.id.padEnd(22)} ${martialArt.name} [${martialArt.path}] ${stateText} / 每次施展消耗 ${martialArt.energyCost} 灵力 / 威力 ${martialArt.power}${prerequisite} — ${martialArt.description}`;
     });
+  }
+
+  async learnMartialArt(
+    characterId: string,
+    query: string,
+    transaction: Transaction,
+  ): Promise<string> {
+    const martialArt = this.catalog.findMartialArt(query);
+    if (!martialArt)
+      throw new CommandError(
+        `未找到武技「${query}」。`,
+        "MARTIAL_ART_NOT_FOUND",
+      );
+    const [state, learnedTechniques] = await Promise.all([
+      this.ensureState(characterId, transaction),
+      CharacterTechnique.findAll({ where: { characterId }, transaction }),
+    ]);
+    await state.reload({ transaction, lock: transaction.LOCK.UPDATE });
+    const currentRealm = this.catalog.getRealm(state.realmId);
+    const requiredRealm = this.catalog.getRealm(martialArt.realmRequired);
+    if (!currentRealm || !requiredRealm || currentRealm.order < requiredRealm.order)
+      throw new CommandError(
+        `境界不足，需要达到${requiredRealm?.name ?? martialArt.realmRequired}。`,
+        "REALM_TOO_LOW",
+      );
+    if (
+      martialArt.techniqueRequired &&
+      !learnedTechniques.some(
+        (record) => record.techniqueId === martialArt.techniqueRequired,
+      )
+    )
+      throw new CommandError(
+        `请先习得${this.catalog.findTechnique(martialArt.techniqueRequired)?.name ?? martialArt.techniqueRequired}。`,
+        "TECHNIQUE_REQUIRED",
+      );
+    const [record, created] = await CharacterMartialArt.findOrCreate({
+      where: { characterId, martialArtId: martialArt.id },
+      defaults: { characterId, martialArtId: martialArt.id, proficiency: 0 },
+      transaction,
+    });
+    record.proficiency = Math.min(10_000, record.proficiency + 10);
+    if (!state.activeMartialArtId) state.activeMartialArtId = martialArt.id;
+    await Promise.all([
+      record.save({ transaction }),
+      state.save({ transaction }),
+    ]);
+    return `${created ? "已习得" : "已研习"}「${martialArt.name}」，熟练度 ${record.proficiency}${state.activeMartialArtId === martialArt.id ? "，当前为主武技" : ""}。`;
+  }
+
+  async setMartialArt(
+    characterId: string,
+    query: string,
+    transaction: Transaction,
+  ): Promise<string> {
+    const martialArt = this.catalog.findMartialArt(query);
+    if (!martialArt)
+      throw new CommandError(
+        `未找到武技「${query}」。`,
+        "MARTIAL_ART_NOT_FOUND",
+      );
+    const learned = await CharacterMartialArt.findOne({
+      where: { characterId, martialArtId: martialArt.id },
+      transaction,
+    });
+    if (!learned)
+      throw new CommandError("尚未习得该武技。", "MARTIAL_ART_NOT_LEARNED");
+    const state = await this.ensureState(characterId, transaction);
+    await state.reload({ transaction, lock: transaction.LOCK.UPDATE });
+    state.activeMartialArtId = martialArt.id;
+    await state.save({ transaction });
+    return `已将「${martialArt.name}」设为主武技；战斗中会按 ${martialArt.energyCost} 灵力/次施展。`;
   }
 
   async practice(
@@ -172,13 +260,21 @@ export class CultivationService {
     const energyCost = Math.ceil(minutes / 5);
     if (character.energy < energyCost)
       throw new CommandError(`体力不足，需要 ${energyCost} 点。`, "ENERGY_LOW");
-    const gain = calculateCultivationGain({
+    const baseGain = calculateCultivationGain({
       minutes,
       efficiency: technique.efficiency,
       aura: room.aura,
       comprehension: profile.comprehension,
       spiritualAwareness: profile.spiritualAwareness,
     });
+    const equipmentBonuses = await this.equipment?.bonuses(
+      characterId,
+      transaction,
+    );
+    const equipmentEfficiencyBps =
+      equipmentBonuses?.cultivationEfficiencyBps ?? 0;
+    const gain =
+      (baseGain * BigInt(10_000 + equipmentEfficiencyBps)) / 10_000n;
     character.energy -= energyCost;
     state.cultivation = (BigInt(state.cultivation) + gain).toString();
     const attributeGain = Math.floor(minutes / 10);
@@ -199,7 +295,11 @@ export class CultivationService {
           techniqueId: technique.id,
           minutes,
           cultivationGain: gain.toString(),
-          contextData: JSON.stringify({ roomId: room.id, aura: room.aura }),
+          contextData: JSON.stringify({
+            roomId: room.id,
+            aura: room.aura,
+            equipmentEfficiencyBps,
+          }),
         },
         { transaction },
       ),
@@ -225,6 +325,7 @@ export class CultivationService {
     if (!current || !next || !current.breakthrough)
       throw new CommandError("当前境界没有可用的突破节点。", "NO_NEXT_REALM");
     const requirement = current.breakthrough;
+    const event = this.catalog.findBreakthroughEvent(current.id, next.id);
     if (
       BigInt(state.cultivation) < BigInt(requirement.cultivation) ||
       state.mind < requirement.mind ||
@@ -242,10 +343,15 @@ export class CultivationService {
     if (existing)
       throw new CommandError("已有待执行的突破准备。", "BREAKTHROUGH_EXISTS");
     const seed = randomUUID();
-    const chance = Math.min(
-      0.95,
-      0.65 +
-        (state.mind - requirement.mind + state.body - requirement.body) / 200,
+    const chance = Math.max(
+      0.05,
+      Math.min(
+        0.95,
+        0.65 +
+          (state.mind - requirement.mind + state.body - requirement.body) /
+            200 +
+          (event?.chanceModifier ?? 0),
+      ),
     );
     await BreakthroughInstance.create(
       {
@@ -259,6 +365,7 @@ export class CultivationService {
           mind: state.mind,
           body: state.body,
           chance,
+          eventId: event?.id ?? null,
         }),
         outcomeData: null,
         resolvedAt: null,
@@ -321,9 +428,13 @@ export class CultivationService {
     ]);
     const target =
       this.catalog.getRealm(instance.toRealmId)?.name ?? instance.toRealmId;
+    const event = this.catalog.findBreakthroughEvent(
+      instance.fromRealmId,
+      instance.toRealmId,
+    );
     return succeeded
-      ? `突破成功，踏入${target}！`
-      : "突破失败，损失了 10% 修为；快照和结果已留档。";
+      ? (event?.successText ?? `突破成功，踏入${target}！`)
+      : `${event?.failureText ?? "突破失败"}，损失了 10% 修为；快照和结果已留档。`;
   }
 
   async startRetreat(
@@ -381,7 +492,7 @@ export class CultivationService {
     const stoppedAt = new Date();
     const minutes = retreatMinutes(active.startedAt, stoppedAt);
     const technique = this.catalog.findTechnique(active.techniqueId);
-    const gain =
+    const baseGain =
       minutes === 0
         ? 0n
         : calculateCultivationGain({
@@ -391,6 +502,11 @@ export class CultivationService {
             comprehension: profile.comprehension,
             spiritualAwareness: profile.spiritualAwareness,
           });
+    const equipmentEfficiencyBps =
+      (await this.equipment?.bonuses(characterId, transaction))
+        ?.cultivationEfficiencyBps ?? 0;
+    const gain =
+      (baseGain * BigInt(10_000 + equipmentEfficiencyBps)) / 10_000n;
     state.cultivation = (BigInt(state.cultivation) + gain).toString();
     active.status = "COMPLETED";
     active.stoppedAt = stoppedAt;
@@ -409,6 +525,7 @@ export class CultivationService {
             roomId: room.id,
             aura: room.aura,
             retreatId: active.id,
+            equipmentEfficiencyBps,
           }),
         },
         { transaction },

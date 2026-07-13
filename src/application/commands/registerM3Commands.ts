@@ -160,7 +160,7 @@ export function registerM3Commands(
     name: "profile",
     aliases: ["档案", "角色资料", "pf"],
     description: "查看玩家公开资料。",
-    usage: "profile <玩家>",
+    usage: "profile [玩家]",
     mutates: false,
     async handler(c) {
       const target = c.args[0]

@@ -107,9 +107,11 @@ export class ContentLoader {
     }
     for (const key of [
       "items",
+      "itemExtensions",
       "rooms",
       "roomExtensions",
       "realms",
+      "realmExtensions",
       "techniques",
       "martialArts",
       "quests",
@@ -118,6 +120,8 @@ export class ContentLoader {
       "expeditions",
       "companyIndustries",
       "legacyAliases",
+      "breakthroughEvents",
+      "glossary",
     ]) {
       if (raw[key] !== undefined && !Array.isArray(raw[key])) {
         throw new ContentValidationError([
@@ -143,6 +147,8 @@ export class ContentLoader {
       "expeditions",
       "companyIndustries",
       "legacyAliases",
+      "breakthroughEvents",
+      "glossary",
       "quests",
       "academyCourses",
     ]) {
@@ -165,7 +171,19 @@ export class ContentLoader {
         ![item.id, item.name, item.unit, item.price, item.description].every(
           (value) => typeof value === "string",
         ) ||
-        !["ENERGY", "KNOWLEDGE", "RANK"].includes(String(item.effect.type))
+        !["NONE", "ENERGY", "KNOWLEDGE", "RANK"].includes(
+          String(item.effect.type),
+        ) ||
+        (item.category !== undefined &&
+          !["CONSUMABLE", "EQUIPMENT", "MATERIAL", "KEY"].includes(
+            String(item.category),
+          )) ||
+        (item.equipment !== undefined &&
+          (!isRecord(item.equipment) ||
+            !["WEAPON", "ARMOR", "ACCESSORY", "FOOTWEAR"].includes(
+              String(item.equipment.slot),
+            ) ||
+            !isRecord(item.equipment.bonuses)))
       ) {
         problems.push("items 中存在字段不完整的物品。");
       }
@@ -322,6 +340,34 @@ export class ContentLoader {
         problems.push("legacyAliases 中存在字段不完整的旧数据映射。");
       }
     }
+    for (const event of data.breakthroughEvents) {
+      if (
+        !isRecord(event) ||
+        ![
+          event.id,
+          event.fromRealmId,
+          event.toRealmId,
+          event.successText,
+          event.failureText,
+        ].every((value) => typeof value === "string") ||
+        typeof event.chanceModifier !== "number"
+      ) {
+        problems.push("breakthroughEvents 中存在字段不完整的突破事件。");
+      }
+    }
+    for (const entry of data.glossary) {
+      if (
+        !isRecord(entry) ||
+        ![entry.id, entry.term, entry.description].every(
+          (value) => typeof value === "string",
+        ) ||
+        !["WORLD", "ORGANIZATION", "CURRENCY", "REALM", "PLACE"].includes(
+          String(entry.category),
+        )
+      ) {
+        problems.push("glossary 中存在字段不完整的世界观词条。");
+      }
+    }
     for (const quest of data.quests) {
       if (
         !isRecord(quest) ||
@@ -380,6 +426,8 @@ export class ContentLoader {
     uniqueIds("companyIndustries", data.companyIndustries, problems);
     uniqueIds("quests", data.quests, problems);
     uniqueIds("academyCourses", data.academyCourses, problems);
+    uniqueIds("breakthroughEvents", data.breakthroughEvents, problems);
+    uniqueIds("glossary", data.glossary, problems);
     const courseIds = new Set(data.academyCourses.map((course) => course.id));
 
     const npcIds = new Set(
@@ -391,6 +439,42 @@ export class ContentLoader {
     for (const item of data.items) {
       if (!/^\d+$/u.test(item.price) || BigInt(item.price) < 0n) {
         problems.push(`物品 ${item.id} 的价格无效。`);
+      }
+      const effectAmountValid =
+        item.effect.type === "NONE" ||
+        ((item.effect.type === "ENERGY" || item.effect.type === "RANK") &&
+          Number.isSafeInteger(item.effect.amount) &&
+          item.effect.amount > 0) ||
+        (item.effect.type === "KNOWLEDGE" &&
+          /^\d+$/u.test(item.effect.amount) &&
+          BigInt(item.effect.amount) > 0n);
+      if (!effectAmountValid) {
+        problems.push(`物品 ${item.id} 的使用效果数值无效。`);
+      }
+      const category =
+        item.category ??
+        (item.effect.type === "NONE" ? "MATERIAL" : "CONSUMABLE");
+      if (
+        (category === "EQUIPMENT" && !item.equipment) ||
+        (category !== "EQUIPMENT" && item.equipment) ||
+        (category !== "CONSUMABLE" && item.effect.type !== "NONE") ||
+        (category === "CONSUMABLE" && item.effect.type === "NONE")
+      ) {
+        problems.push(`物品 ${item.id} 的分类、装备数据或使用效果不一致。`);
+      }
+      if (item.equipment) {
+        const bonuses = Object.values(item.equipment.bonuses);
+        if (
+          !bonuses.length ||
+          bonuses.some(
+            (value) =>
+              typeof value !== "number" ||
+              !Number.isSafeInteger(value) ||
+              value < 0,
+          )
+        ) {
+          problems.push(`装备 ${item.id} 的属性加成无效。`);
+        }
       }
     }
     for (const room of data.rooms) {
@@ -412,10 +496,24 @@ export class ContentLoader {
         }
       }
     }
+    const realmOrders = new Set<number>();
     for (const realm of data.realms) {
-      if (!realm.stages.length || realm.order < 0) {
+      if (
+        !realm.stages.length ||
+        !Number.isSafeInteger(realm.order) ||
+        realm.order < 0 ||
+        realmOrders.has(realm.order) ||
+        (realm.breakthrough !== null &&
+          (!/^\d+$/u.test(realm.breakthrough.cultivation) ||
+            BigInt(realm.breakthrough.cultivation) < 1n ||
+            !Number.isSafeInteger(realm.breakthrough.mind) ||
+            realm.breakthrough.mind < 0 ||
+            !Number.isSafeInteger(realm.breakthrough.body) ||
+            realm.breakthrough.body < 0))
+      ) {
         problems.push(`境界 ${realm.id} 的顺序或阶段无效。`);
       }
+      realmOrders.add(realm.order);
     }
     for (const technique of data.techniques) {
       if (!realmIds.has(technique.realmRequired) || technique.efficiency <= 0) {
@@ -427,7 +525,9 @@ export class ContentLoader {
         !realmIds.has(martialArt.realmRequired) ||
         (martialArt.techniqueRequired &&
           !techniqueIds.has(martialArt.techniqueRequired)) ||
+        !Number.isSafeInteger(martialArt.energyCost) ||
         martialArt.energyCost < 0 ||
+        !Number.isSafeInteger(martialArt.power) ||
         martialArt.power < 1
       ) {
         problems.push(`武技 ${martialArt.id} 的境界、功法引用或数值无效。`);
@@ -506,6 +606,31 @@ export class ContentLoader {
           `旧数据映射 ${key} 的目标不存在或不受支持：${alias.targetId}`,
         );
       }
+    }
+    const breakthroughPairs = new Set<string>();
+    const orderedRealms = [...data.realms].sort(
+      (left, right) => left.order - right.order,
+    );
+    const nextRealmById = new Map(
+      orderedRealms.slice(0, -1).map((realm, index) => [
+        realm.id,
+        orderedRealms[index + 1]!.id,
+      ]),
+    );
+    for (const event of data.breakthroughEvents) {
+      const pair = `${event.fromRealmId}:${event.toRealmId}`;
+      if (
+        !realmIds.has(event.fromRealmId) ||
+        !realmIds.has(event.toRealmId) ||
+        event.fromRealmId === event.toRealmId ||
+        nextRealmById.get(event.fromRealmId) !== event.toRealmId ||
+        event.chanceModifier < -0.5 ||
+        event.chanceModifier > 0.5 ||
+        breakthroughPairs.has(pair)
+      ) {
+        problems.push(`突破事件 ${event.id} 的境界、概率或路径无效。`);
+      }
+      breakthroughPairs.add(pair);
     }
     for (const quest of data.quests) {
       if (quest.startRoom && !roomIds.has(quest.startRoom)) {

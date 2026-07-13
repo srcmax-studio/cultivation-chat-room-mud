@@ -90,6 +90,7 @@ export class AuthenticationService {
         body: 10,
         primaryPath: null,
         activeTechniqueId: null,
+        activeMartialArtId: null,
       }, { transaction })
       return { account, character, recoverySecret }
     })

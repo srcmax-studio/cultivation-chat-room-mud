@@ -1,0 +1,176 @@
+{
+  "schemaVersion": 1,
+  "packId": "s3_s9_foundation",
+  "name": "S3–S9 世界与修炼基础内容",
+  "description": "统一世界观词表与物品分类，补充云岫城、装备、功法武技、学院课程、长线任务和高阶境界突破事件。",
+  "itemExtensions": [
+    {
+      "itemId": "meditation_mat",
+      "description": "便携修炼装备；装备后修炼与闭关收益提高 2%。",
+      "category": "EQUIPMENT",
+      "effect": { "type": "NONE" },
+      "equipment": { "slot": "ACCESSORY", "bonuses": { "cultivationEfficiencyBps": 200 } }
+    },
+    {
+      "itemId": "wooden_sword",
+      "description": "制式练习武器；装备后攻击提高 5 点。",
+      "category": "EQUIPMENT",
+      "effect": { "type": "NONE" },
+      "equipment": { "slot": "WEAPON", "bonuses": { "attack": 5 } }
+    },
+    {
+      "itemId": "weighted_bracer",
+      "description": "玄铁负重防具；装备后防御提高 3 点、生命提高 20 点。",
+      "category": "EQUIPMENT",
+      "effect": { "type": "NONE" },
+      "equipment": { "slot": "ARMOR", "bonuses": { "defense": 3, "maxHealth": 20 } }
+    },
+    {
+      "itemId": "spirit_compass",
+      "description": "感应灵潮的饰品；装备后灵力提高 6 点。",
+      "category": "EQUIPMENT",
+      "effect": { "type": "NONE" },
+      "equipment": { "slot": "ACCESSORY", "bonuses": { "spiritualPower": 6 } }
+    },
+    {
+      "itemId": "mist_talisman",
+      "description": "抵御海雾的饰品；装备后防御提高 4 点。",
+      "category": "EQUIPMENT",
+      "effect": { "type": "NONE" },
+      "equipment": { "slot": "ACCESSORY", "bonuses": { "defense": 4 } }
+    },
+    { "itemId": "energy_drink", "description": "饮用后恢复 80 点体力。" },
+    { "itemId": "rice_box", "description": "食用后恢复 50 点体力。" },
+    { "itemId": "spirit_tea", "description": "饮用后恢复 100 点体力。" },
+    { "itemId": "academy_notes", "description": "阅读后增加 250 点学识。" },
+    { "itemId": "formation_primer", "description": "阅读后增加 600 点学识。" },
+    { "itemId": "law_handbook", "description": "阅读后增加 350 点学识。" },
+    { "itemId": "old_map", "description": "阅读旧城区标记后增加 80 点学识。" },
+    { "itemId": "incense", "description": "使用后恢复 70 点体力。" },
+    { "itemId": "herbal_soup", "description": "饮用后恢复 120 点体力。" },
+    { "itemId": "sword_manual", "description": "阅读后增加 800 点学识。" },
+    { "itemId": "body_manual", "description": "阅读后增加 800 点学识。" },
+    { "itemId": "spell_manual", "description": "阅读后增加 800 点学识。" },
+    { "itemId": "lucky_token", "description": "使用后增加 1 点论道星级。" },
+    { "itemId": "research_digest", "description": "阅读后增加 1500 点学识。" },
+    { "itemId": "cloud_incense", "description": "点燃并静心研读后增加 500 点学识。" },
+    { "itemId": "sword_stone_chip", "description": "参悟残留剑意后增加 900 点学识。" },
+    { "itemId": "herb_cake", "description": "食用后恢复 85 点体力。" },
+    { "itemId": "breath_chart", "description": "阅读后增加 1200 点学识。" },
+    { "itemId": "sea_spirit_salt", "description": "使用后恢复 60 点体力。" },
+    { "itemId": "blue_algae_pill", "description": "服用后恢复 90 点体力。" },
+    { "itemId": "harbor_bento", "description": "食用后恢复 65 点体力。" },
+    { "itemId": "moonwater", "description": "饮用后恢复 140 点体力。" },
+    { "itemId": "wreck_map", "description": "阅读潮汐秘境深处坐标后增加 1100 点学识。" },
+    { "itemId": "wave_jade", "description": "参悟叠浪灵力变化后增加 1400 点学识。" },
+    { "itemId": "seaweed_soup", "description": "饮用后恢复 80 点体力。" },
+    { "itemId": "tide_manual", "description": "阅读后增加 650 点学识。" },
+    { "itemId": "echo_pearl", "description": "参悟神识回声后增加 1600 点学识。" },
+    { "itemId": "academy_transcript", "description": "旧教育数据转换后的存档证明，属于关键物品，不能直接使用。", "category": "KEY", "effect": { "type": "NONE" }, "purchasable": false },
+    { "itemId": "north_pass", "description": "长宁北郊通行凭证，属于任务关键物品，不能直接使用。", "category": "KEY", "effect": { "type": "NONE" }, "purchasable": false },
+    { "itemId": "dock_pass", "description": "临海港公开区域通行凭证，不能直接使用。", "category": "KEY", "effect": { "type": "NONE" }, "purchasable": false },
+    { "itemId": "rescue_flare", "description": "秘境救援信号物，等待救援系统调用，不能直接使用。", "category": "KEY", "effect": { "type": "NONE" }, "purchasable": false },
+    { "itemId": "waterproof_pack", "description": "防潮储物材料，等待储物扩展系统使用，不能直接使用。", "category": "MATERIAL", "effect": { "type": "NONE" } },
+    { "itemId": "company_charter", "description": "灵业公司备案凭证，属于关键物品，不能直接使用。", "category": "KEY", "effect": { "type": "NONE" }, "purchasable": false },
+    { "itemId": "reef_iron", "description": "低阶炼器矿材，等待生产系统使用，不能直接使用。", "category": "MATERIAL", "effect": { "type": "NONE" } },
+    { "itemId": "coral_fragment", "description": "阵法与炼器材料，不能直接使用。", "category": "MATERIAL", "effect": { "type": "NONE" } },
+    { "itemId": "crab_armor_piece", "description": "坚硬的灵兽甲片材料，不能直接使用。", "category": "MATERIAL", "effect": { "type": "NONE" } },
+    { "itemId": "tide_core", "description": "秘境深层灵力结晶材料，不能直接使用。", "category": "MATERIAL", "effect": { "type": "NONE" } },
+    { "itemId": "tide_shell", "description": "带有潮汐灵气的基础材料，不能直接使用。", "category": "MATERIAL", "effect": { "type": "NONE" } },
+    { "itemId": "storm_glass", "description": "封存电光的炼器材料，不能直接使用。", "category": "MATERIAL", "effect": { "type": "NONE" } }
+  ],
+  "items": [
+    { "id": "cloudwood_sword", "name": "云纹木剑", "unit": "柄", "price": "20000", "description": "云纹木制成的入门武器；攻击 +8、身法 +2。", "category": "EQUIPMENT", "effect": { "type": "NONE" }, "equipment": { "slot": "WEAPON", "bonuses": { "attack": 8, "speed": 2 } } },
+    { "id": "warding_robe", "name": "避尘法衣", "unit": "件", "price": "26000", "description": "书院统一法衣；防御 +6、生命 +40。", "category": "EQUIPMENT", "effect": { "type": "NONE" }, "equipment": { "slot": "ARMOR", "bonuses": { "defense": 6, "maxHealth": 40 } } },
+    { "id": "wind_boots", "name": "踏风履", "unit": "双", "price": "24000", "description": "刻有轻身纹路的鞋履；身法 +5。", "category": "EQUIPMENT", "effect": { "type": "NONE" }, "equipment": { "slot": "FOOTWEAR", "bonuses": { "speed": 5 } } },
+    { "id": "focus_jade", "name": "凝神玉扣", "unit": "枚", "price": "30000", "description": "辅助凝神吐纳的饰品；灵力 +8、修炼效率 +3%。", "category": "EQUIPMENT", "effect": { "type": "NONE" }, "equipment": { "slot": "ACCESSORY", "bonuses": { "spiritualPower": 8, "cultivationEfficiencyBps": 300 } } },
+    { "id": "cloudsteel_sword", "name": "云钢灵剑", "unit": "柄", "price": "180000", "description": "筑台修士使用的制式灵剑；攻击 +18、身法 +4。", "category": "EQUIPMENT", "effect": { "type": "NONE" }, "equipment": { "slot": "WEAPON", "bonuses": { "attack": 18, "speed": 4 } } },
+    { "id": "star_robe", "name": "星纹护法袍", "unit": "件", "price": "220000", "description": "以星砂绘制护阵；防御 +12、生命 +100。", "category": "EQUIPMENT", "effect": { "type": "NONE" }, "equipment": { "slot": "ARMOR", "bonuses": { "defense": 12, "maxHealth": 100 } } },
+    { "id": "void_boots", "name": "虚渡云履", "unit": "双", "price": "260000", "description": "高阶轻身鞋履；身法 +12、防御 +3。", "category": "EQUIPMENT", "effect": { "type": "NONE" }, "equipment": { "slot": "FOOTWEAR", "bonuses": { "speed": 12, "defense": 3 } } },
+    { "id": "core_mirror", "name": "照丹心镜", "unit": "面", "price": "300000", "description": "辅助内观的高阶饰品；灵力 +18、修炼效率 +8%。", "category": "EQUIPMENT", "effect": { "type": "NONE" }, "equipment": { "slot": "ACCESSORY", "bonuses": { "spiritualPower": 18, "cultivationEfficiencyBps": 800 } } },
+    { "id": "cloud_rice", "name": "云芽灵米饭", "unit": "盒", "price": "1800", "description": "食用后恢复 100 点体力。", "category": "CONSUMABLE", "effect": { "type": "ENERGY", "amount": 100 } },
+    { "id": "dew_pill", "name": "朝露回元丸", "unit": "枚", "price": "3200", "description": "服用后恢复 150 点体力。", "category": "CONSUMABLE", "effect": { "type": "ENERGY", "amount": 150 } },
+    { "id": "lecture_notes_yunxiu", "name": "云岫公开课讲义", "unit": "册", "price": "4500", "description": "阅读后增加 1000 点学识。", "category": "CONSUMABLE", "effect": { "type": "KNOWLEDGE", "amount": "1000" } },
+    { "id": "jade_commentary", "name": "筑台玉简注疏", "unit": "枚", "price": "9000", "description": "研读后增加 2500 点学识。", "category": "CONSUMABLE", "effect": { "type": "KNOWLEDGE", "amount": "2500" } },
+    { "id": "dao_token", "name": "云岫论道令", "unit": "枚", "price": "50000", "description": "使用后增加 1 点论道星级。", "category": "CONSUMABLE", "effect": { "type": "RANK", "amount": 1 } },
+    { "id": "insight_scroll", "name": "化神见闻录", "unit": "卷", "price": "18000", "description": "阅读后增加 5000 点学识。", "category": "CONSUMABLE", "effect": { "type": "KNOWLEDGE", "amount": "5000" } },
+    { "id": "raw_cloudwood", "name": "云纹木", "unit": "段", "price": "6000", "description": "制作低阶法器的材料，不能直接使用。", "category": "MATERIAL", "effect": { "type": "NONE" }, "purchasable": false },
+    { "id": "raw_cloudsteel", "name": "云钢锭", "unit": "块", "price": "24000", "description": "制作筑台法器的材料，不能直接使用。", "category": "MATERIAL", "effect": { "type": "NONE" }, "purchasable": false },
+    { "id": "formation_silk", "name": "阵纹灵丝", "unit": "束", "price": "12000", "description": "绘制便携阵法的材料，不能直接使用。", "category": "MATERIAL", "effect": { "type": "NONE" }, "purchasable": false },
+    { "id": "star_sand", "name": "星辉砂", "unit": "瓶", "price": "36000", "description": "高阶护具材料，不能直接使用。", "category": "MATERIAL", "effect": { "type": "NONE" }, "purchasable": false },
+    { "id": "registry_seal", "name": "云岫登记印", "unit": "枚", "price": "0", "description": "云岫城登记任务凭证，不能直接使用。", "category": "KEY", "effect": { "type": "NONE" }, "purchasable": false },
+    { "id": "inheritance_fragment", "name": "天际传承残片", "unit": "枚", "price": "0", "description": "长线任务关键物品，不能直接使用。", "category": "KEY", "effect": { "type": "NONE" }, "purchasable": false }
+  ],
+  "roomExtensions": [
+    { "roomId": "cloud_temple", "exits": [{ "direction": "east", "target": "cloud_bridge" }] }
+  ],
+  "rooms": [
+    { "id": "cloud_bridge", "areaId": "yunxiu_city", "name": "云岫接引桥", "description": "浮空轨道与古式云桥在此并行。", "aura": 1.4, "danger": 0, "exits": [{ "direction": "west", "target": "cloud_temple" }, { "direction": "east", "target": "yunxiu_gate" }], "npcs": [], "objects": [{ "id": "bridge_beacon", "name": "云桥信标", "description": "显示云岫城公开区域方向。" }] },
+    { "id": "yunxiu_gate", "areaId": "yunxiu_city", "name": "云岫城西门", "description": "城门嵌在山腹与云海之间。", "aura": 1.5, "danger": 0, "exits": [{ "direction": "west", "target": "cloud_bridge" }, { "direction": "east", "target": "yunxiu_square" }], "npcs": [{ "id": "yunxiu_guide", "name": "接引员温岚", "description": "负责初次入城登记。", "dialogue": "先认路、再认规矩，最后才谈机缘。" }], "objects": [] },
+    { "id": "yunxiu_square", "areaId": "yunxiu_city", "name": "云岫中央台", "description": "多层步道围绕悬浮公告台展开。", "aura": 1.6, "danger": 0, "exits": [{ "direction": "west", "target": "yunxiu_gate" }, { "direction": "north", "target": "registry_hall" }, { "direction": "east", "target": "artifact_street" }, { "direction": "south", "target": "cloud_academy" }], "npcs": [], "objects": [{ "id": "yunxiu_board", "name": "云岫公告台", "description": "滚动显示课程、委托和论道备案。" }] },
+    { "id": "registry_hall", "areaId": "yunxiu_city", "name": "云岫备案堂", "description": "负责跨城身份与法器备案。", "aura": 1.4, "danger": 0, "exits": [{ "direction": "south", "target": "yunxiu_square" }, { "direction": "east", "target": "ascension_terrace" }], "npcs": [{ "id": "registrar_luo", "name": "罗执事", "description": "审核新修士的云岫登记。", "dialogue": "公开身份只记录必要信息，因果仍由你自己承担。" }], "objects": [] },
+    { "id": "cloud_academy", "areaId": "yunxiu_city", "name": "云岫书院分院", "description": "讲堂依山分层，面向不同境界开放。", "aura": 1.9, "danger": 0, "exits": [{ "direction": "north", "target": "yunxiu_square" }, { "direction": "east", "target": "sword_pavilion" }], "npcs": [{ "id": "lecturer_shen", "name": "沈讲师", "description": "讲授装备安全与突破记录。", "dialogue": "描述必须对应规则，规则也必须能被玩家查证。" }], "objects": [] },
+    { "id": "sword_pavilion", "areaId": "yunxiu_city", "name": "听云剑馆", "description": "剑馆以公开木人阵测试武技消耗。", "aura": 2.0, "danger": 1, "exits": [{ "direction": "west", "target": "cloud_academy" }, { "direction": "north", "target": "artifact_street" }], "npcs": [{ "id": "sword_tutor_lan", "name": "兰教习", "description": "负责基础武技研习。", "dialogue": "先学会，再装配；灵力耗尽后只能用基础攻势。" }], "objects": [] },
+    { "id": "artifact_street", "areaId": "yunxiu_city", "name": "百工器街", "description": "装备商铺与材料鉴定摊沿街排列。", "aura": 1.5, "danger": 0, "exits": [{ "direction": "west", "target": "yunxiu_square" }, { "direction": "south", "target": "sword_pavilion" }, { "direction": "north", "target": "ascension_terrace" }], "npcs": [{ "id": "smith_yue", "name": "岳工师", "description": "讲解装备槽与属性。", "dialogue": "装备离开背包才会生效，卸下后会自动归还。" }], "objects": [] },
+    { "id": "ascension_terrace", "areaId": "yunxiu_city", "name": "观劫台", "description": "记录历代突破成败的高台。", "aura": 2.4, "danger": 2, "exits": [{ "direction": "west", "target": "registry_hall" }, { "direction": "south", "target": "artifact_street" }], "npcs": [{ "id": "keeper_xu", "name": "守台人许观", "description": "维护突破事件档案。", "dialogue": "成功与失败都应留下可复验的种子和快照。" }], "objects": [] }
+  ],
+  "realmExtensions": [
+    { "realmId": "foundation", "breakthrough": { "cultivation": "8000", "mind": 55, "body": 50 } }
+  ],
+  "realms": [
+    { "id": "golden_core", "name": "凝丹", "order": 4, "stages": ["初期", "中期", "后期", "圆满"], "breakthrough": { "cultivation": "30000", "mind": 80, "body": 70 } },
+    { "id": "nascent_soul", "name": "元婴", "order": 5, "stages": ["初期", "中期", "后期", "圆满"], "breakthrough": { "cultivation": "120000", "mind": 120, "body": 105 } },
+    { "id": "spirit_transformation", "name": "化神", "order": 6, "stages": ["初期", "中期", "后期", "圆满"], "breakthrough": { "cultivation": "500000", "mind": 180, "body": 150 } },
+    { "id": "void_refining", "name": "炼虚", "order": 7, "stages": ["初期", "中期", "后期", "圆满"], "breakthrough": null }
+  ],
+  "techniques": [
+    { "id": "cloudstep_breathing", "name": "云阶调息法", "path": "MAGIC", "realmRequired": "mortal", "efficiency": 1.05, "description": "配合云岫城阶梯节律吐纳，稳定且适合新人。" },
+    { "id": "yunxiu_sword_breath", "name": "云岫听风剑息", "path": "SWORD", "realmRequired": "breath", "efficiency": 1.42, "description": "以风声校准呼吸与出剑节拍。" },
+    { "id": "star_body_canon", "name": "星纹锻体经", "path": "BODY", "realmRequired": "foundation", "efficiency": 1.72, "description": "借星纹阵压锻炼筋骨与恢复节律。" },
+    { "id": "cloud_void_sword", "name": "云虚养剑篇", "path": "SWORD", "realmRequired": "foundation", "efficiency": 1.68, "description": "筑台后以云海虚实温养剑意。" },
+    { "id": "jade_core_script", "name": "玉府凝丹录", "path": "MAGIC", "realmRequired": "golden_core", "efficiency": 1.95, "description": "凝丹修士梳理灵力密度的标准法门。" },
+    { "id": "void_walking_body", "name": "虚行不坏身", "path": "BODY", "realmRequired": "nascent_soul", "efficiency": 2.2, "description": "元婴以后以虚实转换锤炼肉身。" }
+  ],
+  "martialArts": [
+    { "id": "cloud_palm", "name": "拨云掌", "path": "MAGIC", "realmRequired": "mortal", "techniqueRequired": "cloudstep_breathing", "energyCost": 3, "power": 11, "description": "以调息形成短促掌风。" },
+    { "id": "wind_listener_cut", "name": "听风断", "path": "SWORD", "realmRequired": "breath", "techniqueRequired": "yunxiu_sword_breath", "energyCost": 11, "power": 36, "description": "循风声空隙完成一次快速斩击。" },
+    { "id": "star_guard", "name": "星纹镇身", "path": "BODY", "realmRequired": "foundation", "techniqueRequired": "star_body_canon", "energyCost": 16, "power": 48, "description": "短暂绷紧星纹锻体节点后近身冲击。" },
+    { "id": "cloud_void_flash", "name": "云虚一闪", "path": "SWORD", "realmRequired": "foundation", "techniqueRequired": "cloud_void_sword", "energyCost": 18, "power": 55, "description": "在云影虚实之间完成高速一剑。" },
+    { "id": "core_resonance", "name": "丹鸣震", "path": "MAGIC", "realmRequired": "golden_core", "techniqueRequired": "jade_core_script", "energyCost": 24, "power": 72, "description": "以金丹共振形成定向灵压。" },
+    { "id": "void_breaker", "name": "虚步崩山", "path": "BODY", "realmRequired": "nascent_soul", "techniqueRequired": "void_walking_body", "energyCost": 32, "power": 96, "description": "跨过短暂虚隙后以肉身力量破阵。" }
+  ],
+  "quests": [
+    { "id": "yunxiu_arrival", "title": "云岫初到", "category": "NORMAL", "description": "完成云岫城接引与身份登记。", "startRoom": "yunxiu_gate", "steps": [{ "id": "meet_guide", "type": "TALK", "target": "yunxiu_guide", "amount": 1, "text": "与接引员温岚交谈" }, { "id": "visit_registry", "type": "VISIT", "target": "registry_hall", "amount": 1, "text": "前往云岫备案堂" }, { "id": "meet_registrar", "type": "TALK", "target": "registrar_luo", "amount": 1, "text": "完成登记说明" }], "rewards": { "mundane": "20000", "items": [{ "itemId": "registry_seal", "quantity": 1 }] } },
+    { "id": "equipment_orientation", "title": "装备与鉴定", "category": "NORMAL", "description": "学习装备槽、物品分类和实际效果查询。", "startRoom": "artifact_street", "steps": [{ "id": "meet_smith", "type": "TALK", "target": "smith_yue", "amount": 1, "text": "听岳工师讲解装备" }, { "id": "visit_sword_hall", "type": "VISIT", "target": "sword_pavilion", "amount": 1, "text": "前往听云剑馆" }], "rewards": { "items": [{ "itemId": "cloudwood_sword", "quantity": 1 }, { "itemId": "warding_robe", "quantity": 1 }] } },
+    { "id": "academy_orientation_yunxiu", "title": "云岫分院公开课", "category": "NORMAL", "description": "完成分院登记前的修炼安全说明。", "startRoom": "cloud_academy", "steps": [{ "id": "meet_lecturer", "type": "TALK", "target": "lecturer_shen", "amount": 1, "text": "与沈讲师交谈" }, { "id": "first_cloud_meditation", "type": "MEDITATE", "amount": 10, "text": "累计吐纳十分钟" }], "rewards": { "cultivation": "200", "items": [{ "itemId": "lecture_notes_yunxiu", "quantity": 1 }] } },
+    { "id": "skyline_inheritance", "title": "天际线上的传承", "category": "LONG", "description": "从云桥调息开始，追查观劫台保存的传承残片。", "startRoom": "cloud_bridge", "steps": [{ "id": "learn_cloudstep", "type": "PRACTICE", "target": "cloudstep_breathing", "amount": 1, "text": "研习云阶调息法" }, { "id": "seek_tutor", "type": "TALK", "target": "sword_tutor_lan", "amount": 1, "text": "向兰教习了解旧传承" }, { "id": "visit_terrace", "type": "VISIT", "target": "ascension_terrace", "amount": 1, "text": "抵达观劫台" }, { "id": "ask_keeper", "type": "TALK", "target": "keeper_xu", "amount": 1, "text": "查阅突破档案" }, { "id": "steady_breath", "type": "MEDITATE", "amount": 20, "text": "累计吐纳二十分钟" }], "rewards": { "spiritStone": "30", "cultivation": "500", "items": [{ "itemId": "inheritance_fragment", "quantity": 1 }, { "itemId": "focus_jade", "quantity": 1 }] } }
+  ],
+  "academyCourses": [
+    { "id": "equipment_safety", "name": "法器装备与归还安全", "energyCost": 8, "knowledgeReward": "900", "description": "讲解装备槽、替换、卸下与背包一致性。" },
+    { "id": "martial_energy_budget", "name": "武技灵力预算", "energyCost": 10, "knowledgeReward": "1200", "description": "讲解武技威力、单次灵力消耗与灵力耗尽后的基础攻势。" },
+    { "id": "breakthrough_archives", "name": "突破事件档案学", "energyCost": 12, "knowledgeReward": "1800", "description": "学习固定种子、状态快照与成功失败分支记录。" }
+  ],
+  "breakthroughEvents": [
+    { "id": "mortal_to_breath_awaken", "fromRealmId": "mortal", "toRealmId": "breath", "chanceModifier": 0.05, "successText": "第一缕灵气在经络中稳定循环，你正式踏入纳息。", "failureText": "呼吸节律散乱，灵气尚未形成完整循环" },
+    { "id": "breath_to_meridian_open", "fromRealmId": "breath", "toRealmId": "meridian", "chanceModifier": 0, "successText": "灵气冲开第一组主脉，你踏入开脉境。", "failureText": "经络承压后自行闭合，本次开脉未成" },
+    { "id": "meridian_to_foundation_build", "fromRealmId": "meridian", "toRealmId": "foundation", "chanceModifier": -0.03, "successText": "灵力在丹田筑成稳定道台，你踏入筑台境。", "failureText": "道台结构未能闭合，本次筑台失败" },
+    { "id": "foundation_to_core_condense", "fromRealmId": "foundation", "toRealmId": "golden_core", "chanceModifier": -0.05, "successText": "道台灵液凝成金丹，你踏入凝丹境。", "failureText": "灵液凝聚后重新散开，本次凝丹失败" },
+    { "id": "core_to_nascent_birth", "fromRealmId": "golden_core", "toRealmId": "nascent_soul", "chanceModifier": -0.08, "successText": "金丹破壳而元婴成形，你踏入元婴境。", "failureText": "丹壳出现裂纹却未孕化元婴" },
+    { "id": "nascent_to_spirit_transform", "fromRealmId": "nascent_soul", "toRealmId": "spirit_transformation", "chanceModifier": -0.1, "successText": "元神与天地灵机相接，你踏入化神境。", "failureText": "元神映照未能稳定维持" },
+    { "id": "spirit_to_void_refine", "fromRealmId": "spirit_transformation", "toRealmId": "void_refining", "chanceModifier": -0.12, "successText": "虚实边界被炼入元神，你踏入炼虚境。", "failureText": "虚实转换失去锚点，本次炼虚失败" }
+  ],
+  "glossary": [
+    { "id": "jiuzhou_spirit_net", "term": "九州灵网", "category": "WORLD", "description": "连接现代城市修真组织、修士身份与公开服务的隐秘通讯网络。" },
+    { "id": "mundane_currency", "term": "世俗货币", "category": "CURRENCY", "description": "用于日常工作、商店和公司经营的法定货币；旧称金币。" },
+    { "id": "spirit_stone_currency", "term": "灵石", "category": "CURRENCY", "description": "用于修真任务和高阶交易的灵性结算单位；旧称钻石。" },
+    { "id": "spirit_net_bureau", "term": "灵网管理局", "category": "ORGANIZATION", "description": "维护身份、公开功法、安全规范和跨城备案的管理机构。" },
+    { "id": "cultivation_academy", "term": "九州修真函授书院", "category": "ORGANIZATION", "description": "向散修提供标准课程、远程学籍和安全教育的公开书院。" },
+    { "id": "changning_city_term", "term": "长宁城", "category": "PLACE", "description": "新人接入九州灵网后的首个现代城市区域。" },
+    { "id": "yunxiu_city_term", "term": "云岫城", "category": "PLACE", "description": "依山与云桥建设的进阶修炼城市，侧重装备、武技和突破档案。" },
+    { "id": "technique_term", "term": "功法", "category": "WORLD", "description": "决定修炼路径和吐纳、闭关效率的长期修行方法。" },
+    { "id": "martial_art_term", "term": "武技", "category": "WORLD", "description": "需要学习并装配后用于战斗的招式，每次施展会消耗配置中的灵力。" },
+    { "id": "equipment_term", "term": "装备", "category": "WORLD", "description": "从背包装入武器、护甲、饰品或鞋履槽后持续提供属性加成的物品。" },
+    { "id": "realm_term", "term": "境界", "category": "REALM", "description": "当前公开境界依次为凡躯、纳息、开脉、筑台、凝丹、元婴、化神和炼虚。" },
+    { "id": "breakthrough_term", "term": "突破事件", "category": "REALM", "description": "按持久化种子、角色快照和内容包事件文本结算的境界跃迁。" }
+  ]
+}

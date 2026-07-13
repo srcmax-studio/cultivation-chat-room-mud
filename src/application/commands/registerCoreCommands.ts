@@ -161,7 +161,7 @@ export function registerCoreCommands(
         return info('背包是空的。')
       }
       return info(...lines.map(line =>
-        `${line.quantity}${line.unit} ${line.name}${line.known ? '' : '（已隔离）'}`,
+        `${line.quantity}${line.unit} ${line.name} [${line.category}]${line.known ? '' : '（已隔离）'}`,
       ))
     },
   })
@@ -253,8 +253,8 @@ export function registerCoreCommands(
     async handler() {
       return info(
         '当前商店：',
-        ...dependencies.catalog.items.map(item =>
-          `${item.id.padEnd(20)} ${item.name} / ${formatAmount(item.price)} 世俗货币 — ${item.description}`,
+        ...dependencies.catalog.items.filter(item => item.purchasable !== false).map(item =>
+          `${item.id.padEnd(20)} ${item.name} / ${formatAmount(item.price)} 世俗货币 / ${dependencies.inventory.describeEffect(item)} — ${item.description}`,
         ),
       )
     },
@@ -274,6 +274,9 @@ export function registerCoreCommands(
       const item = dependencies.catalog.findItem(query)
       if (! item) {
         return failure(`商店没有出售「${query}」。`)
+      }
+      if (item.purchasable === false) {
+        return failure(`「${item.name}」不在公开商店出售。`)
       }
       const quantity = parseQuantity(quantityText)
       const price = BigInt(item.price) * BigInt(quantity)
@@ -313,9 +316,11 @@ export function registerCoreCommands(
       }
       const quantity = parseQuantity(quantityText)
       const character = await loadCharacter(context, true)
-      const message = dependencies.inventory.consume(character, query, quantity)
+      const item = dependencies.catalog.findItem(query)
+      if (! item) return failure(`未找到物品「${query}」。`)
+      const message = dependencies.inventory.consume(character, item.id, quantity)
       await character.save({ transaction: context.transaction })
-      return success(`使用了 ${quantity} 份「${query}」。`, message)
+      return success(`使用了 ${quantity}${item.unit}「${item.name}」。`, message)
     },
   })
 

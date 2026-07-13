@@ -1,6 +1,24 @@
 export type CultivationPath = "SWORD" | "BODY" | "MAGIC";
 
+export type ItemCategory = "CONSUMABLE" | "EQUIPMENT" | "MATERIAL" | "KEY";
+export type EquipmentSlot = "WEAPON" | "ARMOR" | "ACCESSORY" | "FOOTWEAR";
+
+export interface EquipmentBonuses {
+  attack?: number;
+  defense?: number;
+  maxHealth?: number;
+  spiritualPower?: number;
+  speed?: number;
+  cultivationEfficiencyBps?: number;
+}
+
+export interface EquipmentDefinition {
+  slot: EquipmentSlot;
+  bonuses: EquipmentBonuses;
+}
+
 export type ItemEffectData =
+  | { type: "NONE" }
   | { type: "ENERGY"; amount: number }
   | { type: "KNOWLEDGE"; amount: string }
   | { type: "RANK"; amount: number };
@@ -12,6 +30,18 @@ export interface ItemDefinitionData {
   price: string;
   description: string;
   effect: ItemEffectData;
+  category?: ItemCategory;
+  equipment?: EquipmentDefinition;
+  purchasable?: boolean;
+}
+
+export interface ItemExtensionDefinition {
+  itemId: string;
+  description?: string;
+  effect?: ItemEffectData;
+  category?: ItemCategory;
+  equipment?: EquipmentDefinition;
+  purchasable?: boolean;
 }
 
 export interface RoomExitDefinition {
@@ -48,6 +78,27 @@ export interface RealmDefinition {
     mind: number;
     body: number;
   } | null;
+}
+
+export interface RealmExtensionDefinition {
+  realmId: string;
+  breakthrough: RealmDefinition["breakthrough"];
+}
+
+export interface BreakthroughEventDefinition {
+  id: string;
+  fromRealmId: string;
+  toRealmId: string;
+  chanceModifier: number;
+  successText: string;
+  failureText: string;
+}
+
+export interface GlossaryDefinition {
+  id: string;
+  term: string;
+  category: "WORLD" | "ORGANIZATION" | "CURRENCY" | "REALM" | "PLACE";
+  description: string;
 }
 
 export interface TechniqueDefinition {
@@ -117,6 +168,8 @@ export interface GameContentData {
   expeditions: ExpeditionDefinition[];
   companyIndustries: CompanyIndustryDefinition[];
   legacyAliases: LegacyAliasDefinition[];
+  breakthroughEvents: BreakthroughEventDefinition[];
+  glossary: GlossaryDefinition[];
   quests: QuestDefinition[];
   academyCourses: AcademyCourseDefinition[];
 }
@@ -135,15 +188,19 @@ export interface ContentPackData {
   name: string;
   description?: string;
   items?: ItemDefinitionData[];
+  itemExtensions?: ItemExtensionDefinition[];
   rooms?: RoomDefinition[];
   roomExtensions?: RoomExtensionDefinition[];
   realms?: RealmDefinition[];
+  realmExtensions?: RealmExtensionDefinition[];
   techniques?: TechniqueDefinition[];
   martialArts?: MartialArtDefinition[];
   enemies?: EnemyDefinition[];
   expeditions?: ExpeditionDefinition[];
   companyIndustries?: CompanyIndustryDefinition[];
   legacyAliases?: LegacyAliasDefinition[];
+  breakthroughEvents?: BreakthroughEventDefinition[];
+  glossary?: GlossaryDefinition[];
   quests?: QuestDefinition[];
   academyCourses?: AcademyCourseDefinition[];
 }

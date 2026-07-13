@@ -10,6 +10,7 @@ import {
 import { Character } from "../../infrastructure/database/models/Character.js";
 import { CharacterCultivation } from "../../infrastructure/database/models/CharacterCultivation.js";
 import { CharacterProfile } from "../../infrastructure/database/models/CharacterProfile.js";
+import { CharacterMartialArt } from "../../infrastructure/database/models/CharacterMartialArt.js";
 import {
   CombatInstance,
   type CombatType,
@@ -17,12 +18,14 @@ import {
 import { RankedProfile } from "../../infrastructure/database/models/RankedProfile.js";
 import { ServerHistory } from "../../infrastructure/database/models/ServerHistory.js";
 import type { TargetResolver } from "../social/TargetResolver.js";
+import type { EquipmentService } from "../inventory/EquipmentService.js";
 const SEASON = "M4-S1";
 export class CombatService {
   private readonly engine = new CombatEngine();
   constructor(
     private readonly catalog: ContentCatalog,
     private readonly targets: TargetResolver,
+    private readonly equipment?: EquipmentService,
   ) {}
   async profile(
     characterId: string,
@@ -62,28 +65,45 @@ export class CombatService {
     characterId: string,
     transaction: Transaction,
   ): Promise<CombatFighter> {
-    const [c, p, s] = await Promise.all([
+    const [c, p, s, equipmentBonuses] = await Promise.all([
       Character.findByPk(characterId, { transaction }),
       CharacterProfile.findByPk(characterId, { transaction }),
       CharacterCultivation.findByPk(characterId, { transaction }),
+      this.equipment?.bonuses(characterId, transaction),
     ]);
     if (!c || !p || !s)
       throw new CommandError("角色战斗数据不完整。", "COMBAT_PROFILE_MISSING");
-    const art =
-      this.catalog.martialArts.find(
-        (a) =>
-          !a.techniqueRequired || a.techniqueRequired === s.activeTechniqueId,
-      ) ?? this.catalog.martialArts[0]!;
+    const learnedArt = s.activeMartialArtId
+      ? await CharacterMartialArt.findOne({
+          where: { characterId, martialArtId: s.activeMartialArtId },
+          transaction,
+        })
+      : null;
+    const art = learnedArt
+      ? this.catalog.findMartialArt(learnedArt.martialArtId)
+      : undefined;
+    const bonuses = equipmentBonuses ?? {
+      attack: 0,
+      defense: 0,
+      maxHealth: 0,
+      spiritualPower: 0,
+      speed: 0,
+      cultivationEfficiencyBps: 0,
+    };
     return {
       id: c.id,
       name: c.name,
-      health: 100 + s.body * 10,
-      attack: 10 + s.body + c.rank * 2,
-      spiritualPower: 10 + s.mind,
-      defense: 5 + Math.floor(s.body / 2),
-      speed: p.agility,
-      skillName: art.name,
-      skillPower: art.power,
+      health: 100 + s.body * 10 + bonuses.maxHealth,
+      attack: 10 + s.body + c.rank * 2 + bonuses.attack,
+      spiritualPower: 10 + s.mind + bonuses.spiritualPower,
+      defense: 5 + Math.floor(s.body / 2) + bonuses.defense,
+      speed: p.agility + bonuses.speed,
+      skillName: art?.name ?? "基础拳脚",
+      skillPower: art
+        ? art.power + Math.floor((learnedArt?.proficiency ?? 0) / 100)
+        : 4,
+      maxEnergy: 20 + s.mind + bonuses.spiritualPower,
+      skillEnergyCost: art?.energyCost ?? 0,
     };
   }
   async challenge(
@@ -241,6 +261,10 @@ export class CombatService {
         ? (this.catalog.findMartialArt(enemy.martialArtId)?.name ?? "攻击")
         : "攻击",
       skillPower: enemy.attack,
+      maxEnergy: Math.max(20, enemy.spiritualPower * 2),
+      skillEnergyCost: enemy.martialArtId
+        ? (this.catalog.findMartialArt(enemy.martialArtId)?.energyCost ?? 0)
+        : 0,
     };
     const ranked = await this.profile(characterId, transaction);
     const result = this.engine.resolve(seed, player, enemyFighter, [

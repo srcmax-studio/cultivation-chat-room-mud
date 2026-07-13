@@ -6,6 +6,7 @@ import type {
   RoomActorDefinition,
   RoomDefinition,
   RoomExitDefinition,
+  ItemDefinitionData,
 } from "./ContentTypes.js";
 
 export interface ComposedContent {
@@ -67,6 +68,19 @@ function extendRoom(
     actors.objects,
     (actor) => actor.id,
   );
+}
+
+function extendItem(
+  item: ItemDefinitionData,
+  extension: NonNullable<ContentPackData["itemExtensions"]>[number],
+): void {
+  if (extension.description !== undefined) item.description = extension.description;
+  if (extension.effect !== undefined) item.effect = clone(extension.effect);
+  if (extension.category !== undefined) item.category = extension.category;
+  if (extension.equipment !== undefined)
+    item.equipment = clone(extension.equipment);
+  if (extension.purchasable !== undefined)
+    item.purchasable = extension.purchasable;
 }
 
 /** 纯数据组合器：不依赖文件系统，可直接用于测试、插件或后台编辑器。 */
@@ -146,6 +160,43 @@ export class ContentComposer {
         pack.academyCourses ?? [],
         (course) => course.id,
       );
+
+      appendUnique(
+        "breakthroughEvents",
+        data.breakthroughEvents,
+        pack.breakthroughEvents ?? [],
+        (event) => event.id,
+      );
+      appendUnique(
+        "glossary",
+        data.glossary,
+        pack.glossary ?? [],
+        (entry) => entry.id,
+      );
+
+      for (const extension of pack.itemExtensions ?? []) {
+        const item = data.items.find(
+          (candidate) => candidate.id === extension.itemId,
+        );
+        if (!item) {
+          throw new ContentValidationError([
+            `内容包 ${pack.packId} 扩展了不存在的物品：${extension.itemId}`,
+          ]);
+        }
+        extendItem(item, extension);
+      }
+
+      for (const extension of pack.realmExtensions ?? []) {
+        const realm = data.realms.find(
+          (candidate) => candidate.id === extension.realmId,
+        );
+        if (!realm) {
+          throw new ContentValidationError([
+            `内容包 ${pack.packId} 扩展了不存在的境界：${extension.realmId}`,
+          ]);
+        }
+        realm.breakthrough = clone(extension.breakthrough);
+      }
 
       for (const extension of pack.roomExtensions ?? []) {
         const room = data.rooms.find(

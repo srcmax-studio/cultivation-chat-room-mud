@@ -8,5 +8,6 @@ console.log([
   `内容校验通过：${directory}`,
   `地点 ${catalog.rooms.length} / 物品 ${catalog.items.length} / 功法 ${catalog.techniques.length}`,
   `武技 ${catalog.martialArts.length} / 任务 ${catalog.quests.length} / 课程 ${catalog.academyCourses.length}`,
+  `境界 ${catalog.realms.length} / 装备 ${catalog.items.filter(item => item.category === 'EQUIPMENT').length} / 词条 ${catalog.glossary.length} / 突破事件 ${catalog.breakthroughEvents.length}`,
   `扩展包：${catalog.loadedPacks.map(pack => pack.id).join('、') || '无'}`,
 ].join('\n'))
