@@ -30,7 +30,7 @@ export class MatchmakeCommand extends Command {
 
      const date = new Date();
 
-    let remaining = Configurations.MATCHMAKE_WAIT_MINUTES - user.minutesSinceLastMatchmaked();
+    const remaining = Configurations.MATCHMAKE_WAIT_MINUTES - user.minutesSinceLastMatchmaked();
     if (remaining > 0) {
       sender.reply(`您还需要 ${remaining} 分钟才可以继续排位。`);
       return true;

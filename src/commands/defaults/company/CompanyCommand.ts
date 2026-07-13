@@ -5,7 +5,7 @@ import type { Company } from '../../../models/Company.js'
 export abstract class CompanyCommand extends Command {
   override async execute(sender: CommandSender, args: string[]): Promise<void> {
     const user = sender.user;
-    let company = await user.getCompany();
+    const company = await user.getCompany();
 
     if (! company) {
       sender.reply(`您尚未拥有任何一家公司。`)

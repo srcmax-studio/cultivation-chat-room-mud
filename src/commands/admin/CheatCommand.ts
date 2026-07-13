@@ -14,7 +14,7 @@ export class CheatCommand extends AdminCommand {
 
     const action = args.shift();
     const mentionList = sender.mentions;
-    let contact = mentionList.pop();
+    const contact = mentionList.pop();
     let userId;
     if (! contact) {
       userId = sender.data.msg.author.id;
@@ -36,7 +36,7 @@ export class CheatCommand extends AdminCommand {
       case 'adddiamond':
         user.diamond += amount;
         break;
-      case 'addcompanydiamond':
+      case 'addcompanydiamond': {
         const company = await user.getCompany();
         if (! company) {
           return false;
@@ -44,6 +44,7 @@ export class CheatCommand extends AdminCommand {
         company.balance += amount;
         await company.save();
         break;
+      }
       case 'factoryreset':
         await user.destroy();
         break;

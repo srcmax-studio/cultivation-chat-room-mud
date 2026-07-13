@@ -66,7 +66,6 @@ tags
 /package
 /wechaty-*.*.*.tgz
 *.bak
-package-lock.json
 .babel.json
 
 .idea
@@ -79,5 +78,4 @@ log
 .env
 data/
 examples/
-tests/
 .editorconfig

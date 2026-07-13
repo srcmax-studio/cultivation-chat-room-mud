@@ -1,38 +1,37 @@
 {
   "name": "cultivation-chat-room",
-  "version": "0.0.1",
+  "version": "0.1.0",
+  "private": true,
   "type": "module",
+  "packageManager": "npm@11.6.2",
   "engines": {
-    "node": ">=18",
-    "npm": ">=8"
+    "node": ">=22 <23",
+    "npm": ">=10"
   },
   "scripts": {
-    "build": "tsc",
-    "lint": "eslint \"examples/*.ts\" \"tests/*.ts\"",
-    "start": "echo 准备启动修真聊天群机器人服务... && npm run start:confirm",
-    "start:confirm": "cross-env NODE_OPTIONS=\"--no-warnings --loader=ts-node/esm\" node src/Main.ts"
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "dev": "tsx src/Main.ts",
+    "lint": "eslint src resources tests",
+    "start": "node dist/src/Main.js",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
-    "@types/node": "^17.0.32",
-    "dotenv": "^16.0.0",
-    "mariadb": "^3.0.0",
-    "qq-guild-bot": "^2.9.5",
-    "sequelize": "^6.19.0",
-    "uuid": "^9.0.1"
+    "dotenv": "16.6.1",
+    "mariadb": "3.5.3",
+    "sequelize": "6.37.8"
   },
   "devDependencies": {
-    "@chatie/eslint-config": "^1.0.4",
-    "@chatie/git-scripts": "^0.6.2",
-    "@chatie/tsconfig": "^4.6.3",
-    "@types/xml2js": "^0.4.9",
-    "check-node-version": "^4.2.1",
-    "cross-env": "^7.0.3",
-    "is-pr": "^2.0.0",
-    "ts-node": "^10.7.0"
+    "@eslint/js": "9.39.1",
+    "@types/node": "22.19.1",
+    "eslint": "9.39.1",
+    "tsx": "4.23.1",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.63.0",
+    "vitest": "4.1.10"
   },
-  "git": {
-    "scripts": {
-      "pre-push": "npx git-scripts-pre-push"
-    }
+  "overrides": {
+    "dottie": "2.0.7"
   }
 }

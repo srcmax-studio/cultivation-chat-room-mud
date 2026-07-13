@@ -23,7 +23,7 @@ export class WorkCommand extends Command {
       return true;
     }
 
-    let remaining = Configurations.WORK_WAIT_MINUTES - user.minutesSinceLastWorked();
+    const remaining = Configurations.WORK_WAIT_MINUTES - user.minutesSinceLastWorked();
     if (remaining > 0) {
       sender.reply(`您还需要 ${remaining} 分钟才可以打工。`);
       return true;
@@ -35,7 +35,7 @@ export class WorkCommand extends Command {
       user.inventory = user.inventory.add(new MicroDiamondCard())
     }
 
-    let number = BigInt(Calculation.getRandomNumber(Configurations.WORK_MINIMUM, Configurations.WORK_MAXIMUM));
+    const number = BigInt(Calculation.getRandomNumber(Configurations.WORK_MINIMUM, Configurations.WORK_MAXIMUM));
     user.gold += number;
     user.lastWorkedAt = date;
     user.energy -= Configurations.WORK_COST

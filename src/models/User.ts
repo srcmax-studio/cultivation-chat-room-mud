@@ -172,7 +172,7 @@ export class User extends Model {
   }
 
   declare getPartner: BelongsToGetAssociationMixin<User>;
-  declare setPartner: BelongsToSetAssociationMixin<User, Number>;
+  declare setPartner: BelongsToSetAssociationMixin<User, number>;
 
   declare getCompany: HasOneGetAssociationMixin<Company>;
 

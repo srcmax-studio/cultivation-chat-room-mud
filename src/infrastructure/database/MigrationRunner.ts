@@ -1,0 +1,46 @@
+import { DataTypes, QueryTypes, type Sequelize } from 'sequelize'
+import { createRebornCoreMigration } from './migrations/001-create-reborn-core.js'
+import type { Migration } from './migrations/Migration.js'
+import type { AppLogger } from '../logging/AppLogger.js'
+
+interface AppliedMigration {
+  name: string
+}
+
+export class MigrationRunner {
+  private readonly migrations: Migration[] = [createRebornCoreMigration]
+
+  constructor(
+    private readonly sequelize: Sequelize,
+    private readonly logger: AppLogger,
+  ) {}
+
+  async up(): Promise<void> {
+    const queryInterface = this.sequelize.getQueryInterface()
+    const tables = await queryInterface.showAllTables()
+    if (! tables.map(String).includes('schema_migrations')) {
+      await queryInterface.createTable('schema_migrations', {
+        name: { type: DataTypes.STRING(128), primaryKey: true, allowNull: false },
+        applied_at: { type: DataTypes.DATE, allowNull: false },
+      })
+    }
+
+    const applied = await this.sequelize.query<AppliedMigration>(
+      'SELECT name FROM schema_migrations',
+      { type: QueryTypes.SELECT },
+    )
+    const appliedNames = new Set(applied.map(migration => migration.name))
+
+    for (const migration of this.migrations) {
+      if (appliedNames.has(migration.name)) {
+        continue
+      }
+      this.logger.info('正在执行数据库迁移。', { migration: migration.name })
+      await migration.up(queryInterface)
+      await queryInterface.bulkInsert('schema_migrations', [{
+        name: migration.name,
+        applied_at: new Date(),
+      }])
+    }
+  }
+}

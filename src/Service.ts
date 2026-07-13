@@ -9,7 +9,7 @@ import { EducationPhases } from './util/game/EducationPhases.js'
 import { Logger } from './util/Logger.js'
 import 'dotenv/config'
 import { createServer } from 'net';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 // import { EducationPhases } from './util/game/EducationPhases.js'
 //import Education from '../resources/Education.js'
 
@@ -56,7 +56,7 @@ export class Service {
           this.server = createServer(socket => {
             Logger.info("用户 " + socket.remoteAddress + " 连接。")
 
-            const uuid = uuidv4()
+            const uuid = randomUUID()
             socket.write("欢迎来到修真聊天室MUD。由于还没有做用户验证系统，已为您分配临时ID：" + uuid + "\n")
 
             socket.on('data', async (data) => {

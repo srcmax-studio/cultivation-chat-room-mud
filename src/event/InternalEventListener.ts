@@ -9,7 +9,7 @@ export class InternalEventListener {
     if (! data.msg.content) {
       return;
     }
-    const args = data.msg.content.trim().split(/ | /);
+    const args = data.msg.content.trim().split(/\u2005| /u);
 
     for (let i = args.length - 1; i >= 0; i --) {
       // @ts-ignore
@@ -29,13 +29,13 @@ export class InternalEventListener {
       return;
     }
 
-    let command = Service.getInstance().getCommand(commandName.trim());
+    const command = Service.getInstance().getCommand(commandName.trim());
     if (command) {
       const [user] = await User.findOrCreate({ where: { id: data.msg.author.id } });
       if (! (command instanceof AdminCommand) && new Date(user.bannedUntil ?? 0) > new Date()) {
         return;
       }
-      command.execute(await CommandSender.fromId(data, data.msg.author.id, data.socket), args);
+      await command.execute(await CommandSender.fromId(data, data.msg.author.id, data.socket), args);
     } else {
       data.socket.write("未知指令：" + commandName + "\n")
     }

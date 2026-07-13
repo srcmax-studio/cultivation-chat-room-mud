@@ -1,0 +1,124 @@
+# 修真聊天群 MUD
+
+一个以“九州灵网”为舞台的多人在线文字 MUD。当前 `reborn` 版本完成了 M0 安全基线与 M1 Telnet 单人版的核心架构：稳定账号、角色恢复、逐行协议、命令管线、事务账本、背包和基础经济命令。
+
+总体设计和开发计划位于：
+
+- `docs/《修真聊天群MUD》游戏总体框架设计.md`
+- `docs/《修真聊天群MUD》后续开发计划.md`
+- `docs/CODE_REVIEW_AND_PROGRESS.md`
+
+## 运行要求
+
+- Node.js 22 LTS
+- npm 10 或更新版本
+- MariaDB 11.x（Docker Compose 文件已提供）
+
+> 普通 Telnet 是明文协议。开发环境默认只监听 `127.0.0.1`，不要直接把端口暴露到公网。公开部署必须使用 TLS 网关或后续的安全 WebSocket 入口。
+
+## 本地启动
+
+```bash
+cp .env.example .env
+docker compose up -d mariadb
+npm ci
+npm run dev
+```
+
+如果本机没有 `docker compose`，可使用任意 MariaDB 实例，并按照 `.env.example` 配置连接信息。
+
+连接游戏：
+
+```bash
+telnet 127.0.0.1 3001
+```
+
+首次连接：
+
+```text
+register <账号> <角色名>
+```
+
+注册成功后服务器只会展示一次恢复密钥。后续连接使用：
+
+```text
+login <账号> <恢复密钥>
+```
+
+## M1 命令
+
+| 命令 | 中文别名 | 说明 |
+| --- | --- | --- |
+| `help` | `帮助` | 查看命令元数据生成的帮助 |
+| `status` | `查询`、`状态` | 查看角色和钱包 |
+| `inventory` | `背包`、`物品栏` | 查看版本化背包 |
+| `sign` | `签到`、`每日奖励` | 领取每日奖励 |
+| `work` | `打工`、`工作` | 消耗体力获得世俗货币 |
+| `shop` | `商店` | 查看商品 |
+| `buy` | `购买`、`买` | 购买物品 |
+| `use` | `使用`、`吃` | 使用物品 |
+| `ping` | `乒` | 检查连接 |
+| `quit` | `退出` | 安全断开 |
+
+签到、工作和购买产生的货币变化全部经过双向账本，业务命令不直接修改钱包余额。
+
+## 质量检查
+
+```bash
+npm run build
+npm run lint
+npm test
+```
+
+数据库集成测试默认跳过。配置以下变量后，`npm test` 会同时验证迁移、注册恢复和账本幂等性：
+
+```bash
+TEST_DB_HOST=127.0.0.1
+TEST_DB_PORT=3306
+TEST_DB_NAME=cultivation_chat_room_test
+TEST_DB_USER=root
+TEST_DB_PASSWORD=your-password
+```
+
+测试数据库必须是可安全清空的专用数据库，集成测试会截断其中的 M1 业务表。
+
+## 新架构
+
+```text
+Telnet Gateway
+  → Line Framing / Rate Limit
+  → Authentication & Session
+  → Command Parser / Registry / Executor
+  → Permission / Ban / Character Queue / Transaction / Audit
+  → Application Services
+  → Domain + Ledger + Inventory
+  → Sequelize Models / Migrations / MariaDB
+```
+
+主要目录：
+
+- `src/transport`：Telnet 输入输出与 Renderer
+- `src/session`：连接、登录会话和重连
+- `src/command`：解析、注册、权限、角色队列和执行器
+- `src/application`：身份、经济、背包和命令用例
+- `src/domain`：与接入层无关的规则和不变量
+- `src/infrastructure`：数据库、迁移、模型和日志
+- `src/content`：数据驱动内容定义
+
+旧命令与模型目前仍保留用于行为迁移和对照，但正式启动入口已经切换到 `src/bootstrap/application.ts`。新代码不得继续依赖旧平台消息对象。
+
+## 数据库约束
+
+- 启动只执行版本化 migration，不执行 `sync({ alter: true })`。
+- 所有货币操作必须使用 `LedgerService`。
+- 玩家钱包不能出现负余额；系统发行账户允许负数以记录货币来源。
+- 每笔账本操作必须有唯一 `requestId`，重复请求返回既有结果。
+- 管理员补偿未来也必须走账本和审计日志。
+
+## 安全说明
+
+- 生产环境默认不注册旧 `cheat` 命令；正式入口只注册新命令表。
+- 旧管理员命令基类已增加不可由子命令绕过的统一权限检查。
+- 恢复密钥使用 scrypt 加盐哈希保存，日志不记录密钥。
+- 单行长度、缓冲区大小、命令频率、空闲时间和重复登录均有限制。
+- 同一角色的写命令串行执行，经济写入使用数据库事务。

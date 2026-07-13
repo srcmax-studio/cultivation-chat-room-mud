@@ -1,6 +1,5 @@
 import { MentionableCommand } from '../../MentionableCommand.js'
 import type { CommandSender } from '../../../CommandSender.js'
-import type { ContactInterface } from 'wechaty/dist/esm/src/user-modules/contact.js'
 import type { User } from '../../../models/User.js'
 import { Proposal } from '../../../models/Proposal.js'
 
@@ -9,7 +8,7 @@ export class AcceptProposalCommand extends MentionableCommand {
     super('接受求婚', [], '用法: @用户 接受求婚')
   }
 
-  override async onExecute(sender: CommandSender, mentionedContact: ContactInterface,
+  override async onExecute(sender: CommandSender, mentionedContact: { id: string; username: string },
                      mentionedUser: User): Promise<boolean> {
 
     const user = sender.user;
@@ -34,10 +33,9 @@ export class AcceptProposalCommand extends MentionableCommand {
     await user.save();
     await mentionedUser.save();
 
-    sender.reply(`您同意了 ${mentionedContact.name()} 的求婚。
+    sender.reply(`您同意了 ${mentionedContact.username} 的求婚。
     恭喜你们成为了伴侣！
     结婚时间：${new Date().toLocaleString()}`);
-    sender.notify(`${sender.talker().name()} 答应了您的求婚！`, mentionedContact);
     return true;
   }
 }

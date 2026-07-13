@@ -6,7 +6,7 @@ export class EnrollCommand extends Command {
     super('入学', ['上学']);
   }
 
-  override async onExecute(sender: CommandSender): Promise<boolean> {
+  override async onExecute(_sender: CommandSender): Promise<boolean> {
 
     return true;
   }

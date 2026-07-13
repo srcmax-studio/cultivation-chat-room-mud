@@ -13,7 +13,7 @@ export class PardonCommand extends AdminCommand {
     }
 
     const mentionList = sender.mentions;
-    let contact = mentionList.pop();
+    const contact = mentionList.pop();
     let userId;
     if (! contact) {
       userId = sender.data.msg.author.id;

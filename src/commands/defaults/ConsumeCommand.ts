@@ -13,7 +13,7 @@ export class ConsumeCommand extends Command {
     if (! itemName) {
       return false;
     }
-    let amount = +(args.shift() ?? 1);
+    const amount = +(args.shift() ?? 1);
     if (! Calculation.testNumber(amount)) {
       return false;
     }

@@ -22,7 +22,7 @@ export class StudyCommand extends Command {
       return true;
     }
 
-    let remaining = Configurations.STUDY_WAIT_MINUTES - user.minutesSinceLastStudied();
+    const remaining = Configurations.STUDY_WAIT_MINUTES - user.minutesSinceLastStudied();
     if (remaining > 0) {
       sender.reply(`您还需要 ${remaining} 分钟才可以学习。`);
       return true;
@@ -36,7 +36,7 @@ export class StudyCommand extends Command {
 
     const date = new Date();
     // TODO: 应根据当前学历调整。
-    let number = BigInt(Calculation.getRandomNumber(Configurations.STUDY_MINIMUM, Configurations.STUDY_MAXIMUM));
+    const number = BigInt(Calculation.getRandomNumber(Configurations.STUDY_MINIMUM, Configurations.STUDY_MAXIMUM));
     user.knowledge += number;
     user.lastStudiedAt = date;
     user.energy -= Configurations.STUDY_ENERGY_COST;

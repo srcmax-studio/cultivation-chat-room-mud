@@ -72,8 +72,8 @@ export class LargeCalc {
       return 10n ** BigInt(e);
     }
     function toInt(e: any) {
-      let eArray = e.split(".")
-      let pair: never[] = [];
+      const eArray = e.split(".")
+      const pair: never[] = [];
       // @ts-ignore
       pair["int"] = BigInt(eArray[0] + (eArray[1] ? eArray[1] : ""))
       // @ts-ignore
@@ -82,7 +82,7 @@ export class LargeCalc {
     }
     a = toInt(a.toString());
     b = toInt(b.toString());
-    let multiplier = getMultiplier(a["dec"]) * getMultiplier(b["dec"])
+    const multiplier = getMultiplier(a["dec"]) * getMultiplier(b["dec"])
     let ab;
     if ((a["int"] > b["int"]) && (a["int"].toString().length > multiplier.toString().length)) {
       ab = a["int"] / multiplier * b["int"]
@@ -92,7 +92,7 @@ export class LargeCalc {
       // @ts-ignore
       ab = a["int"] * b["int"] / multiplier
     } else {
-      let missing = multiplier.toString().length - (b["int"].toString().length + a["int"].toString().length) + 1
+      const missing = multiplier.toString().length - (b["int"].toString().length + a["int"].toString().length) + 1
       // @ts-ignore
       ab = a["int"] * b["int"] * getMultiplier(missing) / multiplier
       /* This number can't be Integer anymore, so we transform the bigint into number */

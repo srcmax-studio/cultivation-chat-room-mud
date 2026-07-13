@@ -41,7 +41,7 @@ export class ProposeCommand extends MentionableCommand {
         .break()
         .text( `${sender.author.username} 已向您发起求婚！
       您可以选择 @对方 并发送「接受求婚」或「拒绝求婚」。`)
-        .build()
+        .toString()
     )
     return true;
   }

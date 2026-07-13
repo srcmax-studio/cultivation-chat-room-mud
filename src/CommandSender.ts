@@ -1,7 +1,6 @@
 import { User } from "./models/User.js";
-import { Service } from './Service.js'
 import { MessageBuilder } from './util/message/MessageBuilder.js'
-import { Socket } from "net";
+import type { Socket } from "net";
 
 export class CommandSender {
   data: any;

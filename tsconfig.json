@@ -1,9 +1,18 @@
 {
-  "extends": "@chatie/tsconfig",
   "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "rootDir": ".",
     "outDir": "dist",
-    "isolatedModules": false,
-    "noPropertyAccessFromIndexSignature": false
+    "strict": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "sourceMap": true,
+    "declaration": true,
+    "declarationMap": true
   },
   "exclude": [
     "node_modules/",
@@ -11,6 +20,7 @@
   ],
   "include": [
     "src/**/*.ts",
-    "resources/**/*.ts"
-  ],
+    "resources/**/*.ts",
+    "tests/**/*.ts"
+  ]
 }

@@ -16,7 +16,7 @@ export class CreateCompanyCommand extends Command {
     }
 
     const user = sender.user;
-    let userCompany = await user.getCompany();
+    const userCompany = await user.getCompany();
     if (userCompany) {
       sender.reply(`您已经开过公司: ${userCompany.name}。`)
       return true;
@@ -26,7 +26,7 @@ export class CreateCompanyCommand extends Command {
       sender.reply(`您没有开公司所需花费的 ${LargeCalc.toLocalized(Configurations.COMPANY_CREATION_GOLD_COST)}枚金币。`);
       return true;
     }
-    if (user.gold < Configurations.COMPANY_CREATION_DIAMOND_COST) {
+    if (user.diamond < Configurations.COMPANY_CREATION_DIAMOND_COST) {
       sender.reply(`您没有开公司所需注入的 ${Configurations.COMPANY_CREATION_DIAMOND_COST} 颗钻石启动资金。`);
       return true;
     }

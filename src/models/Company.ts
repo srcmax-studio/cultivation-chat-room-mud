@@ -92,7 +92,7 @@ export class Company extends Model {
   }
 
   declare getOwner: BelongsToGetAssociationMixin<User>;
-  declare setOwner: BelongsToSetAssociationMixin<User, Number>;
+  declare setOwner: BelongsToSetAssociationMixin<User, number>;
 
   minutesSinceLastClaimed(): number {
     const minutes = Util.getMinutesPassed(new Date(this.lastClaimedAt));
