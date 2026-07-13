@@ -11,6 +11,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "check": "tsc -p tsconfig.json --noEmit",
+    "content:validate": "tsx src/content/validateContent.ts",
     "dev": "tsx src/Main.ts",
     "lint": "eslint src resources tests",
     "start": "node dist/src/Main.js",

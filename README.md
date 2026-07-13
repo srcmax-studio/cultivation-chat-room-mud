@@ -1,6 +1,6 @@
 # 修真聊天群 MUD
 
-一个以“九州灵网”为舞台的多人在线文字 MUD。当前 `reborn` 版本已完成 M0/M1，并交付 M2 修炼玩法 Alpha：稳定身份、Telnet 命令管线、事务账本、长宁城地图、任务、书院、三系功法、修炼、突破与离线闭关。
+一个以“九州灵网”为舞台的多人在线文字 MUD。当前 `reborn` 版本已完成 M0/M1，并交付扩展后的 M2 修炼玩法 Alpha：稳定身份、Telnet 命令管线、事务账本、长宁城与北郊地图、任务、书院、功法武技、修炼、突破与离线闭关。
 
 总体设计和开发计划位于：
 
@@ -33,32 +33,36 @@ npm run dev
 telnet 127.0.0.1 3001
 ```
 
-首次连接：
+首次连接（英文、中文和短指令等价）：
 
 ```text
 register <账号> <角色名>
+注册 <账号> <角色名>
+r <账号> <角色名>
 ```
 
 注册成功后服务器只会展示一次恢复密钥。后续连接使用：
 
 ```text
 login <账号> <恢复密钥>
+登录 <账号> <恢复密钥>
+li <账号> <恢复密钥>
 ```
 
 ## M1 命令
 
-| 命令 | 中文别名 | 说明 |
-| --- | --- | --- |
-| `help` | `帮助` | 查看命令元数据生成的帮助 |
-| `status` | `查询`、`状态` | 查看角色和钱包 |
-| `inventory` | `背包`、`物品栏` | 查看版本化背包 |
-| `sign` | `签到`、`每日奖励` | 领取每日奖励 |
-| `work` | `打工`、`工作` | 消耗体力获得世俗货币 |
-| `shop` | `商店` | 查看商品 |
-| `buy` | `购买`、`买` | 购买物品 |
-| `use` | `使用`、`吃` | 使用物品 |
-| `ping` | `乒` | 检查连接 |
-| `quit` | `退出` | 安全断开 |
+| 命令 | 中文别名 | 短指令 | 说明 |
+| --- | --- | --- | --- |
+| `help` | `帮助` | `h` | 查看命令元数据生成的帮助 |
+| `status` | `查询`、`状态` | `st` | 查看角色和钱包 |
+| `inventory` | `背包`、`物品栏` | `i` | 查看版本化背包 |
+| `sign` | `签到`、`每日奖励` | `si` | 领取每日奖励 |
+| `work` | `打工`、`工作` | `wo` | 消耗体力获得世俗货币 |
+| `shop` | `商店` | `sh` | 查看商品 |
+| `buy` | `购买`、`买` | `b` | 购买物品 |
+| `use` | `使用`、`吃` | `u` | 使用物品 |
+| `ping` | `测试`、`乒` | `p` | 检查连接 |
+| `quit` | `退出` | `q` | 安全断开 |
 
 签到、工作和购买产生的货币变化全部经过双向账本，业务命令不直接修改钱包余额。
 
@@ -66,19 +70,20 @@ login <账号> <恢复密钥>
 
 | 系统 | 命令 |
 | --- | --- |
-| 探索 | `look`、`go <方向>`、`map`、`scan`、`talk <人物>`、`interact <对象>`、`where`、`players` |
-| 修炼 | `cultivate`、`techniques`、`practice <功法>`、`meditate <1-30>` |
-| 突破/闭关 | `breakthrough prepare/start`、`retreat start/status/stop` |
-| 任务 | `quests`、`accept <任务>`、`abandon <任务>`、`submit <任务>` |
-| 书院 | `academy enroll/status/courses/study <课程>` |
+| 探索 | `look/l/查看`、`go/g/走 <方向>`、`map/m/地图`、`scan/sc/感知`、`talk/t/交谈 <人物>`、`interact/x/互动 <对象>`、`where/wh/位置`、`players/pl/附近` |
+| 修炼 | `cultivate/c/修炼`、`techniques/tech/功法`、`martialarts/ma/武技`、`practice/pr/研习 <功法>`、`meditate/med/吐纳 <1-30>` |
+| 突破/闭关 | `breakthrough/bt/突破 prepare/start`、`retreat/rt/闭关 start/status/stop` |
+| 任务 | `quests/qs/任务`、`accept/ac/接取 <任务>`、`abandon/ab/放弃任务 <任务>`、`submit/su/提交任务 <任务>` |
+| 书院/内容 | `academy/ad/书院 enroll/status/courses/study`、`content/co/内容` |
 
-M2 内容由 `content/game-content.json` 驱动。服务启动时会校验内容版本、唯一 ID、跨内容引用及最低内容配额；配置错误会直接阻止启动。玩家位置、每次修炼、突破快照与确定性结果、最多 8 小时的闭关、任务进度和课程进度均持久化到 MariaDB。
+M2 内容由 `content/game-content.json` 和 `content/packs/*.json` 驱动。目前包含 15 个地点、28 种物品、6 部功法、9 项武技和 8 条任务。服务启动时会校验内容版本、唯一 ID、跨内容引用及最低内容配额；配置错误会直接阻止启动。内容包格式与 TypeScript 直接导入方式见 [`content/README.md`](content/README.md)。
 
 ## 质量检查
 
 ```bash
 npm run build
 npm run lint
+npm run content:validate
 npm test
 ```
 

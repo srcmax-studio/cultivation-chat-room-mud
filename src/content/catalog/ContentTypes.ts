@@ -59,6 +59,17 @@ export interface TechniqueDefinition {
   description: string
 }
 
+export interface MartialArtDefinition {
+  id: string
+  name: string
+  path: CultivationPath
+  realmRequired: string
+  techniqueRequired?: string
+  energyCost: number
+  power: number
+  description: string
+}
+
 export type QuestEventType = 'VISIT' | 'TALK' | 'PRACTICE' | 'MEDITATE'
 
 export interface QuestStepDefinition {
@@ -101,6 +112,36 @@ export interface GameContentData {
   rooms: RoomDefinition[]
   realms: RealmDefinition[]
   techniques: TechniqueDefinition[]
+  martialArts: MartialArtDefinition[]
   quests: QuestDefinition[]
   academyCourses: AcademyCourseDefinition[]
+}
+
+export interface RoomExtensionDefinition {
+  roomId: string
+  exits?: RoomExitDefinition[]
+  npcs?: RoomActorDefinition[]
+  objects?: RoomActorDefinition[]
+}
+
+/** 可由 TypeScript 对象或 JSON 文件直接导入的增量内容包。 */
+export interface ContentPackData {
+  schemaVersion: 1
+  packId: string
+  name: string
+  description?: string
+  items?: ItemDefinitionData[]
+  rooms?: RoomDefinition[]
+  roomExtensions?: RoomExtensionDefinition[]
+  realms?: RealmDefinition[]
+  techniques?: TechniqueDefinition[]
+  martialArts?: MartialArtDefinition[]
+  quests?: QuestDefinition[]
+  academyCourses?: AcademyCourseDefinition[]
+}
+
+export interface LoadedContentPack {
+  id: string
+  name: string
+  description?: string
 }

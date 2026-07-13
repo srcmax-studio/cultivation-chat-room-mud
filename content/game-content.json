@@ -106,6 +106,11 @@
     { "id": "urban_sword_breath", "name": "都市剑息诀", "path": "SWORD", "realmRequired": "mortal", "efficiency": 1.08, "description": "以城市车流和人群节律磨炼剑意的入门法。" },
     { "id": "commuter_body_art", "name": "通勤锻体法", "path": "BODY", "realmRequired": "mortal", "efficiency": 1.12, "description": "将步行、负重和站立转化为锻体功课。" }
   ],
+  "martialArts": [
+    { "id": "finger_spark", "name": "指尖灵光", "path": "MAGIC", "realmRequired": "mortal", "techniqueRequired": "basic_breathing", "energyCost": 2, "power": 8, "description": "将一缕灵气凝于指尖，用于照明和驱散微弱阴气。" },
+    { "id": "traffic_sword_step", "name": "流光剑步", "path": "SWORD", "realmRequired": "mortal", "techniqueRequired": "urban_sword_breath", "energyCost": 4, "power": 12, "description": "借人流与车灯变化调整身位的基础剑步。" },
+    { "id": "iron_commute_stance", "name": "铁桩通勤势", "path": "BODY", "realmRequired": "mortal", "techniqueRequired": "commuter_body_art", "energyCost": 3, "power": 14, "description": "在晃动与负重中稳定重心的锻体架势。" }
+  ],
   "quests": [
     {
       "id": "newcomer_path", "title": "灵网新人登记", "category": "LONG", "startRoom": "city_square",

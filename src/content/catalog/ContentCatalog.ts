@@ -2,6 +2,8 @@ import type {
   AcademyCourseDefinition,
   GameContentData,
   ItemDefinitionData,
+  LoadedContentPack,
+  MartialArtDefinition,
   QuestDefinition,
   RealmDefinition,
   RoomDefinition,
@@ -14,6 +16,7 @@ export class ContentCatalog {
   readonly rooms: readonly RoomDefinition[]
   readonly realms: readonly RealmDefinition[]
   readonly techniques: readonly TechniqueDefinition[]
+  readonly martialArts: readonly MartialArtDefinition[]
   readonly quests: readonly QuestDefinition[]
   readonly academyCourses: readonly AcademyCourseDefinition[]
 
@@ -21,23 +24,29 @@ export class ContentCatalog {
   private readonly roomMap: Map<string, RoomDefinition>
   private readonly realmMap: Map<string, RealmDefinition>
   private readonly techniqueMap: Map<string, TechniqueDefinition>
+  private readonly martialArtMap: Map<string, MartialArtDefinition>
   private readonly questMap: Map<string, QuestDefinition>
   private readonly courseMap: Map<string, AcademyCourseDefinition>
 
-  constructor(data: GameContentData) {
+  readonly loadedPacks: readonly LoadedContentPack[]
+
+  constructor(data: GameContentData, loadedPacks: readonly LoadedContentPack[] = []) {
     this.defaultRoomId = data.defaultRoomId
     this.items = data.items
     this.rooms = data.rooms
     this.realms = [...data.realms].sort((left, right) => left.order - right.order)
     this.techniques = data.techniques
+    this.martialArts = data.martialArts
     this.quests = data.quests
     this.academyCourses = data.academyCourses
     this.itemMap = this.indexWithNames(data.items)
     this.roomMap = this.index(data.rooms)
     this.realmMap = this.index(data.realms)
     this.techniqueMap = this.indexWithNames(data.techniques)
+    this.martialArtMap = this.indexWithNames(data.martialArts)
     this.questMap = this.indexWithNames(data.quests, 'title')
     this.courseMap = this.indexWithNames(data.academyCourses)
+    this.loadedPacks = loadedPacks
   }
 
   findItem(query: string): ItemDefinitionData | undefined {
@@ -59,6 +68,10 @@ export class ContentCatalog {
 
   findTechnique(query: string): TechniqueDefinition | undefined {
     return this.techniqueMap.get(this.normalize(query))
+  }
+
+  findMartialArt(query: string): MartialArtDefinition | undefined {
+    return this.martialArtMap.get(this.normalize(query))
   }
 
   findQuest(query: string): QuestDefinition | undefined {

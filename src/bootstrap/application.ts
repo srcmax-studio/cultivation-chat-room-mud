@@ -40,7 +40,7 @@ export class Application {
     const world = new WorldService(this.catalog, quests)
     const cultivation = new CultivationService(this.catalog, world, quests)
     const academy = new AcademyService(this.catalog)
-    registerM2Commands(registry, { world, cultivation, quests, academy })
+    registerM2Commands(registry, { world, cultivation, quests, academy, catalog: this.catalog })
     const executor = new CommandExecutor(registry, this.database, this.logger)
     const sessions = new SessionManager(
       authentication,

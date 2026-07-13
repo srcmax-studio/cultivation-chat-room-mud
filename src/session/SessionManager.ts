@@ -10,6 +10,7 @@ import type { TelnetRenderer } from '../transport/renderer/TelnetRenderer.js'
 import type { Connection } from '../transport/telnet/Connection.js'
 import { ConnectionRegistry } from './ConnectionRegistry.js'
 import type { Session } from './Session.js'
+import { resolveUnauthenticatedCommand } from './UnauthenticatedCommandAliases.js'
 
 export class SessionManager {
   private readonly registry = new ConnectionRegistry()
@@ -27,9 +28,9 @@ export class SessionManager {
       '欢迎进入九州灵网。',
       '',
       '当前连接尚未登录。可用命令：',
-      '  register <账号> <角色名>  注册新角色',
-      '  login <账号> <恢复密钥>   恢复已有角色',
-      '  quit                       断开连接',
+      '  register/r/注册 <账号> <角色名>  注册新角色',
+      '  login/li/登录 <账号> <恢复密钥>  恢复已有角色',
+      '  quit/q/退出                      断开连接',
       '',
       '请妥善保存注册时显示的恢复密钥；服务器不会再次展示。',
     ].join('\r\n'))
@@ -73,7 +74,7 @@ export class SessionManager {
       if (! parsed) {
         return
       }
-      switch (parsed.name.toLocaleLowerCase('en-US')) {
+      switch (resolveUnauthenticatedCommand(parsed.name)) {
         case 'register': {
           const [username, characterName] = parsed.args
           if (! username || ! characterName) {
@@ -120,7 +121,6 @@ export class SessionManager {
           return
         }
         case 'quit':
-        case '退出':
           connection.close('连接已关闭。')
           return
         default:

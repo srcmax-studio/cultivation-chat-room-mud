@@ -167,6 +167,6 @@ describe.skipIf(! enabled)('reborn database integration', () => {
     expect(await CharacterCultivation.findByPk(characterId)).toMatchObject({
       cultivation: '65', primaryPath: 'MAGIC', activeTechniqueId: 'basic_breathing',
     })
-    expect(await academy.status(characterId)).toContain('1/3')
+    expect(await academy.status(characterId)).toContain('1/4')
   })
 })

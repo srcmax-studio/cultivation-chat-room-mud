@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "packId": "changning_north",
+  "name": "长宁北郊",
+  "description": "扩展城北山门、竹岭、云栖观、试剑坪和药谷区域。",
+  "items": [
+    { "id": "bamboo_dew", "name": "青竹露", "unit": "瓶", "price": "14000", "description": "竹岭清晨采集的露水，恢复 110 点体力。", "effect": { "type": "ENERGY", "amount": 110 } },
+    { "id": "cloud_incense", "name": "云栖静心香", "unit": "支", "price": "18000", "description": "云栖观制作的静心香，适合课后研读。", "effect": { "type": "KNOWLEDGE", "amount": "500" } },
+    { "id": "sword_stone_chip", "name": "试剑石碎片", "unit": "枚", "price": "26000", "description": "残留着基础剑意的石片。", "effect": { "type": "KNOWLEDGE", "amount": "900" } },
+    { "id": "herb_cake", "name": "百药谷草饼", "unit": "块", "price": "9000", "description": "混入温和药草的干粮。", "effect": { "type": "ENERGY", "amount": 85 } },
+    { "id": "breath_chart", "name": "十二息运行图", "unit": "卷", "price": "32000", "description": "标注初阶经络与呼吸节律的挂图。", "effect": { "type": "KNOWLEDGE", "amount": "1200" } },
+    { "id": "wooden_sword", "name": "制式桃木剑", "unit": "柄", "price": "20000", "description": "北郊训练场提供的安全练习剑。", "effect": { "type": "RANK", "amount": 1 } },
+    { "id": "weighted_bracer", "name": "玄铁负重腕带", "unit": "对", "price": "28000", "description": "通勤锻体法的进阶训练器具。", "effect": { "type": "ENERGY", "amount": 130 } },
+    { "id": "north_pass", "name": "北郊通行符", "unit": "张", "price": "12000", "description": "记录长宁北郊公开区域路线的通行符。", "effect": { "type": "KNOWLEDGE", "amount": "300" } }
+  ],
+  "rooms": [
+    {
+      "id": "north_gate", "areaId": "changning_north", "name": "长宁北门", "aura": 3, "danger": 0,
+      "description": "城市高架在这里逐渐收窄，一座只有修士能辨认的青石门标记着北郊灵网边界。",
+      "exits": [{ "direction": "south", "target": "market" }, { "direction": "north", "target": "bamboo_hill" }],
+      "npcs": [{ "id": "gate_keeper", "name": "北门守符人", "description": "他负责核验通行符与危险区域公告。", "dialogue": "竹岭以北灵气更浓，新人不要独自进入药谷深处。" }],
+      "objects": [{ "id": "north_notice", "name": "北郊告示碑", "description": "告示碑记录着山路开放状态和最近的灵兽踪迹。" }]
+    },
+    {
+      "id": "bamboo_hill", "areaId": "changning_north", "name": "听风竹岭", "aura": 7, "danger": 1,
+      "description": "竹叶将城市噪声滤成有规律的沙响，山径两侧布有引导灵气流动的小型石阵。",
+      "exits": [{ "direction": "south", "target": "north_gate" }, { "direction": "north", "target": "cloud_temple" }, { "direction": "east", "target": "sword_field" }, { "direction": "west", "target": "herb_valley" }],
+      "npcs": [{ "id": "bamboo_keeper", "name": "护林员许叔", "description": "腰间的巡山牌同时也是一件低阶法器。", "dialogue": "听竹声能稳住呼吸，但不要采那些叶脉发红的竹子。" }],
+      "objects": [{ "id": "wind_formation", "name": "听风石阵", "description": "石阵将穿林山风分成十二段清晰节拍。" }]
+    },
+    {
+      "id": "cloud_temple", "areaId": "changning_north", "name": "云栖观前院", "aura": 9, "danger": 0,
+      "description": "旧道观经过灵网备案后向新人开放，前院设有免费静坐区和功法借阅柜。",
+      "exits": [{ "direction": "south", "target": "bamboo_hill" }],
+      "npcs": [{ "id": "daoist_qinghe", "name": "清和道人", "description": "负责讲授纳息与心境基础课程。", "dialogue": "功法不贵多，先让每一次呼吸都可知、可控、可停。" }],
+      "objects": [{ "id": "technique_cabinet", "name": "公开功法柜", "description": "柜中存放着经过管理局审定的低阶功法副本。" }]
+    },
+    {
+      "id": "sword_field", "areaId": "changning_north", "name": "北郊试剑坪", "aura": 6, "danger": 2,
+      "description": "平整石坪上留着纵横剑痕，自动防护阵会压制超过纳息境的攻击。",
+      "exits": [{ "direction": "west", "target": "bamboo_hill" }],
+      "npcs": [{ "id": "coach_lu", "name": "剑术教习陆遥", "description": "他用一柄没有开锋的木剑纠正新人动作。", "dialogue": "先学会收剑，再谈出剑；控制不住的力量只会伤到同伴。" }],
+      "objects": [{ "id": "sword_monolith", "name": "试剑石", "description": "石面会记录攻击的方向、力度和灵气损耗。" }]
+    },
+    {
+      "id": "herb_valley", "areaId": "changning_north", "name": "百药谷外圃", "aura": 8, "danger": 1,
+      "description": "阶梯药圃沿山谷展开，每一片种植区都悬着温湿度传感器和小型聚灵符。",
+      "exits": [{ "direction": "east", "target": "bamboo_hill" }],
+      "npcs": [{ "id": "herbalist_sun", "name": "药师孙岚", "description": "她正比对灵植叶片与平板上的生长曲线。", "dialogue": "能入药的不一定能直接吃，先学会辨认药性。" }],
+      "objects": [{ "id": "herb_archive", "name": "灵植样本架", "description": "透明标本盒内陈列着常见低阶灵植。" }]
+    }
+  ],
+  "roomExtensions": [
+    {
+      "roomId": "market",
+      "exits": [{ "direction": "north", "target": "north_gate" }],
+      "npcs": [{ "id": "north_guide", "name": "北郊向导", "description": "他出售北郊路线图，也提醒新人量力而行。", "dialogue": "沿北门出去就是听风竹岭，天黑前记得回来。" }]
+    }
+  ],
+  "techniques": [
+    { "id": "twelve_breath_cycle", "name": "十二息周天法", "path": "MAGIC", "realmRequired": "breath", "efficiency": 1.26, "description": "以十二次呼吸完成一轮稳定小周天。" },
+    { "id": "bamboo_shadow_sword", "name": "竹影养剑诀", "path": "SWORD", "realmRequired": "breath", "efficiency": 1.3, "description": "借竹影变化温养剑意与身法。" },
+    { "id": "mountain_bear_body", "name": "负山锻体篇", "path": "BODY", "realmRequired": "breath", "efficiency": 1.34, "description": "以山路负重和定桩强化筋骨。" }
+  ],
+  "martialArts": [
+    { "id": "spirit_thread", "name": "灵丝牵引", "path": "MAGIC", "realmRequired": "breath", "techniqueRequired": "twelve_breath_cycle", "energyCost": 8, "power": 24, "description": "以细微灵丝牵动轻小物体或干扰目标平衡。" },
+    { "id": "bamboo_shadow_cut", "name": "竹影一线", "path": "SWORD", "realmRequired": "breath", "techniqueRequired": "bamboo_shadow_sword", "energyCost": 10, "power": 32, "description": "沿竹影交错的一线快速出剑。" },
+    { "id": "mountain_shoulder", "name": "靠山式", "path": "BODY", "realmRequired": "breath", "techniqueRequired": "mountain_bear_body", "energyCost": 9, "power": 35, "description": "沉肩稳胯，以短距离冲撞破坏对手架势。" },
+    { "id": "clear_mind_seal", "name": "清心印", "path": "MAGIC", "realmRequired": "breath", "energyCost": 6, "power": 18, "description": "短暂稳定自身心境并驱散轻微幻觉。" },
+    { "id": "falling_leaf_step", "name": "落叶步", "path": "SWORD", "realmRequired": "mortal", "energyCost": 5, "power": 16, "description": "模仿落叶轨迹改变移动方向的闪避步法。" },
+    { "id": "herb_breath_recovery", "name": "百草调息", "path": "BODY", "realmRequired": "mortal", "energyCost": 4, "power": 15, "description": "配合温和药香调整呼吸、缓解训练疲劳。" }
+  ],
+  "quests": [
+    {
+      "id": "north_first_visit", "title": "北郊报到", "category": "NORMAL", "startRoom": "market",
+      "description": "穿过北门并与守符人确认北郊安全规则。",
+      "steps": [
+        { "id": "visit_north_gate", "type": "VISIT", "target": "north_gate", "amount": 1, "text": "到达长宁北门" },
+        { "id": "talk_gate_keeper", "type": "TALK", "target": "gate_keeper", "amount": 1, "text": "与北门守符人交谈" }
+      ],
+      "rewards": { "mundane": "25000", "items": [{ "itemId": "north_pass", "quantity": 1 }] }
+    },
+    {
+      "id": "cloud_temple_lesson", "title": "云栖听息", "category": "NORMAL", "startRoom": "north_gate",
+      "description": "前往云栖观听取清和道人的修炼建议。",
+      "steps": [
+        { "id": "visit_cloud_temple", "type": "VISIT", "target": "cloud_temple", "amount": 1, "text": "到达云栖观前院" },
+        { "id": "talk_qinghe", "type": "TALK", "target": "daoist_qinghe", "amount": 1, "text": "与清和道人交谈" }
+      ],
+      "rewards": { "spiritStone": "8", "cultivation": "35", "items": [{ "itemId": "cloud_incense", "quantity": 1 }] }
+    }
+  ],
+  "academyCourses": [
+    { "id": "north_fieldwork", "name": "北郊灵地实习", "energyCost": 18, "knowledgeReward": "320", "description": "学习郊外灵地辨识、路线规划和撤离规则。" }
+  ]
+}

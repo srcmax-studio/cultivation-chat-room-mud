@@ -84,7 +84,7 @@ export function registerCoreCommands(
 ): void {
   registry.register({
     name: 'help',
-    aliases: ['帮助', '?'],
+    aliases: ['帮助', 'h', '?'],
     description: '查看命令列表或指定命令的说明。',
     usage: 'help [命令]',
     mutates: false,
@@ -103,7 +103,12 @@ export function registerCoreCommands(
       }
       return info(
         '可用命令：',
-        ...registry.list().map(command => `${command.name.padEnd(10)} ${command.description}`),
+        ...registry.list().map(command => {
+          const aliases = command.aliases ?? []
+          const chinese = aliases.find(alias => /\p{Script=Han}/u.test(alias)) ?? '-'
+          const short = aliases.find(alias => /^[a-z?]{1,4}$/u.test(alias)) ?? '-'
+          return `${command.name.padEnd(12)} [${short}/${chinese}] ${command.description}`
+        }),
         '输入 help <命令> 查看详细用法。',
       )
     },
@@ -111,7 +116,7 @@ export function registerCoreCommands(
 
   registry.register({
     name: 'ping',
-    aliases: ['乒'],
+    aliases: ['测试', '乒', 'p'],
     description: '检查连接是否正常。',
     usage: 'ping',
     mutates: false,
@@ -122,7 +127,7 @@ export function registerCoreCommands(
 
   registry.register({
     name: 'status',
-    aliases: ['查询', '状态'],
+    aliases: ['查询', '状态', 'st'],
     description: '查看角色状态与钱包。',
     usage: 'status',
     mutates: false,
@@ -145,7 +150,7 @@ export function registerCoreCommands(
 
   registry.register({
     name: 'inventory',
-    aliases: ['背包', '物品栏'],
+    aliases: ['背包', '物品栏', 'i'],
     description: '查看背包内容。',
     usage: 'inventory',
     mutates: false,
@@ -163,7 +168,7 @@ export function registerCoreCommands(
 
   registry.register({
     name: 'sign',
-    aliases: ['签到', '每日奖励'],
+    aliases: ['签到', '每日奖励', 'si'],
     description: '领取每日灵网签到奖励。',
     usage: 'sign',
     mutates: true,
@@ -197,7 +202,7 @@ export function registerCoreCommands(
 
   registry.register({
     name: 'work',
-    aliases: ['打工', '工作'],
+    aliases: ['打工', '工作', 'wo'],
     description: '消耗体力完成世俗工作。',
     usage: 'work',
     mutates: true,
@@ -241,7 +246,7 @@ export function registerCoreCommands(
 
   registry.register({
     name: 'shop',
-    aliases: ['商店'],
+    aliases: ['商店', 'sh'],
     description: '查看当前商店商品。',
     usage: 'shop',
     mutates: false,
@@ -257,7 +262,7 @@ export function registerCoreCommands(
 
   registry.register({
     name: 'buy',
-    aliases: ['购买', '买'],
+    aliases: ['购买', '买', 'b'],
     description: '从商店购买物品。',
     usage: 'buy <物品ID或名称> [数量]',
     mutates: true,
@@ -297,7 +302,7 @@ export function registerCoreCommands(
 
   registry.register({
     name: 'use',
-    aliases: ['使用', '吃'],
+    aliases: ['使用', '吃', 'u'],
     description: '使用背包中的物品。',
     usage: 'use <物品ID或名称> [数量]',
     mutates: true,
@@ -316,7 +321,7 @@ export function registerCoreCommands(
 
   registry.register({
     name: 'quit',
-    aliases: ['退出'],
+    aliases: ['退出', 'q'],
     description: '安全退出当前连接。',
     usage: 'quit',
     mutates: false,

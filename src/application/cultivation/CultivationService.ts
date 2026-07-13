@@ -51,6 +51,27 @@ export class CultivationService {
     })
   }
 
+  async martialArts(characterId: string): Promise<string[]> {
+    const [state, learnedTechniques] = await Promise.all([
+      this.ensureState(characterId),
+      CharacterTechnique.findAll({ where: { characterId } }),
+    ])
+    const currentRealm = this.catalog.getRealm(state.realmId)
+    const learnedIds = new Set(learnedTechniques.map(technique => technique.techniqueId))
+    return this.catalog.martialArts.map(martialArt => {
+      const requiredRealm = this.catalog.getRealm(martialArt.realmRequired)
+      const realmAvailable = Boolean(currentRealm && requiredRealm && currentRealm.order >= requiredRealm.order)
+      const techniqueAvailable = ! martialArt.techniqueRequired || learnedIds.has(martialArt.techniqueRequired)
+      const prerequisite = martialArt.techniqueRequired
+        ? ` / 前置功法：${this.catalog.findTechnique(martialArt.techniqueRequired)?.name ?? martialArt.techniqueRequired}`
+        : ''
+      const availability = ! realmAvailable
+        ? `需${requiredRealm?.name ?? martialArt.realmRequired}`
+        : techniqueAvailable ? '可研习' : '前置功法未习得'
+      return `${martialArt.id.padEnd(22)} ${martialArt.name} [${martialArt.path}] ${availability} / 消耗 ${martialArt.energyCost} / 威力 ${martialArt.power}${prerequisite} — ${martialArt.description}`
+    })
+  }
+
   async practice(characterId: string, query: string, transaction: Transaction): Promise<string> {
     const technique = this.catalog.findTechnique(query)
     if (! technique) throw new CommandError(`未找到功法「${query}」。`, 'TECHNIQUE_NOT_FOUND')

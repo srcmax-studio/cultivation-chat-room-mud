@@ -1,0 +1,12 @@
+import { resolve } from 'node:path'
+import { ContentLoader } from './catalog/ContentLoader.js'
+
+const directory = resolve(process.argv[2] ?? process.env.CONTENT_DIR ?? 'content')
+const catalog = new ContentLoader().load(directory)
+
+console.log([
+  `内容校验通过：${directory}`,
+  `地点 ${catalog.rooms.length} / 物品 ${catalog.items.length} / 功法 ${catalog.techniques.length}`,
+  `武技 ${catalog.martialArts.length} / 任务 ${catalog.quests.length} / 课程 ${catalog.academyCourses.length}`,
+  `扩展包：${catalog.loadedPacks.map(pack => pack.id).join('、') || '无'}`,
+].join('\n'))
