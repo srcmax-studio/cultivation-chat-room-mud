@@ -1,6 +1,6 @@
 # 修真聊天群 MUD
 
-一个以“九州灵网”为舞台的多人在线文字 MUD。当前 `reborn` 版本已完成 M0–M3，并交付 M4A/M4B 多人 MVP：在稳定身份、Telnet 命令管线、事务账本和修炼循环之上，加入持久化聊天与关系、自动战斗、论道排位、秘境撤离、排行榜、服务器历史及事务化公司经营。
+一个以“九州灵网”为舞台的多人在线文字 MUD。当前 `reborn` 版本已完成 M0–M4B 功能闭环，并将主游戏入口迁移为结构化 WebSocket；连接资源限制、输出背压、健康检查、Prometheus 指标、并发事务验证与小队秘境参与状态均已纳入 Beta 基线。
 
 总体设计和开发计划位于：
 
@@ -10,6 +10,9 @@
 - `docs/完整命令手册.md`
 - `docs/内容包开发指南.md`
 - `docs/系统审查与优化报告-S3-S9.md`
+- `docs/本地部署与全功能测试报告-2026-07-13.md`
+- `docs/运维部署与恢复指南.md`
+- `docs/多接入适配器架构指南.md`
 
 ## 运行要求
 
@@ -17,24 +20,30 @@
 - npm 10 或更新版本
 - MariaDB 11.x（Docker Compose 文件已提供）
 
-> 普通 Telnet 是明文协议。开发环境默认只监听 `127.0.0.1`，不要直接把端口暴露到公网。公开部署必须使用 TLS 网关或后续的安全 WebSocket 入口。
+> 开发环境默认只监听 `127.0.0.1`。公开部署必须通过 TLS 反向代理提供 `wss://`，并配置允许的浏览器 Origin。
 
 ## 本地启动
 
 ```bash
 cp .env.example .env
-docker compose up -d mariadb
-npm ci
-npm run dev
+docker compose up -d --build
 ```
 
-如果本机没有 `docker compose`，可使用任意 MariaDB 实例，并按照 `.env.example` 配置连接信息。
+开发调试也可以只启动 MariaDB，再执行 `npm ci && npm run dev`。如果本机没有 `docker compose`，可使用任意 MariaDB 实例，并按照 `.env.example` 配置连接信息。
 
-连接游戏：
+健康与指标：`http://127.0.0.1:3002/livez`、`/readyz`、`/metrics`。
 
-```bash
-telnet 127.0.0.1 3001
+连接游戏（浏览器控制台示例）：
+
+```js
+const socket = new WebSocket("ws://127.0.0.1:3001/game");
+socket.onmessage = (event) => console.log(JSON.parse(event.data));
+socket.onopen = () => {
+  socket.send(JSON.stringify({ type: "command", command: "帮助" }));
+};
 ```
+
+客户端输入为 `{"type":"command","command":"状态"}`，输出为 `text`、`command_result`、`protocol_error` 或 `pong` JSON 消息。完整契约见 [`packages/access-protocol`](packages/access-protocol/README.md)。
 
 首次连接（英文、中文和短指令等价）：
 
@@ -99,10 +108,11 @@ M2 及后续长期扩展内容由 `content/game-content.json` 和 `content/packs
 | --- | --- |
 | 战斗 | `challenge/du/切磋`、`duel/dv/应战`、`combat/cb/战斗`、`rank/rk/论道` |
 | 世界记录 | `leaderboard/lb/排行榜`、`history/his/历史` |
-| 秘境 | `expedition/ex/秘境 list/enter/status/explore/extract` |
+| 秘境 | `expedition/ex/秘境 list/enter/join/status/explore/extract` |
 | 公司 | `company/coi/公司 industries/create/status/invest/order/settle/appoint` |
 
 战斗、秘境和公司订单均保存固定随机种子及结算状态，断线或重启不会依赖内存定时器。公司资本、投资、订单押金与回款全部经过账本，重复结算使用稳定请求号保持幂等。
+小队秘境要求同群成员使用 `expedition join <实例>` 确认加入；队长统一推进和撤离，成员、战斗快照和掉落分配全部持久化。
 
 ## 质量检查
 
@@ -113,7 +123,13 @@ npm run content:validate
 npm test
 ```
 
-数据库集成测试默认跳过。配置以下变量后，`npm test` 会同时验证 M1–M4 migration、注册恢复、账本幂等、多人社交、战斗、秘境和公司经营：
+已配置 Docker 的 Node.js 22 环境可一键运行临时 MariaDB、全部检查和 WebSocket E2E：
+
+```bash
+npm run verify:local
+```
+
+数据库集成测试默认跳过。配置以下变量后，`npm test` 会同时验证全部 migration、并发账本、多人社交、战斗、小队秘境和公司回滚：
 
 ```bash
 TEST_DB_HOST=127.0.0.1
@@ -123,13 +139,13 @@ TEST_DB_USER=root
 TEST_DB_PASSWORD=your-password
 ```
 
-测试数据库必须是可安全清空的专用数据库，集成测试会截断其中的 M1–M4 业务表。
+测试数据库必须是可安全清空的专用数据库，集成测试会截断其中的业务表。
 
 ## 新架构
 
 ```text
-Telnet Gateway
-  → Line Framing / Rate Limit
+WebSocket Gateway / future adapters
+  → JSON Protocol / Admission / Rate Limit
   → Authentication & Session
   → Command Parser / Registry / Executor
   → Permission / Ban / Character Queue / Transaction / Audit
@@ -141,7 +157,11 @@ Telnet Gateway
 
 主要目录：
 
-- `src/transport`：Telnet 输入输出与 Renderer
+- `apps`：后台网页、Discord 等独立接入应用
+- `packages`：跨应用共享的版本化接入协议
+- `src/adapters/inbound`：WebSocket、运维和未来平台接入适配器
+- `src/application/ports`：协议无关的连接和网关端口
+- `src/application/presentation`：结构化命令结果
 - `src/session`：连接、登录会话和重连
 - `src/command`：解析、注册、权限、角色队列和执行器
 - `src/application`：身份、经济、背包和命令用例
@@ -164,5 +184,5 @@ Telnet Gateway
 - 生产环境默认不注册旧 `cheat` 命令；正式入口只注册新命令表。
 - 旧管理员命令基类已增加不可由子命令绕过的统一权限检查。
 - 恢复密钥使用 scrypt 加盐哈希保存，日志不记录密钥。
-- 单行长度、缓冲区大小、命令频率、空闲时间和重复登录均有限制。
+- WebSocket 消息、命令长度、频率、空闲/登录时间、全局/单 IP 连接和待发输出均有限制。
 - 同一角色的写命令串行执行，经济写入使用数据库事务。

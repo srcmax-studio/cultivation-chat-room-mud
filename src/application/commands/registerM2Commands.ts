@@ -1,5 +1,5 @@
 import type { CommandRegistry } from '../../command/CommandRegistry.js'
-import { failure, info, success } from '../../transport/renderer/CommandResult.js'
+import { failure, info, success } from '../presentation/CommandResult.js'
 import type { AcademyService } from '../academy/AcademyService.js'
 import type { CultivationService } from '../cultivation/CultivationService.js'
 import type { QuestService } from '../quest/QuestService.js'
@@ -109,7 +109,7 @@ export function registerM2Commands(registry: CommandRegistry, dependencies: M2Co
     },
   })
   registry.register({
-    name: 'equipment', aliases: ['装备', '穿戴', 'eq'], description: '查看、装备或卸下物品。', usage: 'equipment <status|equip|unequip> [物品或槽位]', mutates: true,
+    name: 'equipment', aliases: ['装备', '穿戴', 'eq'], description: '查看、装备或卸下物品。', usage: 'equipment <status|equip|unequip> [物品或槽位]', mutates: args => ['equip', '装备', '穿戴', 'e', 'unequip', '卸下', '脱下', 'u'].includes(args[0]?.toLocaleLowerCase('en-US') ?? ''),
     async handler(context) {
       const action = context.args[0]?.toLocaleLowerCase('en-US') ?? 'status'
       if (['status', '状态', 'st'].includes(action)) {
@@ -189,7 +189,7 @@ export function registerM2Commands(registry: CommandRegistry, dependencies: M2Co
     },
   })
   registry.register({
-    name: 'retreat', aliases: ['闭关', '静修', 'rt'], description: '管理最多 8 小时的离线闭关。', usage: 'retreat <start|status|stop>', mutates: true,
+    name: 'retreat', aliases: ['闭关', '静修', 'rt'], description: '管理最多 8 小时的离线闭关。', usage: 'retreat <start|status|stop>', mutates: args => ['start', '开始', 's', 'stop', '结束', 'x'].includes(args[0]?.toLocaleLowerCase('en-US') ?? ''),
     allowedDuringRetreat: true,
     async handler(context) {
       const action = context.args[0]?.toLocaleLowerCase('en-US')
@@ -229,7 +229,7 @@ export function registerM2Commands(registry: CommandRegistry, dependencies: M2Co
     },
   })
   registry.register({
-    name: 'academy', aliases: ['书院', '学院', 'ad'], description: '注册书院、查看课程或学习。', usage: 'academy <enroll|status|courses|study> [课程]', mutates: true,
+    name: 'academy', aliases: ['书院', '学院', 'ad'], description: '注册书院、查看课程或学习。', usage: 'academy <enroll|status|courses|study> [课程]', mutates: args => ['enroll', '入学', 'e', 'study', '学习', 's'].includes(args[0]?.toLocaleLowerCase('en-US') ?? ''),
     async handler(context) {
       const action = context.args[0]?.toLocaleLowerCase('en-US')
       if (['enroll', '入学', 'e'].includes(action ?? '')) return success(await dependencies.academy.enroll(context.session.characterId, context.transaction!))

@@ -20,6 +20,7 @@
   ],
   "include": [
     "src/**/*.ts",
+    "packages/**/*.ts",
     "resources/**/*.ts",
     "tests/**/*.ts"
   ]

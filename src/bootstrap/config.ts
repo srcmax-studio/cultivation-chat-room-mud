@@ -1,3 +1,5 @@
+import { resolve } from 'node:path'
+
 export type Environment = 'development' | 'test' | 'production'
 
 export interface DatabaseConfig {
@@ -9,14 +11,25 @@ export interface DatabaseConfig {
   logging: boolean
 }
 
-export interface TelnetConfig {
+export interface WebSocketConfig {
   host: string
   port: number
-  maxLineLength: number
-  maxBufferLength: number
+  path: string
+  allowedOrigins: string[]
+  maxMessageBytes: number
+  maxCommandBytes: number
   commandsPerWindow: number
   rateLimitWindowMs: number
   idleTimeoutMs: number
+  loginTimeoutMs: number
+  maxConnections: number
+  maxConnectionsPerIp: number
+  maxPendingOutputBytes: number
+}
+
+export interface OperationsConfig {
+  host: string
+  port: number
 }
 
 export interface AppConfig {
@@ -24,7 +37,8 @@ export interface AppConfig {
   timeZone: string
   contentDirectory: string
   database: DatabaseConfig
-  telnet: TelnetConfig
+  websocket: WebSocketConfig
+  operations: OperationsConfig
 }
 
 function integer(name: string, fallback: number, minimum = 1): number {
@@ -65,6 +79,11 @@ export function loadConfig(): AppConfig {
     throw new Error(`GAME_TIME_ZONE 不是有效的时区：${timeZone}`)
   }
 
+  const websocketPath = process.env.WS_PATH ?? '/game'
+  if (! websocketPath.startsWith('/') || /[?#]/u.test(websocketPath)) {
+    throw new Error('WS_PATH 必须是以 / 开头且不含查询参数或片段的路径。')
+  }
+
   return {
     environment: currentEnvironment,
     timeZone,
@@ -77,15 +96,27 @@ export function loadConfig(): AppConfig {
       password,
       logging: process.env.DB_LOGGING === 'true',
     },
-    telnet: {
-      host: process.env.TELNET_HOST ?? '127.0.0.1',
-      port: integer('TELNET_PORT', 3001),
-      maxLineLength: integer('TELNET_MAX_LINE_LENGTH', 4096),
-      maxBufferLength: integer('TELNET_MAX_BUFFER_LENGTH', 8192),
-      commandsPerWindow: integer('TELNET_COMMANDS_PER_WINDOW', 12),
-      rateLimitWindowMs: integer('TELNET_RATE_LIMIT_WINDOW_MS', 10_000),
-      idleTimeoutMs: integer('TELNET_IDLE_TIMEOUT_MS', 30 * 60 * 1000),
+    websocket: {
+      host: process.env.WS_HOST ?? '127.0.0.1',
+      port: integer('WS_PORT', 3001),
+      path: websocketPath,
+      allowedOrigins: (process.env.WS_ALLOWED_ORIGINS ?? '')
+        .split(',')
+        .map(origin => origin.trim())
+        .filter(Boolean),
+      maxMessageBytes: integer('WS_MAX_MESSAGE_BYTES', 8192),
+      maxCommandBytes: integer('WS_MAX_COMMAND_BYTES', 4096),
+      commandsPerWindow: integer('WS_COMMANDS_PER_WINDOW', 12),
+      rateLimitWindowMs: integer('WS_RATE_LIMIT_WINDOW_MS', 10_000),
+      idleTimeoutMs: integer('WS_IDLE_TIMEOUT_MS', 30 * 60 * 1000),
+      loginTimeoutMs: integer('WS_LOGIN_TIMEOUT_MS', 60_000),
+      maxConnections: integer('WS_MAX_CONNECTIONS', 100),
+      maxConnectionsPerIp: integer('WS_MAX_CONNECTIONS_PER_IP', 5),
+      maxPendingOutputBytes: integer('WS_MAX_PENDING_OUTPUT_BYTES', 256 * 1024),
+    },
+    operations: {
+      host: process.env.OPS_HOST ?? '127.0.0.1',
+      port: integer('OPS_PORT', 3002),
     },
   }
 }
-import { resolve } from 'node:path'

@@ -18,10 +18,11 @@ export class LeaderboardService {
         limit: 10,
       });
       const n = await this.names(rows.map((r) => r.characterId));
-      return rows.map(
+      const output = rows.map(
         (r, i) =>
           `${i + 1}. ${n.get(r.characterId)} — ${r.points}分 ${r.wins}胜`,
       );
+      return output.length ? output : ["暂无论道排行记录。"];
     }
     if (type === "realm") {
       const rows = await CharacterCultivation.findAll();
@@ -40,10 +41,11 @@ export class LeaderboardService {
       });
       const top = rows.slice(0, 10),
         n = await this.names(top.map((r) => r.characterId));
-      return top.map(
+      const output = top.map(
         (r, i) =>
           `${i + 1}. ${n.get(r.characterId)} — ${this.catalog.getRealm(r.realmId)?.name} 修为${r.cultivation}`,
       );
+      return output.length ? output : ["暂无境界排行记录。"];
     }
     const rows =
       type === "quest"
@@ -54,15 +56,21 @@ export class LeaderboardService {
       counts.set(r.characterId, (counts.get(r.characterId) ?? 0) + 1);
     const top = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 10),
       n = await this.names(top.map((x) => x[0]));
-    return top.map((x, i) => `${i + 1}. ${n.get(x[0])} — ${x[1]} 次`);
+    const output = top.map(
+      (x, i) => `${i + 1}. ${n.get(x[0])} — ${x[1]} 次`,
+    );
+    return output.length
+      ? output
+      : [`暂无${type === "quest" ? "任务" : "秘境"}排行记录。`];
   }
   async history(): Promise<string[]> {
     const rows = await ServerHistory.findAll({
       order: [["createdAt", "DESC"]],
       limit: 20,
     });
-    return rows.map(
+    const output = rows.map(
       (r) => `${r.createdAt.toLocaleString()} [${r.eventType}] ${r.summary}`,
     );
+    return output.length ? output : ["暂无服务器历史记录。"];
   }
 }

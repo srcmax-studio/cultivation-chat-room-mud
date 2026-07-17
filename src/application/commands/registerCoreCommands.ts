@@ -10,7 +10,7 @@ import type { Currency, WalletAccount } from '../../infrastructure/database/mode
 import { LargeCalc } from '../../util/LargeCalc.js'
 import type { LedgerService } from '../economy/LedgerService.js'
 import type { InventoryService } from '../inventory/InventoryService.js'
-import { failure, info, success } from '../../transport/renderer/CommandResult.js'
+import { failure, info, success } from '../presentation/CommandResult.js'
 
 const WORK_ENERGY_COST = 15
 const WORK_WAIT_MINUTES = 10

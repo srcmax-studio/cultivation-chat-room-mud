@@ -4,8 +4,8 @@ services:
     environment:
       MARIADB_DATABASE: cultivation_chat_room
       MARIADB_USER: cultivation
-      MARIADB_PASSWORD: cultivation
-      MARIADB_ROOT_PASSWORD: local-root-password
+      MARIADB_PASSWORD: ${DB_PASSWORD:-cultivation}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-local-root-password}
     ports:
       - "3306:3306"
     volumes:
@@ -16,6 +16,47 @@ services:
       timeout: 3s
       retries: 20
       start_period: 10s
+
+  app:
+    build:
+      context: .
+    environment:
+      NODE_ENV: production
+      APP_VERSION: local-compose
+      DB_HOST: mariadb
+      DB_PORT: 3306
+      DB_NAME: cultivation_chat_room
+      DB_USER: cultivation
+      DB_PASSWORD: ${DB_PASSWORD:-cultivation}
+      WS_HOST: 0.0.0.0
+      WS_PORT: 3001
+      WS_PATH: /game
+      WS_ALLOWED_ORIGINS: ${WS_ALLOWED_ORIGINS:-}
+      WS_MAX_CONNECTIONS: 100
+      WS_MAX_CONNECTIONS_PER_IP: 5
+      WS_LOGIN_TIMEOUT_MS: 60000
+      WS_MAX_PENDING_OUTPUT_BYTES: 262144
+      OPS_HOST: 0.0.0.0
+      OPS_PORT: 3002
+    ports:
+      - "127.0.0.1:3001:3001"
+      - "127.0.0.1:3002:3002"
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3002/readyz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 20s
 
 volumes:
   cultivation-mariadb:

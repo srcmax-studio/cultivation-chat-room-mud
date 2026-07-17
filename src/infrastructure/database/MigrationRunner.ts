@@ -4,6 +4,7 @@ import { createM2GameplayMigration } from "./migrations/002-create-m2-gameplay.j
 import { createM3SocialMigration } from "./migrations/003-create-m3-social.js";
 import { createM4MvpMigration } from "./migrations/004-create-m4-mvp.js";
 import { createEquipmentAndMartialArtsMigration } from "./migrations/005-create-equipment-and-martial-arts.js";
+import { createExpeditionParticipantsMigration } from "./migrations/006-create-expedition-participants.js";
 import type { Migration } from "./migrations/Migration.js";
 import type { AppLogger } from "../logging/AppLogger.js";
 
@@ -18,6 +19,7 @@ export class MigrationRunner {
     createM3SocialMigration,
     createM4MvpMigration,
     createEquipmentAndMartialArtsMigration,
+    createExpeditionParticipantsMigration,
   ];
 
   constructor(

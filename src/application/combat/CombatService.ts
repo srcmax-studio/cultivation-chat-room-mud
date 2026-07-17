@@ -232,7 +232,18 @@ export class CombatService {
           },
           order: [["createdAt", "DESC"]],
         });
-    if (!row || ![row.challengerId, row.opponentId].includes(characterId))
+    const expeditionMember =
+      row?.type === "EXPEDITION" &&
+      (
+        (JSON.parse(row.snapshotData) as {
+          members?: Array<{ id: string }>;
+        }).members ?? []
+      ).some((member) => member.id === characterId);
+    if (
+      !row ||
+      (![row.challengerId, row.opponentId].includes(characterId) &&
+        !expeditionMember)
+    )
       throw new CommandError("战斗记录不存在。", "COMBAT_NOT_FOUND");
     return JSON.parse(row.roundLogData) as string[];
   }
@@ -246,9 +257,59 @@ export class CombatService {
     seed: string,
     transaction: Transaction,
   ): Promise<{ won: boolean; combatId: string; logs: string[] }> {
+    return this.expeditionPartyEncounter(
+      [characterId],
+      enemyId,
+      seed,
+      transaction,
+    );
+  }
+
+  async expeditionPartyEncounter(
+    characterIds: readonly string[],
+    enemyId: string,
+    seed: string,
+    transaction: Transaction,
+  ): Promise<{ won: boolean; combatId: string; logs: string[] }> {
+    if (!characterIds.length)
+      throw new CommandError("秘境小队为空。", "EXPEDITION_PARTY_EMPTY");
     const enemy = this.catalog.findEnemy(enemyId);
     if (!enemy) throw new CommandError("秘境敌人不存在。", "ENEMY_NOT_FOUND");
-    const player = await this.fighter(characterId, transaction);
+    const members = await Promise.all(
+      characterIds.map((characterId) => this.fighter(characterId, transaction)),
+    );
+    const leaderId = characterIds[0]!;
+    const party: CombatFighter =
+      members.length === 1
+        ? members[0]!
+        : {
+            id: leaderId,
+            name: members.map((member) => member.name).join("、"),
+            health: members.reduce((total, member) => total + member.health, 0),
+            attack: members.reduce((total, member) => total + member.attack, 0),
+            spiritualPower: members.reduce(
+              (total, member) => total + member.spiritualPower,
+              0,
+            ),
+            defense: Math.floor(
+              members.reduce((total, member) => total + member.defense, 0) /
+                members.length,
+            ),
+            speed: Math.max(...members.map((member) => member.speed)),
+            skillName: `小队合击·${members.map((member) => member.skillName).join("+")}`,
+            skillPower: members.reduce(
+              (total, member) => total + member.skillPower,
+              0,
+            ),
+            maxEnergy: members.reduce(
+              (total, member) => total + member.maxEnergy,
+              0,
+            ),
+            skillEnergyCost: members.reduce(
+              (total, member) => total + member.skillEnergyCost,
+              0,
+            ),
+          };
     const enemyFighter: CombatFighter = {
       id: `enemy:${enemy.id}`,
       name: enemy.name,
@@ -266,8 +327,8 @@ export class CombatService {
         ? (this.catalog.findMartialArt(enemy.martialArtId)?.energyCost ?? 0)
         : 0,
     };
-    const ranked = await this.profile(characterId, transaction);
-    const result = this.engine.resolve(seed, player, enemyFighter, [
+    const ranked = await this.profile(leaderId, transaction);
+    const result = this.engine.resolve(seed, party, enemyFighter, [
       ranked.tactic as CombatTactic,
       "BALANCED",
     ]);
@@ -275,12 +336,12 @@ export class CombatService {
       {
         type: "EXPEDITION",
         status: "COMPLETED",
-        challengerId: characterId,
+        challengerId: leaderId,
         opponentId: null,
         seed,
         challengerTactic: ranked.tactic,
         opponentTactic: "BALANCED",
-        snapshotData: JSON.stringify({ player, enemy: enemyFighter }),
+        snapshotData: JSON.stringify({ party, members, enemy: enemyFighter }),
         roundLogData: JSON.stringify(result.logs),
         resultData: JSON.stringify(result),
         resolvedAt: new Date(),
@@ -288,7 +349,7 @@ export class CombatService {
       { transaction },
     );
     return {
-      won: result.winnerId === characterId,
+      won: result.winnerId === leaderId,
       combatId: row.id,
       logs: result.logs,
     };

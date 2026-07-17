@@ -11,8 +11,7 @@ import { CommandRegistry } from "../command/CommandRegistry.js";
 import { Database } from "../infrastructure/database/Database.js";
 import { AppLogger } from "../infrastructure/logging/AppLogger.js";
 import { SessionManager } from "../session/SessionManager.js";
-import { TelnetRenderer } from "../transport/renderer/TelnetRenderer.js";
-import { TelnetGateway } from "../transport/telnet/TelnetGateway.js";
+import { WebSocketGateway } from "../adapters/inbound/websocket/WebSocketGateway.js";
 import { loadConfig } from "./config.js";
 import { ContentLoader } from "../content/catalog/ContentLoader.js";
 import { ConnectionRegistry } from "../session/ConnectionRegistry.js";
@@ -26,6 +25,8 @@ import { ExpeditionService } from "../application/expedition/ExpeditionService.j
 import { LeaderboardService } from "../application/ranking/LeaderboardService.js";
 import { CompanyService } from "../application/company/CompanyService.js";
 import { EquipmentService } from "../application/inventory/EquipmentService.js";
+import { OperationsGateway } from "../adapters/inbound/operations/OperationsGateway.js";
+import { GatewayHost } from "./GatewayHost.js";
 
 export class Application {
   private readonly logger = new AppLogger({
@@ -36,7 +37,8 @@ export class Application {
     this.config.contentDirectory,
   );
   private readonly database = new Database(this.config, this.logger);
-  private readonly gateway: TelnetGateway;
+  private readonly gateways: GatewayHost;
+  private readonly operations: OperationsGateway;
   private started = false;
 
   constructor() {
@@ -95,11 +97,21 @@ export class Application {
     const sessions = new SessionManager(
       authentication,
       executor,
-      new TelnetRenderer(),
       this.logger,
       connections,
     );
-    this.gateway = new TelnetGateway(this.config.telnet, sessions, this.logger);
+    this.gateways = new GatewayHost([
+      new WebSocketGateway(this.config.websocket, sessions, this.logger),
+    ]);
+    this.operations = new OperationsGateway(
+      this.config.operations,
+      {
+        isReady: () => this.started,
+        databaseReady: () => this.database.ping(),
+        connectionCounts: () => this.gateways.connectionCounts(),
+      },
+      this.logger,
+    );
   }
 
   async start(): Promise<void> {
@@ -110,9 +122,13 @@ export class Application {
     await this.database.connect();
     this.logger.info("数据库连接和迁移完成。");
     try {
-      await this.gateway.listen();
+      await this.gateways.listen();
       this.started = true;
+      await this.operations.listen();
     } catch (error) {
+      this.started = false;
+      await this.operations.close();
+      await this.gateways.close();
       await this.database.close();
       throw error;
     }
@@ -123,9 +139,10 @@ export class Application {
       return;
     }
     this.logger.info("正在停止服务。");
-    await this.gateway.close();
-    await this.database.close();
     this.started = false;
+    await this.operations.close();
+    await this.gateways.close();
+    await this.database.close();
     this.logger.info("服务已停止。");
   }
 }

@@ -5,9 +5,8 @@ import type { CommandExecutor } from "../command/CommandExecutor.js";
 import { CommandParser, CommandSyntaxError } from "../command/CommandParser.js";
 import { SessionRecord } from "../infrastructure/database/models/SessionRecord.js";
 import type { AppLogger } from "../infrastructure/logging/AppLogger.js";
-import type { CommandResult } from "../transport/renderer/CommandResult.js";
-import type { TelnetRenderer } from "../transport/renderer/TelnetRenderer.js";
-import type { Connection } from "../transport/telnet/Connection.js";
+import type { ClientConnection } from "../application/ports/ClientConnection.js";
+import type { CommandResult } from "../application/presentation/CommandResult.js";
 import { ConnectionRegistry } from "./ConnectionRegistry.js";
 import type { Session } from "./Session.js";
 import { resolveUnauthenticatedCommand } from "./UnauthenticatedCommandAliases.js";
@@ -18,13 +17,12 @@ export class SessionManager {
   constructor(
     private readonly authentication: AuthenticationService,
     private readonly executor: CommandExecutor,
-    private readonly renderer: TelnetRenderer,
     private readonly logger: AppLogger,
     private readonly registry = new ConnectionRegistry(),
   ) {}
 
-  onConnect(connection: Connection): void {
-    connection.send(
+  onConnect(connection: ClientConnection): void {
+    connection.sendText(
       [
         "欢迎进入九州灵网。",
         "",
@@ -38,7 +36,11 @@ export class SessionManager {
     );
   }
 
-  async handleLine(connection: Connection, line: string): Promise<void> {
+  isAuthenticated(connectionId: string): boolean {
+    return Boolean(this.registry.get(connectionId));
+  }
+
+  async handleCommand(connection: ClientConnection, line: string): Promise<void> {
     const session = this.registry.get(connection.id);
     if (!session) {
       await this.handleUnauthenticated(connection, line);
@@ -71,7 +73,7 @@ export class SessionManager {
   }
 
   private async handleUnauthenticated(
-    connection: Connection,
+    connection: ClientConnection,
     line: string,
   ): Promise<void> {
     try {
@@ -83,14 +85,14 @@ export class SessionManager {
         case "register": {
           const [username, characterName] = parsed.args;
           if (!username || !characterName) {
-            connection.send("用法：register <账号> <角色名>");
+            connection.sendText("用法：register <账号> <角色名>");
             return;
           }
           const registered = await this.authentication.register(
             username,
             characterName,
           );
-          connection.send(
+          connection.sendText(
             [
               "注册成功。",
               `恢复密钥：${registered.recoverySecret}`,
@@ -104,7 +106,7 @@ export class SessionManager {
             publicId: registered.character.publicId,
             role: registered.account.role,
           });
-          connection.send(
+          connection.sendText(
             [
               "已自动登录。",
               `角色：${session.characterName}（编号 ${session.publicId}）`,
@@ -116,7 +118,7 @@ export class SessionManager {
         case "login": {
           const [username, secret] = parsed.args;
           if (!username || !secret) {
-            connection.send("用法：login <账号> <恢复密钥>");
+            connection.sendText("用法：login <账号> <恢复密钥>");
             return;
           }
           const identity = await this.authentication.authenticate(
@@ -124,13 +126,13 @@ export class SessionManager {
             secret,
           );
           if (identity.bannedUntil && identity.bannedUntil > new Date()) {
-            connection.send(
+            connection.sendText(
               `账号已被封禁至 ${identity.bannedUntil.toLocaleString()}。`,
             );
             return;
           }
           const session = await this.attachSession(connection, identity);
-          connection.send(
+          connection.sendText(
             [
               `欢迎回来，${session.characterName}。`,
               `角色编号：${session.publicId}`,
@@ -143,25 +145,25 @@ export class SessionManager {
           connection.close("连接已关闭。");
           return;
         default:
-          connection.send("请先使用 register 注册，或使用 login 登录。");
+          connection.sendText("请先使用 register 注册，或使用 login 登录。");
       }
     } catch (error) {
       if (
         error instanceof AuthenticationError ||
         error instanceof CommandSyntaxError
       ) {
-        connection.send(error.message);
+        connection.sendText(error.message);
         return;
       }
       this.logger.error("登录流程执行失败。", error, {
         connectionId: connection.id,
       });
-      connection.send("登录服务暂时不可用，请稍后重试。");
+      connection.sendText("登录服务暂时不可用，请稍后重试。");
     }
   }
 
   private async attachSession(
-    connection: Connection,
+    connection: ClientConnection,
     identity: {
       accountId: string;
       characterId: string;
@@ -204,7 +206,7 @@ export class SessionManager {
     return session;
   }
 
-  private sendResult(connection: Connection, result: CommandResult): void {
-    connection.send(this.renderer.render(result));
+  private sendResult(connection: ClientConnection, result: CommandResult): void {
+    connection.sendResult(result);
   }
 }

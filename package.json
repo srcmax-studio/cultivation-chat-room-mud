@@ -13,19 +13,23 @@
     "check": "tsc -p tsconfig.json --noEmit",
     "content:validate": "tsx src/content/validateContent.ts",
     "dev": "tsx src/Main.ts",
-    "lint": "eslint src resources tests",
+    "lint": "eslint src packages resources tests",
     "start": "node dist/src/Main.js",
     "test": "vitest run",
+    "test:e2e": "node --import tsx tests/e2e/websocket-smoke.ts",
+    "verify:local": "bash scripts/full-local-test.sh",
     "test:watch": "vitest"
   },
   "dependencies": {
     "dotenv": "16.6.1",
     "mariadb": "3.5.3",
-    "sequelize": "6.37.8"
+    "sequelize": "6.37.8",
+    "ws": "8.21.0"
   },
   "devDependencies": {
     "@eslint/js": "9.39.1",
     "@types/node": "22.19.1",
+    "@types/ws": "8.18.1",
     "eslint": "9.39.1",
     "tsx": "4.23.1",
     "typescript": "5.9.3",

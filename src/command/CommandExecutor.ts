@@ -7,7 +7,7 @@ import { AuditLog } from '../infrastructure/database/models/AuditLog.js'
 import { RetreatInstance } from '../infrastructure/database/models/RetreatInstance.js'
 import type { AppLogger } from '../infrastructure/logging/AppLogger.js'
 import type { Session } from '../session/Session.js'
-import { failure, type CommandResult } from '../transport/renderer/CommandResult.js'
+import { failure, type CommandResult } from '../application/presentation/CommandResult.js'
 import { CharacterCommandQueue } from './CharacterCommandQueue.js'
 import { CommandError } from './CommandError.js'
 import type { CommandContext, CommandDefinition } from './CommandDefinition.js'
@@ -46,13 +46,16 @@ export class CommandExecutor {
       }
 
       await this.authorize(session, command)
-      await this.ensureNotRetreating(session, command)
-      const run = () => this.runCommand(command, {
+      const mutates = typeof command.mutates === 'function'
+        ? command.mutates(parsed.args)
+        : command.mutates
+      await this.ensureNotRetreating(session, command, mutates)
+      const run = () => this.runCommand(command, mutates, {
         requestId,
         session,
         args: parsed.args,
       })
-      const result = command.mutates
+      const result = mutates
         ? await this.queue.run(session.characterId, run)
         : await run()
       status = result.type === 'error' ? 'REJECTED' : 'SUCCESS'
@@ -85,8 +88,12 @@ export class CommandExecutor {
     }
   }
 
-  private async ensureNotRetreating(session: Session, command: CommandDefinition): Promise<void> {
-    if (! command.mutates || command.allowedDuringRetreat) return
+  private async ensureNotRetreating(
+    session: Session,
+    command: CommandDefinition,
+    mutates: boolean,
+  ): Promise<void> {
+    if (! mutates || command.allowedDuringRetreat) return
     const retreat = await RetreatInstance.findOne({ where: { characterId: session.characterId, status: 'ACTIVE' } })
     if (retreat) throw new CommandError('闭关期间不能执行该操作，请先使用 retreat stop 结束闭关。', 'RETREAT_ACTIVE')
   }
@@ -104,8 +111,12 @@ export class CommandExecutor {
     }
   }
 
-  private runCommand(command: CommandDefinition, context: CommandContext): Promise<CommandResult> {
-    if (! command.mutates) {
+  private runCommand(
+    command: CommandDefinition,
+    mutates: boolean,
+    context: CommandContext,
+  ): Promise<CommandResult> {
+    if (! mutates) {
       return command.handler(context)
     }
     return this.database.transaction((transaction: Transaction) => command.handler({

@@ -37,6 +37,6 @@ export class ConnectionRegistry implements LiveMessagePublisher {
   publish(characterIds: readonly string[], message: string): void {
     const recipients = new Set(characterIds);
     for (const session of this.byAccount.values())
-      if (recipients.has(session.characterId)) session.connection.send(message);
+      if (recipients.has(session.characterId)) session.connection.sendText(message);
   }
 }

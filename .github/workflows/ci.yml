@@ -26,14 +26,45 @@ jobs:
       TEST_DB_NAME: cultivation_chat_room_test
       TEST_DB_USER: root
       TEST_DB_PASSWORD: test-root-password
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_NAME: cultivation_chat_room_test
+      DB_USER: root
+      DB_PASSWORD: test-root-password
+      NODE_ENV: test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - run: npm install --global npm@11.6.2
       - run: npm ci
       - run: npm audit --registry=https://registry.npmjs.org --audit-level=high
       - run: npm run build
       - run: npm run lint
+      - run: npm run content:validate
       - run: npm test
+      - name: Start compiled application
+        run: |
+          node dist/src/Main.js > e2e-app.log 2>&1 &
+          echo $! > e2e-app.pid
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:3002/readyz; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat e2e-app.log
+          exit 1
+      - name: WebSocket end-to-end
+        run: npm run test:e2e
+      - name: Upload E2E application log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-application-log
+          path: e2e-app.log
+      - name: Stop E2E application
+        if: always()
+        run: test ! -f e2e-app.pid || kill "$(cat e2e-app.pid)" || true

@@ -1140,13 +1140,13 @@ expedition
 ## 18.1 分层架构
 
 ```text
-Telnet / WebSocket / Bot Adapter
+WebSocket / Web / Bot Adapter
                 ↓
-         Connection Gateway
+       AccessGateway Port
+                ↓
+ JSON Protocol / Admission / Rate Limit
                 ↓
      Authentication & Session
-                ↓
- Line Framing / Rate Limit / Encoding
                 ↓
         Command Parser
                 ↓
@@ -1163,14 +1163,13 @@ Telnet / WebSocket / Bot Adapter
 
 ## 18.2 核心分层
 
-### Transport 层
+### Inbound Adapter 层
 
 负责：
 
-- Telnet
 - WebSocket
-- 输入分行
-- 编码
+- 后台网页与 Bot 后端接入
+- JSON 协议转换
 - 连接限制
 - 空闲断开
 - 输出发送
@@ -1495,15 +1494,21 @@ schema_migrations
 ## 二十二、推荐目录结构
 
 ```text
+apps/
+├── admin-web/
+└── discord-bot/
+packages/
+└── access-protocol/
 src/
 ├── bootstrap/
 │   ├── application.ts
-│   ├── container.ts
+│   ├── GatewayHost.ts
 │   └── config.ts
-├── transport/
-│   ├── telnet/
-│   ├── websocket/
-│   └── renderer/
+├── adapters/
+│   └── inbound/
+│       ├── websocket/
+│       ├── operations/
+│       └── shared/
 ├── session/
 │   ├── SessionManager.ts
 │   ├── AuthenticationService.ts
@@ -1515,6 +1520,8 @@ src/
 │   ├── CommandExecutor.ts
 │   └── middleware/
 ├── application/
+│   ├── ports/
+│   ├── presentation/
 │   ├── character/
 │   ├── cultivation/
 │   ├── economy/
@@ -1557,7 +1564,7 @@ src/
 
 | 现有模块                | 新框架位置                     | 处理方式                 |
 | ----------------------- | ------------------------------ | ------------------------ |
-| `Service.ts`            | `transport/telnet`             | 重写                     |
+| `Service.ts`            | `adapters/inbound/websocket`   | 已由正式入口替换         |
 | `InternalEventListener` | `CommandExecutor`              | 重写                     |
 | `CommandMap`            | `CommandRegistry`              | 保留思想，重构接口       |
 | `CommandSender`         | `SessionContext`               | 删除平台对象依赖         |

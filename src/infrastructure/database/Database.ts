@@ -8,7 +8,7 @@ export class Database {
   readonly sequelize: Sequelize
   private readonly migrationRunner: MigrationRunner
 
-  constructor(config: AppConfig, logger: AppLogger) {
+  constructor(config: AppConfig, private readonly logger: AppLogger) {
     this.sequelize = new Sequelize({
       dialect: 'mariadb',
       host: config.database.host,
@@ -42,11 +42,40 @@ export class Database {
     await this.migrationRunner.up()
   }
 
-  transaction<T>(work: (transaction: Transaction) => Promise<T>): Promise<T> {
-    return this.sequelize.transaction(work)
+  async ping(): Promise<boolean> {
+    try {
+      await this.sequelize.authenticate()
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  async transaction<T>(work: (transaction: Transaction) => Promise<T>): Promise<T> {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await this.sequelize.transaction(work)
+      } catch (error) {
+        if (attempt >= 3 || ! this.isRetryableTransactionError(error)) throw error
+        this.logger.warn('数据库事务遇到可重试的锁冲突。', { attempt })
+        await new Promise<void>(resolve => setTimeout(resolve, attempt * 20))
+      }
+    }
   }
 
   async close(): Promise<void> {
     await this.sequelize.close()
+  }
+
+  private isRetryableTransactionError(error: unknown): boolean {
+    const candidate = error as {
+      original?: { errno?: number; code?: string }
+      parent?: { errno?: number; code?: string }
+    }
+    const databaseError = candidate.original ?? candidate.parent
+    return databaseError?.errno === 1213
+      || databaseError?.errno === 1205
+      || databaseError?.code === 'ER_LOCK_DEADLOCK'
+      || databaseError?.code === 'ER_LOCK_WAIT_TIMEOUT'
   }
 }

@@ -35,6 +35,16 @@ import { CharacterEquipment } from "../../src/infrastructure/database/models/Cha
 import { CharacterMartialArt } from "../../src/infrastructure/database/models/CharacterMartialArt.js";
 import { Character } from "../../src/infrastructure/database/models/Character.js";
 import { BreakthroughInstance } from "../../src/infrastructure/database/models/BreakthroughInstance.js";
+import { ExpeditionParticipant } from "../../src/infrastructure/database/models/ExpeditionParticipant.js";
+import { CompanyRecord } from "../../src/infrastructure/database/models/CompanyRecord.js";
+import { CompanyMember } from "../../src/infrastructure/database/models/CompanyMember.js";
+import { LedgerTransaction } from "../../src/infrastructure/database/models/LedgerTransaction.js";
+import { CommandRegistry } from "../../src/command/CommandRegistry.js";
+import { CommandExecutor } from "../../src/command/CommandExecutor.js";
+import { registerCoreCommands } from "../../src/application/commands/registerCoreCommands.js";
+import type { Session } from "../../src/session/Session.js";
+import type { ContentCatalog } from "../../src/content/catalog/ContentCatalog.js";
+import { LeaderboardService } from "../../src/application/ranking/LeaderboardService.js";
 
 const enabled = Boolean(process.env.TEST_DB_NAME);
 
@@ -53,9 +63,12 @@ describe.skipIf(!enabled)("reborn database integration", () => {
   let expedition: ExpeditionService;
   let company: CompanyService;
   let equipment: EquipmentService;
+  let config: AppConfig;
+  let catalog: ContentCatalog;
+  let inventory: InventoryService;
 
   beforeAll(async () => {
-    const config: AppConfig = {
+    config = {
       environment: "test",
       timeZone: "Asia/Shanghai",
       contentDirectory: "content",
@@ -67,21 +80,28 @@ describe.skipIf(!enabled)("reborn database integration", () => {
         password: process.env.TEST_DB_PASSWORD ?? "",
         logging: false,
       },
-      telnet: {
+      websocket: {
         host: "127.0.0.1",
         port: 3001,
-        maxLineLength: 4096,
-        maxBufferLength: 8192,
+        path: "/game",
+        allowedOrigins: [],
+        maxMessageBytes: 8192,
+        maxCommandBytes: 4096,
         commandsPerWindow: 12,
         rateLimitWindowMs: 10_000,
         idleTimeoutMs: 30_000,
+        loginTimeoutMs: 10_000,
+        maxConnections: 20,
+        maxConnectionsPerIp: 10,
+        maxPendingOutputBytes: 64 * 1024,
       },
+      operations: { host: "127.0.0.1", port: 3002 },
     };
     database = new Database(config, new AppLogger({ test: "integration" }));
     await database.connect();
     ledger = new LedgerService();
-    const catalog = new ContentLoader().load(config.contentDirectory);
-    const inventory = new InventoryService(catalog);
+    catalog = new ContentLoader().load(config.contentDirectory);
+    inventory = new InventoryService(catalog);
     equipment = new EquipmentService(catalog, inventory);
     authentication = new AuthenticationService(database, ledger, catalog);
     quests = new QuestService(catalog, ledger, inventory);
@@ -104,6 +124,7 @@ describe.skipIf(!enabled)("reborn database integration", () => {
   beforeEach(async () => {
     await database.sequelize.query("SET FOREIGN_KEY_CHECKS = 0");
     for (const table of [
+      "expedition_participants",
       "character_equipment",
       "character_martial_arts",
       "company_orders",
@@ -159,6 +180,15 @@ describe.skipIf(!enabled)("reborn database integration", () => {
     expect(identity.characterId).toBe(registered.character.id);
     expect(identity.publicId).toBe(registered.character.publicId);
     expect(identity.role).toBe("PLAYER");
+  });
+
+  it("空排行榜和空历史返回可读提示", async () => {
+    expect(await new LeaderboardService(catalog).list("expedition")).toEqual([
+      "暂无秘境排行记录。",
+    ]);
+    expect(await new LeaderboardService(catalog).history()).toEqual([
+      "暂无服务器历史记录。",
+    ]);
   });
 
   it("账本转账守恒并按 requestId 幂等", async () => {
@@ -234,6 +264,144 @@ describe.skipIf(!enabled)("reborn database integration", () => {
         );
       }),
     ).rejects.toMatchObject({ code: "SAME_ACCOUNT" });
+  });
+
+  it("两个独立执行器并发签到和购买仍保持幂等", async () => {
+    const registered = await authentication.register(
+      "concurrent_command",
+      "并发道友",
+    );
+    const registry = new CommandRegistry();
+    registerCoreCommands(registry, { config, ledger, inventory, catalog });
+    const logger = new AppLogger({ test: "concurrent-command" });
+    const leftExecutor = new CommandExecutor(registry, database, logger);
+    const rightExecutor = new CommandExecutor(registry, database, logger);
+    const session: Session = {
+      id: "concurrent-session",
+      accountId: registered.account.id,
+      characterId: registered.character.id,
+      characterName: registered.character.name,
+      publicId: registered.character.publicId,
+      role: registered.account.role,
+      connection: {
+        id: "concurrent-connection",
+        channel: "websocket",
+        remoteAddress: "integration",
+        sendText: () => undefined,
+        sendResult: () => undefined,
+        close: () => undefined,
+      },
+    };
+
+    const signResults = await Promise.all([
+      leftExecutor.execute(session, "sign"),
+      rightExecutor.execute(session, "sign"),
+    ]);
+    expect(signResults.map((result) => result?.lines.join(" ")).join(" ")).toContain(
+      "今天已经签到过",
+    );
+    expect(
+      await LedgerTransaction.count({ where: { reason: "DAILY_SIGN_IN" } }),
+    ).toBe(1);
+
+    await Promise.all([
+      leftExecutor.execute(session, "buy cloud_rice"),
+      rightExecutor.execute(session, "buy cloud_rice"),
+    ]);
+    const character = await Character.findByPk(registered.character.id);
+    expect(
+      inventory.list(character!).find((line) => line.itemId === "cloud_rice")
+        ?.quantity,
+    ).toBe(2);
+    expect(
+      await ledger.getCharacterWallet(registered.character.id, "MUNDANE"),
+    ).toMatchObject({ balance: "196400" });
+  });
+
+  it("双方同时反向转账时锁顺序稳定且账本守恒", async () => {
+    const left = await authentication.register("concurrent_left", "左行道友");
+    const right = await authentication.register("concurrent_right", "右行道友");
+    for (const [registered, requestId] of [
+      [left, "concurrent-grant-left"],
+      [right, "concurrent-grant-right"],
+    ] as const) {
+      await database.transaction(async (transaction) => {
+        const system = await ledger.getSystemWallet("MUNDANE", transaction);
+        const wallet = await ledger.getCharacterWallet(
+          registered.character.id,
+          "MUNDANE",
+          transaction,
+        );
+        await ledger.transfer(
+          {
+            fromAccountId: system.id,
+            toAccountId: wallet!.id,
+            currency: "MUNDANE",
+            amount: 10_000n,
+            reason: "CONCURRENT_GRANT",
+            requestId,
+          },
+          transaction,
+        );
+      });
+    }
+
+    await Promise.all([
+      database.transaction((transaction) =>
+        playerTransfer.transfer(
+          left.character.id,
+          right.character.publicId,
+          "1000",
+          "MUNDANE",
+          "concurrent-left-to-right",
+          transaction,
+        ),
+      ),
+      database.transaction((transaction) =>
+        playerTransfer.transfer(
+          right.character.id,
+          left.character.publicId,
+          "1000",
+          "MUNDANE",
+          "concurrent-right-to-left",
+          transaction,
+        ),
+      ),
+    ]);
+
+    expect(
+      await ledger.getCharacterWallet(left.character.id, "MUNDANE"),
+    ).toMatchObject({ balance: "10000" });
+    expect(
+      await ledger.getCharacterWallet(right.character.id, "MUNDANE"),
+    ).toMatchObject({ balance: "10000" });
+    expect(
+      (await LedgerEntry.findAll()).reduce(
+        (sum, entry) => sum + BigInt(entry.amount),
+        0n,
+      ),
+    ).toBe(0n);
+  });
+
+  it("公司创建资金不足时回滚公司、成员与投资记录", async () => {
+    const registered = await authentication.register(
+      "company_rollback",
+      "回滚道友",
+    );
+    await expect(
+      database.transaction((transaction) =>
+        company.create(
+          registered.character.id,
+          "应回滚灵业",
+          "spirit_logistics",
+          "company-rollback",
+          transaction,
+        ),
+      ),
+    ).rejects.toMatchObject({ code: "INSUFFICIENT_FUNDS" });
+    expect(await CompanyRecord.count()).toBe(0);
+    expect(await CompanyMember.count()).toBe(0);
+    expect(await CompanyInvestment.count()).toBe(0);
   });
 
   it("持久化完成探索、任务、修炼与书院闭环", async () => {
@@ -555,5 +723,75 @@ describe.skipIf(!enabled)("reborn database integration", () => {
     ).toBe(1);
     expect(await CompanyOrder.count({ where: { status: "SETTLED" } })).toBe(1);
     expect(await CompanyInvestment.count()).toBe(2);
+  });
+
+  it("小队秘境需成员确认加入并按参与者持久化分配", async () => {
+    const leader = await authentication.register("party_leader", "队长道友");
+    const member = await authentication.register("party_member", "队员道友");
+    let expeditionId = "";
+    await database.transaction(async (transaction) => {
+      await social.group(
+        leader.character.id,
+        "create",
+        ["潮汐试炼队"],
+        transaction,
+      );
+      await social.group(
+        leader.character.id,
+        "invite",
+        [member.character.publicId],
+        transaction,
+      );
+      await social.group(member.character.id, "accept", [], transaction);
+      const profiles = await CharacterProfile.findAll({
+        where: { characterId: [leader.character.id, member.character.id] },
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      for (const profile of profiles) {
+        profile.roomId = "expedition_gate";
+        await profile.save({ transaction });
+      }
+      await expedition.enter(leader.character.id, "tide_ruins", transaction);
+      const instance = await ExpeditionInstance.findOne({
+        where: { characterId: leader.character.id, status: "ACTIVE" },
+        transaction,
+      });
+      expeditionId = instance!.id;
+      instance!.seed = "party-integration-success";
+      await instance!.save({ transaction });
+      await expedition.join(member.character.id, expeditionId, transaction);
+    });
+
+    expect(
+      await ExpeditionParticipant.count({
+        where: { expeditionId, status: "ACTIVE" },
+      }),
+    ).toBe(2);
+    const exploration = await database.transaction((transaction) =>
+      expedition.explore(leader.character.id, transaction),
+    );
+    expect(exploration).toContain("完成节点");
+    const partyFight = await CombatInstance.findOne({
+      where: { challengerId: leader.character.id, type: "EXPEDITION" },
+    });
+    expect(partyFight?.snapshotData).toContain("队长道友");
+    expect(partyFight?.snapshotData).toContain("队员道友");
+    expect(
+      await combat.log(member.character.id, partyFight!.id),
+    ).not.toHaveLength(0);
+
+    const extraction = await database.transaction((transaction) =>
+      expedition.extract(leader.character.id, transaction),
+    );
+    expect(extraction).toContain("小队分配");
+    expect(
+      await ExpeditionParticipant.count({
+        where: { expeditionId, status: "EXTRACTED" },
+      }),
+    ).toBe(2);
+    expect(await expedition.status(member.character.id)).toContain(
+      "小队撤离成功",
+    );
   });
 });

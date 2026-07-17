@@ -3,7 +3,7 @@ import {
   failure,
   info,
   success,
-} from "../../transport/renderer/CommandResult.js";
+} from "../presentation/CommandResult.js";
 import type { CombatService } from "../combat/CombatService.js";
 import type { CompanyService } from "../company/CompanyService.js";
 import type { ExpeditionService } from "../expedition/ExpeditionService.js";
@@ -21,6 +21,7 @@ const aliases: Record<string, string> = {
   战术: "tactic",
   列表: "list",
   进入: "enter",
+  加入: "join",
   状态: "status",
   探索: "explore",
   撤离: "extract",
@@ -81,7 +82,7 @@ export function registerM4Commands(
     aliases: ["战斗", "战况", "cb"],
     description: "设置战术或查看战斗日志。",
     usage: "combat <tactic|log> ...",
-    mutates: true,
+    mutates: (args) => a(args[0]) === "tactic",
     async handler(c) {
       const action = a(c.args[0]);
       if (action === "tactic")
@@ -131,14 +132,24 @@ export function registerM4Commands(
     name: "expedition",
     aliases: ["秘境", "探索秘境", "ex"],
     description: "进入、探索和撤离持久化秘境。",
-    usage: "expedition <list|enter|status|explore|extract> [秘境]",
-    mutates: true,
+    usage: "expedition <list|enter|join|status|explore|extract> [秘境或实例]",
+    mutates: (args) => ["enter", "join", "explore", "extract"].includes(
+      a(args[0], "status"),
+    ),
     async handler(c) {
       const action = a(c.args[0], "status");
       if (action === "list") return info(...(await d.expedition.list()));
       if (action === "enter")
         return success(
           await d.expedition.enter(
+            c.session.characterId,
+            c.args[1] ?? "",
+            c.transaction!,
+          ),
+        );
+      if (action === "join")
+        return success(
+          await d.expedition.join(
             c.session.characterId,
             c.args[1] ?? "",
             c.transaction!,
@@ -155,7 +166,7 @@ export function registerM4Commands(
           await d.expedition.extract(c.session.characterId, c.transaction!),
         );
       return failure(
-        "用法：expedition <list|enter|status|explore|extract> [秘境]",
+        "用法：expedition <list|enter|join|status|explore|extract> [秘境或实例]",
       );
     },
   });
@@ -164,7 +175,9 @@ export function registerM4Commands(
     aliases: ["公司", "灵业", "coi"],
     description: "创建、投资和经营事务化公司。",
     usage: "company <industries|create|status|invest|order|settle|appoint> ...",
-    mutates: true,
+    mutates: (args) => ["create", "invest", "order", "settle", "appoint"].includes(
+      a(args[0], "status"),
+    ),
     async handler(c) {
       const action = a(c.args[0], "status");
       if (action === "industries") return info(...d.company.industries());

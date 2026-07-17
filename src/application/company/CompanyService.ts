@@ -12,6 +12,7 @@ import { CompanyOrder } from "../../infrastructure/database/models/CompanyOrder.
 import { CompanyRecord } from "../../infrastructure/database/models/CompanyRecord.js";
 import type { LedgerService } from "../economy/LedgerService.js";
 import type { TargetResolver } from "../social/TargetResolver.js";
+import { WalletAccount } from "../../infrastructure/database/models/WalletAccount.js";
 export class CompanyService {
   constructor(
     private readonly catalog: ContentCatalog,
@@ -292,19 +293,21 @@ export class CompanyService {
     const member = await this.membership(characterId, transaction),
       company = await CompanyRecord.findByPk(member.companyId, { transaction }),
       industry = this.catalog.findIndustry(company!.industryId),
-      wallet = await this.ledger.getOrCreateWallet(
-        "COMPANY",
-        member.companyId,
-        "MUNDANE",
+      wallet = await WalletAccount.findOne({
+        where: {
+          ownerType: "COMPANY",
+          ownerId: member.companyId,
+          currency: "MUNDANE",
+        },
         transaction,
-      ),
+      }),
       orders = await CompanyOrder.findAll({
         where: { companyId: member.companyId, status: "ACTIVE" },
         transaction,
       });
     return [
       `公司：${company!.name} / 行业：${industry?.name} / 职位：${member.role}`,
-      `公司资金：${wallet.balance}`,
+      `公司资金：${wallet?.balance ?? "账户缺失"}`,
       `进行中订单：${orders.length}`,
     ];
   }

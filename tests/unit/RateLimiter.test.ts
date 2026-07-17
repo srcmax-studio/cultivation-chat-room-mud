@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { RateLimiter } from '../../src/transport/telnet/RateLimiter.js'
+import { RateLimiter } from '../../src/adapters/inbound/shared/RateLimiter.js'
 
 describe('RateLimiter', () => {
   it('限制时间窗口内的命令数量并在窗口后恢复', () => {

@@ -46,4 +46,27 @@ describe("正式命令别名规范", () => {
       ).toBe(true);
     }
   });
+
+  it("复合命令的查询子操作不开启写事务", () => {
+    const registry = new CommandRegistry();
+    registerAllCommands(registry, {
+      core: {} as CoreCommandDependencies,
+      m2: {} as M2CommandDependencies,
+      m3: {} as M3CommandDependencies,
+      m4: {} as M4CommandDependencies,
+    });
+    const mutates = (name: string, args: string[]) => {
+      const policy = registry.get(name)!.mutates;
+      return typeof policy === "function" ? policy(args) : policy;
+    };
+
+    expect(mutates("academy", ["courses"])).toBe(false);
+    expect(mutates("academy", ["study"])).toBe(true);
+    expect(mutates("equipment", ["status"])).toBe(false);
+    expect(mutates("friend", ["list"])).toBe(false);
+    expect(mutates("group", ["members"])).toBe(false);
+    expect(mutates("combat", ["log"])).toBe(false);
+    expect(mutates("expedition", ["status"])).toBe(false);
+    expect(mutates("company", ["status"])).toBe(false);
+  });
 });

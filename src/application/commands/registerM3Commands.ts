@@ -3,7 +3,7 @@ import {
   failure,
   info,
   success,
-} from "../../transport/renderer/CommandResult.js";
+} from "../presentation/CommandResult.js";
 import { Character } from "../../infrastructure/database/models/Character.js";
 import { CharacterCultivation } from "../../infrastructure/database/models/CharacterCultivation.js";
 import type { ChatService } from "../social/ChatService.js";
@@ -202,7 +202,7 @@ export function registerM3Commands(
     aliases: ["好友", "道友", "fr"],
     description: "管理好友请求。",
     usage: "friend <add|accept|remove|list> [玩家]",
-    mutates: true,
+    mutates: (args) => action(args[0], "list") !== "list",
     async handler(c) {
       const result = await d.social.friend(
         c.session.characterId,
@@ -218,7 +218,7 @@ export function registerM3Commands(
     aliases: ["屏蔽", "黑名单", "bl"],
     description: "管理黑名单。",
     usage: "block <add|remove|list> [玩家]",
-    mutates: true,
+    mutates: (args) => action(args[0], "list") !== "list",
     async handler(c) {
       const result = await d.social.block(
         c.session.characterId,
@@ -234,7 +234,7 @@ export function registerM3Commands(
     aliases: ["结契", "契约", "ct"],
     description: "发起、处理或取消结契。",
     usage: "contract <propose|accept|reject|cancel|status> [玩家或编号]",
-    mutates: true,
+    mutates: (args) => action(args[0], "status") !== "status",
     async handler(c) {
       const result = await d.social.contract(
         c.session.characterId,
@@ -250,7 +250,9 @@ export function registerM3Commands(
     aliases: ["群组", "群", "gr"],
     description: "创建和管理玩家群组。",
     usage: "group <create|invite|accept|members|announce|appoint|leave> ...",
-    mutates: true,
+    mutates: (args) => !["status", "members"].includes(
+      action(args[0], "status"),
+    ),
     async handler(c) {
       const result = await d.social.group(
         c.session.characterId,
