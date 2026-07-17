@@ -1,7 +1,21 @@
 import { DataTypes, Model, type Sequelize } from "sequelize";
 
-export type WalletOwnerType = "CHARACTER" | "SYSTEM" | "COMPANY";
-export type Currency = "MUNDANE" | "SPIRIT_STONE";
+export type WalletOwnerType =
+  | "CHARACTER"
+  | "SYSTEM"
+  | "COMPANY"
+  | "SECT"
+  | "MARKET"
+  | "ESCROW";
+export const CURRENCIES = [
+  "MUNDANE",
+  "SPIRIT_STONE",
+  "NETWORK_CREDIT",
+  "SECT_CONTRIBUTION",
+  "MERIT",
+  "INSPIRATION",
+] as const;
+export type Currency = (typeof CURRENCIES)[number];
 
 export class WalletAccount extends Model {
   declare id: string;

@@ -15,9 +15,11 @@ import { CharacterMartialArt } from "../../infrastructure/database/models/Charac
 import { RetreatInstance } from "../../infrastructure/database/models/RetreatInstance.js";
 import { CultivationRecord } from "../../infrastructure/database/models/CultivationRecord.js";
 import { ServerHistory } from "../../infrastructure/database/models/ServerHistory.js";
+import { CharacterProgress } from "../../infrastructure/database/models/V1Models.js";
 import type { QuestService } from "../quest/QuestService.js";
 import type { WorldService } from "../world/WorldService.js";
 import type { EquipmentService } from "../inventory/EquipmentService.js";
+import type { CaveService } from "./CaveService.js";
 
 export class CultivationService {
   constructor(
@@ -25,6 +27,7 @@ export class CultivationService {
     private readonly world: WorldService,
     private readonly quests: QuestService,
     private readonly equipment?: EquipmentService,
+    private readonly caves?: CaveService,
   ) {}
 
   async ensureState(
@@ -69,7 +72,13 @@ export class CultivationService {
     const learnedMap = new Map(learned.map((item) => [item.techniqueId, item]));
     return this.catalog.techniques.map((technique) => {
       const record = learnedMap.get(technique.id);
-      return `${technique.id.padEnd(22)} ${technique.name} [${technique.path}] ${record ? `熟练度 ${record.proficiency}` : "未习得"} / 修炼效率 ×${technique.efficiency.toFixed(2)} — ${technique.description}`;
+      const kind = technique.kind ?? "PRIMARY";
+      const effect = kind === "PRIMARY"
+        ? `修炼效率 ×${technique.efficiency.toFixed(2)}`
+        : kind === "ACTIVE"
+          ? "主动术法（使用 ability 施展）"
+          : "被动能力（习得后自动生效）";
+      return `${technique.id.padEnd(22)} ${technique.name} [${technique.path}/${kind}] ${record ? `熟练度 ${record.proficiency}` : "未习得"} / ${effect} — ${technique.description}`;
     });
   }
 
@@ -213,8 +222,10 @@ export class CultivationService {
       transaction,
     });
     record.proficiency = Math.min(10_000, record.proficiency + 10);
-    state.activeTechniqueId = technique.id;
-    state.primaryPath ??= technique.path;
+    if ((technique.kind ?? "PRIMARY") === "PRIMARY") {
+      state.activeTechniqueId = technique.id;
+      state.primaryPath ??= technique.path;
+    }
     await Promise.all([
       record.save({ transaction }),
       state.save({ transaction }),
@@ -226,7 +237,8 @@ export class CultivationService {
       1,
       transaction,
     );
-    return `已研习「${technique.name}」，熟练度提升至 ${record.proficiency}。`;
+    const kind = technique.kind ?? "PRIMARY";
+    return `已研习「${technique.name}」，熟练度提升至 ${record.proficiency}${kind === "PRIMARY" ? "，并设为当前主修功法" : kind === "ACTIVE" ? "，可使用 ability use 施展" : "，被动战斗加成已生效"}。`;
   }
 
   async meditate(
@@ -267,14 +279,16 @@ export class CultivationService {
       comprehension: profile.comprehension,
       spiritualAwareness: profile.spiritualAwareness,
     });
-    const equipmentBonuses = await this.equipment?.bonuses(
-      characterId,
-      transaction,
-    );
+    const [equipmentBonuses, caveEfficiencyBps] = await Promise.all([
+      this.equipment?.bonuses(characterId, transaction),
+      this.caves?.cultivationEfficiencyBps(characterId, transaction),
+    ]);
     const equipmentEfficiencyBps =
       equipmentBonuses?.cultivationEfficiencyBps ?? 0;
+    const totalEfficiencyBps =
+      equipmentEfficiencyBps + (caveEfficiencyBps ?? 0);
     const gain =
-      (baseGain * BigInt(10_000 + equipmentEfficiencyBps)) / 10_000n;
+      (baseGain * BigInt(10_000 + totalEfficiencyBps)) / 10_000n;
     character.energy -= energyCost;
     state.cultivation = (BigInt(state.cultivation) + gain).toString();
     const attributeGain = Math.floor(minutes / 10);
@@ -299,6 +313,7 @@ export class CultivationService {
             roomId: room.id,
             aura: room.aura,
             equipmentEfficiencyBps,
+            caveEfficiencyBps: caveEfficiencyBps ?? 0,
           }),
         },
         { transaction },
@@ -418,6 +433,32 @@ export class CultivationService {
       });
     } else {
       state.cultivation = ((BigInt(state.cultivation) * 9n) / 10n).toString();
+      const [progress] = await CharacterProgress.findOrCreate({
+        where: { characterId },
+        defaults: {
+          characterId,
+          tutorialStep: 0,
+          hunger: 100,
+          spiritualPower: 100,
+          daoheartData: "{}",
+          statusEffectsData: "[]",
+          cooldownsData: "{}",
+          professionsData: "{}",
+          achievementsData: "[]",
+          lastRecoveredAt: new Date(),
+        },
+        transaction,
+      });
+      const effects = JSON.parse(progress.statusEffectsData) as Array<
+        Record<string, unknown>
+      >;
+      effects.push({
+        id: roll > 0.9 ? "inner_demon" : "meridian_injury",
+        source: instance.id,
+        expiresAt: new Date(Date.now() + 60 * 60_000).toISOString(),
+      });
+      progress.statusEffectsData = JSON.stringify(effects);
+      await progress.save({ transaction });
     }
     instance.status = succeeded ? "SUCCEEDED" : "FAILED";
     instance.outcomeData = JSON.stringify({ roll, chance: snapshot.chance });
@@ -502,11 +543,16 @@ export class CultivationService {
             comprehension: profile.comprehension,
             spiritualAwareness: profile.spiritualAwareness,
           });
+    const [equipmentBonuses, caveEfficiencyBps] = await Promise.all([
+      this.equipment?.bonuses(characterId, transaction),
+      this.caves?.cultivationEfficiencyBps(characterId, transaction),
+    ]);
     const equipmentEfficiencyBps =
-      (await this.equipment?.bonuses(characterId, transaction))
-        ?.cultivationEfficiencyBps ?? 0;
+      equipmentBonuses?.cultivationEfficiencyBps ?? 0;
+    const totalEfficiencyBps =
+      equipmentEfficiencyBps + (caveEfficiencyBps ?? 0);
     const gain =
-      (baseGain * BigInt(10_000 + equipmentEfficiencyBps)) / 10_000n;
+      (baseGain * BigInt(10_000 + totalEfficiencyBps)) / 10_000n;
     state.cultivation = (BigInt(state.cultivation) + gain).toString();
     active.status = "COMPLETED";
     active.stoppedAt = stoppedAt;
@@ -526,6 +572,7 @@ export class CultivationService {
             aura: room.aura,
             retreatId: active.id,
             equipmentEfficiencyBps,
+            caveEfficiencyBps: caveEfficiencyBps ?? 0,
           }),
         },
         { transaction },

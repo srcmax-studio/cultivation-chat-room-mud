@@ -6,6 +6,7 @@ import type { WebSocketConfig } from "../../../bootstrap/config.js";
 import type { AppLogger } from "../../../infrastructure/logging/AppLogger.js";
 import type { SessionManager } from "../../../session/SessionManager.js";
 import { ConnectionAdmission } from "../shared/ConnectionAdmission.js";
+import { ClientIpResolver } from "../shared/ClientIpResolver.js";
 import { RateLimiter } from "../shared/RateLimiter.js";
 import { WebSocketConnection } from "./WebSocketConnection.js";
 import {
@@ -18,7 +19,10 @@ export class WebSocketGateway implements AccessGateway {
   private server: Server | undefined;
   private socketServer: WebSocketServer | undefined;
   private readonly connections = new Map<string, WebSocketConnection>();
+  private readonly pendingDisconnects = new Map<string, Promise<void>>();
   private readonly admission: ConnectionAdmission;
+  private readonly clientIps: ClientIpResolver;
+  private closing = false;
 
   constructor(
     private readonly config: WebSocketConfig,
@@ -29,6 +33,7 @@ export class WebSocketGateway implements AccessGateway {
       config.maxConnections,
       config.maxConnectionsPerIp,
     );
+    this.clientIps = new ClientIpResolver(config.trustedProxies);
   }
 
   connectionCount(): number {
@@ -36,6 +41,7 @@ export class WebSocketGateway implements AccessGateway {
   }
 
   async listen(): Promise<void> {
+    this.closing = false;
     const socketServer = new WebSocketServer({
       noServer: true,
       clientTracking: false,
@@ -56,6 +62,10 @@ export class WebSocketGateway implements AccessGateway {
       );
     });
     server.on("upgrade", (request, socket, head) => {
+      if (this.closing) {
+        this.rejectUpgrade(socket, 503, "Service Unavailable");
+        return;
+      }
       const path = new URL(request.url ?? "/", "http://localhost").pathname;
       if (path !== this.config.path) {
         this.rejectUpgrade(socket, 404, "Not Found");
@@ -70,7 +80,7 @@ export class WebSocketGateway implements AccessGateway {
         this.rejectUpgrade(socket, 403, "Forbidden");
         return;
       }
-      const remoteIp = request.socket.remoteAddress ?? "unknown";
+      const remoteIp = this.clientIp(request);
       const admission = this.admission.acquire(remoteIp);
       if (!admission.accepted) {
         this.logger.warn("WebSocket 连接被资源边界拒绝。", {
@@ -94,7 +104,7 @@ export class WebSocketGateway implements AccessGateway {
         this.accept(
           socket,
           request.socket.remotePort ?? 0,
-          request.socket.remoteAddress ?? "unknown",
+          this.clientIp(request),
         );
       },
     );
@@ -116,27 +126,45 @@ export class WebSocketGateway implements AccessGateway {
   }
 
   async close(): Promise<void> {
-    for (const connection of this.connections.values()) {
+    this.closing = true;
+    const connections = [...this.connections.values()];
+    const pendingDisconnects = [...this.pendingDisconnects.values()];
+    for (const connection of connections) {
       connection.close("服务器正在安全退出。");
     }
+    const forceTimer = setTimeout(() => {
+      for (const connection of connections) connection.destroy();
+    }, 5_000);
+    forceTimer.unref();
     this.socketServer?.close();
     const server = this.server;
-    if (server?.listening) {
-      await new Promise<void>((resolve, reject) => {
-        server.close((error) => (error ? reject(error) : resolve()));
-      });
+    try {
+      if (server?.listening) {
+        await new Promise<void>((resolve, reject) => {
+          server.close((error) => (error ? reject(error) : resolve()));
+        });
+      }
+      await Promise.all(pendingDisconnects);
+    } finally {
+      clearTimeout(forceTimer);
+      this.server = undefined;
+      this.socketServer = undefined;
     }
-    this.server = undefined;
-    this.socketServer = undefined;
   }
 
   private accept(socket: WebSocket, remotePort: number, remoteIp: string): void {
     const connection = new WebSocketConnection(
       socket,
+      remoteIp,
       `${remoteIp}:${remotePort}`,
       this.config.maxPendingOutputBytes,
     );
     this.connections.set(connection.id, connection);
+    let finishDisconnect!: () => void;
+    const pendingDisconnect = new Promise<void>((resolve) => {
+      finishDisconnect = resolve;
+    });
+    this.pendingDisconnects.set(connection.id, pendingDisconnect);
     const limiter = new RateLimiter(
       this.config.commandsPerWindow,
       this.config.rateLimitWindowMs,
@@ -164,6 +192,7 @@ export class WebSocketGateway implements AccessGateway {
       connectionId: connection.id,
       remoteAddress: connection.remoteAddress,
     });
+    connection.sendHello(Math.min(this.config.idleTimeoutMs / 3, 30_000));
     this.sessions.onConnect(connection);
 
     socket.on("message", (data: RawData, isBinary: boolean) => {
@@ -179,6 +208,10 @@ export class WebSocketGateway implements AccessGateway {
           data.toString(),
           this.config.maxCommandBytes,
         );
+        if (message.type === "hello") {
+          connection.sendHello(Math.min(this.config.idleTimeoutMs / 3, 30_000));
+          return;
+        }
         if (message.type === "ping") {
           connection.sendPong(message.timestamp);
           return;
@@ -223,7 +256,17 @@ export class WebSocketGateway implements AccessGateway {
       clearTimeout(idleTimer);
       this.connections.delete(connection.id);
       this.admission.release(remoteIp);
-      void processing.finally(() => this.sessions.onDisconnect(connection.id));
+      void processing
+        .finally(() => this.sessions.onDisconnect(connection.id))
+        .catch((error) => {
+          this.logger.error("完成 WebSocket 断线清理失败。", error, {
+            connectionId: connection.id,
+          });
+        })
+        .finally(() => {
+          this.pendingDisconnects.delete(connection.id);
+          finishDisconnect();
+        });
       this.logger.info("WebSocket 客户端已断开。", {
         connectionId: connection.id,
       });
@@ -233,6 +276,13 @@ export class WebSocketGateway implements AccessGateway {
   private rejectUpgrade(socket: Duplex, status: number, reason: string): void {
     socket.end(
       `HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`,
+    );
+  }
+
+  private clientIp(request: IncomingMessage): string {
+    return this.clientIps.resolve(
+      request.socket.remoteAddress,
+      request.headers["x-forwarded-for"],
     );
   }
 }

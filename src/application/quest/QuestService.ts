@@ -100,6 +100,9 @@ export class QuestService {
     const instance = await QuestInstance.findOne({
       where: { characterId, questId: quest.id }, transaction, lock: transaction.LOCK.UPDATE,
     })
+    if (instance?.status === 'COMPLETED') {
+      return `任务「${quest.title}」已经提交，奖励不会重复发放。`
+    }
     if (! instance || instance.status !== 'READY') {
       throw new CommandError('任务尚未完成，不能提交。', 'QUEST_NOT_READY')
     }

@@ -4,6 +4,8 @@ export class PlayerGroup extends Model {
   declare name: string;
   declare ownerId: string;
   declare announcement: string;
+  declare storageData: string;
+  declare tasksData: string;
   static initialize(sequelize: Sequelize): void {
     PlayerGroup.init(
       {
@@ -22,6 +24,18 @@ export class PlayerGroup extends Model {
           type: DataTypes.TEXT,
           allowNull: false,
           defaultValue: "",
+        },
+        storageData: {
+          type: DataTypes.TEXT("long"),
+          allowNull: false,
+          defaultValue: "{}",
+          field: "storage_data",
+        },
+        tasksData: {
+          type: DataTypes.TEXT("long"),
+          allowNull: false,
+          defaultValue: "[]",
+          field: "tasks_data",
         },
       },
       { sequelize, tableName: "player_groups", underscored: true },

@@ -165,7 +165,7 @@ try {
   verify("连续 WebSocket 命令帧", framed, /pong[\s\S]*世俗货币/u);
   await run(alice, "命令元数据帮助", "help", /challenge[\s\S]*company/u);
   await run(alice, "中文帮助别名", "帮助 ping", /ping — 检查连接/u);
-  await run(alice, "内容包运行时索引", "content", /30 地点 \/ 70 物品/u);
+  await run(alice, "内容包运行时索引", "content", /30 地点 \/ 71 物品 \/ 27 功法[\s\S]*18 任务/u);
   await run(alice, "世界观词表", "lore", /九州灵网/u);
 
   await run(alice, "观察房间", "look", /长宁城·中心广场/u);
@@ -178,7 +178,7 @@ try {
   await run(alice, "任务目录", "quests", /灵网新人登记/u);
   await run(alice, "接取新人任务", "accept newcomer_path", /已接取/u);
   await run(alice, "地图移动并推进访问步骤", "go north", /九州灵网办事处/u);
-  await run(alice, "NPC 交谈并推进任务", "talk registrar", /新人先学会基础纳息/u);
+  await run(alice, "NPC 交谈并推进任务", "talk registrar", /登记员林姐[\s\S]*灵网安全训练/u);
   await run(alice, "功法目录", "techniques", /基础纳息法/u);
   await run(alice, "研习功法", "practice basic_breathing", /基础纳息法/u);
   await run(alice, "武技目录", "martialarts", /指尖灵光/u);

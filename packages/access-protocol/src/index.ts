@@ -1,16 +1,39 @@
 export const ACCESS_PROTOCOL_VERSION = 1 as const;
+export const ACCESS_PROTOCOL_MIN_VERSION = 1 as const;
+export const ACCESS_PROTOCOL_MAX_VERSION = 1 as const;
+export const SUPPORTED_ACCESS_PROTOCOL_VERSIONS = [1] as const;
+
+export interface HelloClientMessage {
+  type: "hello";
+  protocolVersion: number;
+  client?: string;
+}
 
 export interface CommandClientMessage {
   type: "command";
   command: string;
+  protocolVersion?: number;
 }
 
 export interface PingClientMessage {
   type: "ping";
   timestamp?: number;
+  protocolVersion?: number;
 }
 
-export type ClientMessage = CommandClientMessage | PingClientMessage;
+export type ClientMessage =
+  | HelloClientMessage
+  | CommandClientMessage
+  | PingClientMessage;
+
+export interface HelloServerMessage {
+  type: "hello";
+  protocolVersion: typeof ACCESS_PROTOCOL_VERSION;
+  minimumVersion: typeof ACCESS_PROTOCOL_MIN_VERSION;
+  maximumVersion: typeof ACCESS_PROTOCOL_MAX_VERSION;
+  heartbeatIntervalMs: number;
+  serverVersion: string;
+}
 
 export interface TextServerMessage {
   type: "text";
@@ -37,6 +60,7 @@ export interface ProtocolErrorServerMessage {
   protocolVersion: typeof ACCESS_PROTOCOL_VERSION;
   code: string;
   message: string;
+  retryAfterMs?: number;
 }
 
 export interface PongServerMessage {
@@ -45,8 +69,18 @@ export interface PongServerMessage {
   timestamp?: number;
 }
 
+export interface EventServerMessage {
+  type: "event";
+  protocolVersion: typeof ACCESS_PROTOCOL_VERSION;
+  event: "chat" | "world" | "combat" | "expedition" | "system";
+  text: string;
+  occurredAt: string;
+}
+
 export type ServerMessage =
+  | HelloServerMessage
   | TextServerMessage
   | CommandResultServerMessage
   | ProtocolErrorServerMessage
-  | PongServerMessage;
+  | PongServerMessage
+  | EventServerMessage;

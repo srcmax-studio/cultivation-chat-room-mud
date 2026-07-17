@@ -1,6 +1,6 @@
 import type { CommandResult } from "../presentation/CommandResult.js";
 
-export type AccessChannel = "websocket" | "discord" | "admin-web";
+export type AccessChannel = "websocket" | "telnet" | "discord" | "admin-web";
 
 /**
  * Application 层只依赖此端口，不感知 WebSocket、Discord 或浏览器对象。
@@ -9,6 +9,7 @@ export type AccessChannel = "websocket" | "discord" | "admin-web";
 export interface ClientConnection {
   readonly id: string;
   readonly channel: AccessChannel;
+  readonly remoteIp: string;
   readonly remoteAddress: string;
   sendText(message: string): void;
   sendResult(result: CommandResult): void;

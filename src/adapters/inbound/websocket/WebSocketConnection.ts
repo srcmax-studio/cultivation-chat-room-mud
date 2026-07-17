@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import WebSocket from "ws";
 import {
+  ACCESS_PROTOCOL_MAX_VERSION,
+  ACCESS_PROTOCOL_MIN_VERSION,
   ACCESS_PROTOCOL_VERSION,
   type ServerMessage,
 } from "../../../../packages/access-protocol/src/index.js";
@@ -13,9 +15,21 @@ export class WebSocketConnection implements ClientConnection {
 
   constructor(
     private readonly socket: WebSocket,
+    readonly remoteIp: string,
     readonly remoteAddress: string,
     private readonly maxPendingOutputBytes: number,
   ) {}
+
+  sendHello(heartbeatIntervalMs: number): void {
+    this.sendFrame({
+      type: "hello",
+      protocolVersion: ACCESS_PROTOCOL_VERSION,
+      minimumVersion: ACCESS_PROTOCOL_MIN_VERSION,
+      maximumVersion: ACCESS_PROTOCOL_MAX_VERSION,
+      heartbeatIntervalMs,
+      serverVersion: process.env.APP_VERSION ?? "1.0.0",
+    });
+  }
 
   sendText(text: string): void {
     this.sendFrame({
@@ -55,6 +69,10 @@ export class WebSocketConnection implements ClientConnection {
     if (this.socket.readyState === WebSocket.OPEN) {
       this.socket.close(1000, "connection_closed");
     }
+  }
+
+  destroy(): void {
+    this.socket.terminate();
   }
 
   private sendFrame(frame: ServerMessage): void {

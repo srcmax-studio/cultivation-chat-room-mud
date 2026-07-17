@@ -14,37 +14,66 @@ import type {
   LegacyAliasDefinition,
   BreakthroughEventDefinition,
   GlossaryDefinition,
+  DialogueDefinition,
+  LootTableDefinition,
+  RecipeDefinition,
+  CraftingProfessionDefinition,
+  EncounterDefinition,
+  DynamicEventDefinition,
+  WorldEventDefinition,
+  SectFacilityDefinition,
+  DaoheartEventDefinition,
+  TribulationDefinition,
+  LocalizationResourceDefinition,
+  CaveDwellingDefinition,
+  SeasonDefinition,
 } from "./ContentTypes.js";
 
 export class ContentCatalog {
-  readonly defaultRoomId: string;
-  readonly items: readonly ItemDefinitionData[];
-  readonly rooms: readonly RoomDefinition[];
-  readonly realms: readonly RealmDefinition[];
-  readonly techniques: readonly TechniqueDefinition[];
-  readonly martialArts: readonly MartialArtDefinition[];
-  readonly enemies: readonly EnemyDefinition[];
-  readonly expeditions: readonly ExpeditionDefinition[];
-  readonly companyIndustries: readonly CompanyIndustryDefinition[];
-  readonly legacyAliases: readonly LegacyAliasDefinition[];
-  readonly breakthroughEvents: readonly BreakthroughEventDefinition[];
-  readonly glossary: readonly GlossaryDefinition[];
-  readonly quests: readonly QuestDefinition[];
-  readonly academyCourses: readonly AcademyCourseDefinition[];
+  defaultRoomId: string;
+  items: readonly ItemDefinitionData[];
+  rooms: readonly RoomDefinition[];
+  realms: readonly RealmDefinition[];
+  techniques: readonly TechniqueDefinition[];
+  martialArts: readonly MartialArtDefinition[];
+  enemies: readonly EnemyDefinition[];
+  expeditions: readonly ExpeditionDefinition[];
+  companyIndustries: readonly CompanyIndustryDefinition[];
+  legacyAliases: readonly LegacyAliasDefinition[];
+  breakthroughEvents: readonly BreakthroughEventDefinition[];
+  glossary: readonly GlossaryDefinition[];
+  quests: readonly QuestDefinition[];
+  academyCourses: readonly AcademyCourseDefinition[];
+  dialogues: readonly DialogueDefinition[];
+  lootTables: readonly LootTableDefinition[];
+  recipes: readonly RecipeDefinition[];
+  craftingProfessions: readonly CraftingProfessionDefinition[];
+  encounters: readonly EncounterDefinition[];
+  dynamicEvents: readonly DynamicEventDefinition[];
+  worldEvents: readonly WorldEventDefinition[];
+  sectFacilities: readonly SectFacilityDefinition[];
+  daoheartEvents: readonly DaoheartEventDefinition[];
+  tribulations: readonly TribulationDefinition[];
+  localizations: readonly LocalizationResourceDefinition[];
+  caveDwellings: readonly CaveDwellingDefinition[];
+  seasons: readonly SeasonDefinition[];
 
-  private readonly itemMap: Map<string, ItemDefinitionData>;
-  private readonly roomMap: Map<string, RoomDefinition>;
-  private readonly realmMap: Map<string, RealmDefinition>;
-  private readonly techniqueMap: Map<string, TechniqueDefinition>;
-  private readonly martialArtMap: Map<string, MartialArtDefinition>;
-  private readonly enemyMap: Map<string, EnemyDefinition>;
-  private readonly expeditionMap: Map<string, ExpeditionDefinition>;
-  private readonly industryMap: Map<string, CompanyIndustryDefinition>;
-  private readonly questMap: Map<string, QuestDefinition>;
-  private readonly courseMap: Map<string, AcademyCourseDefinition>;
-  private readonly glossaryMap: Map<string, GlossaryDefinition>;
+  private itemMap: Map<string, ItemDefinitionData>;
+  private roomMap: Map<string, RoomDefinition>;
+  private realmMap: Map<string, RealmDefinition>;
+  private techniqueMap: Map<string, TechniqueDefinition>;
+  private martialArtMap: Map<string, MartialArtDefinition>;
+  private enemyMap: Map<string, EnemyDefinition>;
+  private expeditionMap: Map<string, ExpeditionDefinition>;
+  private industryMap: Map<string, CompanyIndustryDefinition>;
+  private questMap: Map<string, QuestDefinition>;
+  private courseMap: Map<string, AcademyCourseDefinition>;
+  private glossaryMap: Map<string, GlossaryDefinition>;
+  private recipeMap: Map<string, RecipeDefinition>;
+  private eventMap: Map<string, DynamicEventDefinition | WorldEventDefinition>;
+  private caveDwellingMap: Map<string, CaveDwellingDefinition>;
 
-  readonly loadedPacks: readonly LoadedContentPack[];
+  loadedPacks: readonly LoadedContentPack[];
 
   constructor(
     data: GameContentData,
@@ -66,6 +95,19 @@ export class ContentCatalog {
     this.glossary = data.glossary;
     this.quests = data.quests;
     this.academyCourses = data.academyCourses;
+    this.dialogues = data.dialogues ?? [];
+    this.lootTables = data.lootTables ?? [];
+    this.recipes = data.recipes ?? [];
+    this.craftingProfessions = data.craftingProfessions ?? [];
+    this.encounters = data.encounters ?? [];
+    this.dynamicEvents = data.dynamicEvents ?? [];
+    this.worldEvents = data.worldEvents ?? [];
+    this.sectFacilities = data.sectFacilities ?? [];
+    this.daoheartEvents = data.daoheartEvents ?? [];
+    this.tribulations = data.tribulations ?? [];
+    this.localizations = data.localizations ?? [];
+    this.caveDwellings = data.caveDwellings ?? [];
+    this.seasons = data.seasons ?? [];
     this.itemMap = this.indexWithNames(data.items);
     this.roomMap = this.index(data.rooms);
     this.realmMap = this.index(data.realms);
@@ -77,6 +119,9 @@ export class ContentCatalog {
     this.questMap = this.indexWithNames(data.quests, "title");
     this.courseMap = this.indexWithNames(data.academyCourses);
     this.glossaryMap = this.indexWithNames(data.glossary, "term");
+    this.recipeMap = this.indexWithNames(this.recipes);
+    this.eventMap = this.indexWithNames([...this.dynamicEvents, ...this.worldEvents]);
+    this.caveDwellingMap = this.indexWithNames(this.caveDwellings);
     this.loadedPacks = loadedPacks;
   }
 
@@ -131,6 +176,26 @@ export class ContentCatalog {
 
   findCourse(query: string): AcademyCourseDefinition | undefined {
     return this.courseMap.get(this.normalize(query));
+  }
+
+  findRecipe(query: string): RecipeDefinition | undefined {
+    return this.recipeMap.get(this.normalize(query));
+  }
+
+  findEvent(query: string): DynamicEventDefinition | WorldEventDefinition | undefined {
+    return this.eventMap.get(this.normalize(query));
+  }
+
+  findCaveDwelling(query: string): CaveDwellingDefinition | undefined {
+    return this.caveDwellingMap.get(this.normalize(query));
+  }
+
+  currentSeason(): SeasonDefinition | undefined {
+    return this.seasons.find(season => season.current);
+  }
+
+  replaceWith(next: ContentCatalog): void {
+    Object.assign(this, next);
   }
 
   findGlossary(query: string): GlossaryDefinition | undefined {

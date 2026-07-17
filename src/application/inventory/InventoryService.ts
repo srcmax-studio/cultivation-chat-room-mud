@@ -3,6 +3,8 @@ import type { ItemCategory, ItemDefinitionData } from '../../content/catalog/Con
 import { EMPTY_INVENTORY, type InventoryState } from '../../domain/inventory/InventoryState.js'
 import type { Character } from '../../infrastructure/database/models/Character.js'
 import { InventoryError } from './InventoryError.js'
+import type { Transaction } from 'sequelize'
+import { ItemInstance } from '../../infrastructure/database/models/V1Models.js'
 
 const MAX_STACK_QUANTITY = 999_999
 
@@ -13,6 +15,10 @@ export interface InventoryLine {
   quantity: number
   known: boolean
   category: ItemCategory
+  quality?: string
+  instanceId?: string
+  bound?: boolean
+  expiresAt?: Date | null
 }
 
 export class InventoryService {
@@ -47,23 +53,74 @@ export class InventoryService {
         quantity: stack.quantity,
         known: Boolean(definition),
         category: definition ? this.categoryOf(definition) : 'MATERIAL',
+        quality: definition?.quality ?? 'MUNDANE',
       }
     })
   }
 
   add(character: Character, item: ItemDefinitionData, quantity: number): void {
     this.assertQuantity(quantity)
+    if (item.unique) {
+      throw new InventoryError('唯一物品必须创建独立实例。', 'UNIQUE_ITEM_REQUIRES_INSTANCE')
+    }
     const inventory = this.parse(character.inventoryData)
+    const stackLimit = item.stackLimit ?? MAX_STACK_QUANTITY
     const stack = inventory.stacks.find(candidate => candidate.itemId === item.id)
     if (stack) {
-      if (stack.quantity + quantity > MAX_STACK_QUANTITY) {
+      if (stack.quantity + quantity > stackLimit) {
         throw new InventoryError('物品堆叠数量超过上限。', 'STACK_LIMIT')
       }
       stack.quantity += quantity
     } else {
+      if (quantity > stackLimit) {
+        throw new InventoryError('物品堆叠数量超过上限。', 'STACK_LIMIT')
+      }
       inventory.stacks.push({ itemId: item.id, quantity })
     }
     character.inventoryData = JSON.stringify(inventory)
+  }
+
+  async addUnique(
+    characterId: string,
+    item: ItemDefinitionData,
+    transaction: Transaction,
+    properties: Record<string, unknown> = {},
+  ): Promise<ItemInstance> {
+    if (!item.unique) {
+      throw new InventoryError('该物品不是唯一实例物品。', 'ITEM_NOT_UNIQUE')
+    }
+    return ItemInstance.create({
+      characterId,
+      itemId: item.id,
+      bound: item.binding === 'ON_PICKUP',
+      expiresAt: item.expiresAfterMinutes
+        ? new Date(Date.now() + item.expiresAfterMinutes * 60_000)
+        : null,
+      state: 'ACTIVE',
+      propertiesData: JSON.stringify({ quality: item.quality ?? 'MUNDANE', ...properties }),
+    }, { transaction })
+  }
+
+  async uniqueItems(characterId: string): Promise<InventoryLine[]> {
+    const instances = await ItemInstance.findAll({
+      where: { characterId, state: ['ACTIVE', 'EQUIPPED'] },
+      order: [['createdAt', 'ASC']],
+    })
+    return instances.map(instance => {
+      const definition = this.catalog.findItem(instance.itemId)
+      return {
+        itemId: instance.itemId,
+        name: definition?.name ?? `未知物品(${instance.itemId})`,
+        unit: definition?.unit ?? '件',
+        quantity: 1,
+        known: Boolean(definition),
+        category: definition ? this.categoryOf(definition) : 'MATERIAL',
+        quality: definition?.quality ?? 'MUNDANE',
+        instanceId: instance.id,
+        bound: instance.bound,
+        expiresAt: instance.expiresAt,
+      }
+    })
   }
 
   consume(character: Character, query: string, quantity: number): string {

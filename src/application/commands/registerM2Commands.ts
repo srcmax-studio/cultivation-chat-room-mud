@@ -59,11 +59,11 @@ export function registerM2Commands(registry: CommandRegistry, dependencies: M2Co
     },
   })
   registry.register({
-    name: 'interact', aliases: ['互动', '调查', 'x'], description: '与当前地点的物件互动。', usage: 'interact <对象>', mutates: false,
+    name: 'interact', aliases: ['互动', '调查', 'x'], description: '与当前地点的物件互动。', usage: 'interact <对象>', mutates: true,
     async handler(context) {
       const query = required(context.args.join(' '))
       if (! query) return failure('用法：interact <对象>')
-      return info(await dependencies.world.interact(context.session.characterId, query))
+      return info(await dependencies.world.interact(context.session.characterId, query, context.transaction!))
     },
   })
   registry.register({
@@ -140,7 +140,15 @@ export function registerM2Commands(registry: CommandRegistry, dependencies: M2Co
       const item = dependencies.catalog.findItem(query)
       if (item) return info(`${item.name} [${dependencies.inventory.categoryOf(item)}]`, item.description, `实际效果：${dependencies.inventory.describeEffect(item)}`)
       const technique = dependencies.catalog.findTechnique(query)
-      if (technique) return info(`${technique.name} [${technique.path}]`, technique.description, `实际效果：吐纳与闭关基础收益 ×${technique.efficiency.toFixed(2)}；需要境界 ${dependencies.catalog.getRealm(technique.realmRequired)?.name ?? technique.realmRequired}`)
+      if (technique) {
+        const kind = technique.kind ?? 'PRIMARY'
+        const actual = kind === 'PRIMARY'
+          ? `吐纳与闭关基础收益 ×${technique.efficiency.toFixed(2)}`
+          : kind === 'ACTIVE'
+            ? `消耗 ${technique.activation?.spiritualPowerCost} 灵力，持续 ${technique.activation?.durationMinutes} 分钟，冷却 ${technique.activation?.cooldownMinutes} 分钟；战斗加成 ${JSON.stringify(technique.combatBonuses)}`
+            : `习得后常驻战斗加成 ${JSON.stringify(technique.combatBonuses)}`
+        return info(`${technique.name} [${technique.path}/${kind}]`, technique.description, `实际效果：${actual}；需要境界 ${dependencies.catalog.getRealm(technique.realmRequired)?.name ?? technique.realmRequired}`)
+      }
       const martialArt = dependencies.catalog.findMartialArt(query)
       if (martialArt) return info(`${martialArt.name} [${martialArt.path}]`, martialArt.description, `实际效果：战斗威力 ${martialArt.power}；每次成功施展消耗 ${martialArt.energyCost} 灵力；需要境界 ${dependencies.catalog.getRealm(martialArt.realmRequired)?.name ?? martialArt.realmRequired}`)
       const realm = dependencies.catalog.getRealm(query)

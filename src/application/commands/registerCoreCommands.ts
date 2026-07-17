@@ -6,8 +6,7 @@ import type { CommandRegistry } from '../../command/CommandRegistry.js'
 import type { ContentCatalog } from '../../content/catalog/ContentCatalog.js'
 import type { AppConfig } from '../../bootstrap/config.js'
 import { Character } from '../../infrastructure/database/models/Character.js'
-import type { Currency, WalletAccount } from '../../infrastructure/database/models/WalletAccount.js'
-import { LargeCalc } from '../../util/LargeCalc.js'
+import { CURRENCIES, type Currency, type WalletAccount } from '../../infrastructure/database/models/WalletAccount.js'
 import type { LedgerService } from '../economy/LedgerService.js'
 import type { InventoryService } from '../inventory/InventoryService.js'
 import { failure, info, success } from '../presentation/CommandResult.js'
@@ -17,6 +16,14 @@ const WORK_WAIT_MINUTES = 10
 const WORK_MINIMUM = 100_000
 const WORK_MAXIMUM = 200_000
 const DAILY_REWARD = 200_000n
+const CURRENCY_LABELS: Record<Currency, string> = {
+  MUNDANE: '世俗货币',
+  SPIRIT_STONE: '灵石',
+  NETWORK_CREDIT: '灵网积分',
+  SECT_CONTRIBUTION: '宗门贡献',
+  MERIT: '功德',
+  INSPIRATION: '灵感',
+}
 
 export interface CoreCommandDependencies {
   config: AppConfig
@@ -75,7 +82,7 @@ function localDateKey(date: Date, timeZone: string): string {
 }
 
 function formatAmount(value: string | bigint): string {
-  return LargeCalc.toLocalized(typeof value === 'bigint' ? value : BigInt(value))
+  return (typeof value === 'bigint' ? value : BigInt(value)).toLocaleString('en-US')
 }
 
 export function registerCoreCommands(
@@ -133,14 +140,16 @@ export function registerCoreCommands(
     mutates: false,
     async handler(context) {
       const character = await loadCharacter(context)
-      const [mundane, spiritStone] = await Promise.all([
-        requireWallet(dependencies.ledger, character.id, 'MUNDANE'),
-        requireWallet(dependencies.ledger, character.id, 'SPIRIT_STONE'),
-      ])
+      const wallets = await Promise.all(
+        CURRENCIES.map(currency =>
+          requireWallet(dependencies.ledger, character.id, currency),
+        ),
+      )
       return info(
         `角色：${character.name}（编号 ${character.publicId}）`,
-        `世俗货币：${formatAmount(mundane.balance)}`,
-        `灵石：${formatAmount(spiritStone.balance)}`,
+        ...wallets.map(wallet =>
+          `${CURRENCY_LABELS[wallet.currency]}：${formatAmount(wallet.balance)}`,
+        ),
         `体力：${character.energy}`,
         `学识：${formatAmount(character.knowledge)}`,
         `论道星级：${character.rank}`,
@@ -156,12 +165,15 @@ export function registerCoreCommands(
     mutates: false,
     async handler(context) {
       const character = await loadCharacter(context)
-      const lines = dependencies.inventory.list(character)
+      const lines = [
+        ...dependencies.inventory.list(character),
+        ...await dependencies.inventory.uniqueItems(character.id),
+      ]
       if (! lines.length) {
         return info('背包是空的。')
       }
       return info(...lines.map(line =>
-        `${line.quantity}${line.unit} ${line.name} [${line.category}]${line.known ? '' : '（已隔离）'}`,
+        `${line.quantity}${line.unit} ${line.name} [${line.category}/${line.quality ?? 'MUNDANE'}]${line.instanceId ? ` #${line.instanceId}${line.bound ? '（绑定）' : ''}` : ''}${line.known ? '' : '（已隔离）'}`,
       ))
     },
   })

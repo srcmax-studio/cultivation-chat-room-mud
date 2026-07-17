@@ -32,6 +32,18 @@ jobs:
       DB_USER: root
       DB_PASSWORD: test-root-password
       NODE_ENV: test
+      APP_VERSION: 1.0.0
+      WS_COMMANDS_PER_WINDOW: 1000
+      WS_MAX_CONNECTIONS: 200
+      WS_MAX_CONNECTIONS_PER_IP: 200
+      TELNET_COMMANDS_PER_WINDOW: 1000
+      TELNET_MAX_CONNECTIONS: 200
+      TELNET_MAX_CONNECTIONS_PER_IP: 200
+      INTERNAL_SERVICE_TOKEN: ci-local-service-token-not-for-production
+      ADMIN_BOOTSTRAP_USERNAME: release-admin
+      ADMIN_BOOTSTRAP_PASSWORD: local-admin-password
+      AUTH_ATTEMPTS_PER_WINDOW: 1000
+      REGISTRATIONS_PER_IP_PER_DAY: 1000
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -42,9 +54,13 @@ jobs:
       - run: npm ci
       - run: npm audit --registry=https://registry.npmjs.org --audit-level=high
       - run: npm run build
+      - run: npm run check
       - run: npm run lint
       - run: npm run content:validate
-      - run: npm test
+      - name: Core and global coverage gates
+        run: npm run test:coverage
+      - name: Workspace tests
+        run: npm run test --workspaces --if-present
       - name: Start compiled application
         run: |
           node dist/src/Main.js > e2e-app.log 2>&1 &
@@ -57,14 +73,53 @@ jobs:
           done
           cat e2e-app.log
           exit 1
-      - name: WebSocket end-to-end
+      - name: Access and admin end-to-end
+        env:
+          E2E_STEP_DELAY_MS: 50
+          E2E_SKIP_RATE_LIMIT: true
         run: npm run test:e2e
+      - name: Install browser test runtime
+        run: |
+          python3 -m pip install playwright==1.55.0
+          python3 -m playwright install --with-deps chromium
+      - name: Player and admin browser end-to-end
+        run: npm run test:e2e:browser
+      - name: One hundred connection load test
+        env:
+          LOAD_CONNECTIONS: 100
+        run: npm run test:load
+      - name: Short stability run
+        env:
+          SOAK_DURATION_SECONDS: 10
+          SOAK_CLIENTS: 5
+          SOAK_TICK_MS: 500
+          SOAK_COMMAND_INTERVAL_MS: 1000
+        run: npm run test:soak
+      - name: Slow consumer backpressure
+        run: npm run test:slow-consumer
+      - name: Database interruption recovery
+        run: |
+          FAULT_DB_CONTAINER=$(docker ps --filter ancestor=mariadb:11.4 --format '{{.ID}}' | head -n 1)
+          test -n "$FAULT_DB_CONTAINER"
+          FAULT_DB_CONTAINER="$FAULT_DB_CONTAINER" npm run test:fault
+      - name: Backup and isolated restore drill
+        env:
+          DB_HOST: host.docker.internal
+          DB_PORT: 3306
+          DB_NAME: cultivation_chat_room_test
+          DB_USER: root
+          DB_PASSWORD: test-root-password
+        run: npm run backup:drill
       - name: Upload E2E application log
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: e2e-application-log
-          path: e2e-app.log
+          path: |
+            e2e-app.log
+            coverage/core/coverage-summary.json
+            coverage/global/coverage-summary.json
+            /tmp/cultivation-mud-browser-e2e
       - name: Stop E2E application
         if: always()
         run: test ! -f e2e-app.pid || kill "$(cat e2e-app.pid)" || true

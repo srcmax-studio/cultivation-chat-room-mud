@@ -11,6 +11,8 @@ import { Character } from "../../infrastructure/database/models/Character.js";
 import { CharacterCultivation } from "../../infrastructure/database/models/CharacterCultivation.js";
 import { CharacterProfile } from "../../infrastructure/database/models/CharacterProfile.js";
 import { CharacterMartialArt } from "../../infrastructure/database/models/CharacterMartialArt.js";
+import { CharacterTechnique } from "../../infrastructure/database/models/CharacterTechnique.js";
+import { CharacterProgress } from "../../infrastructure/database/models/V1Models.js";
 import {
   CombatInstance,
   type CombatType,
@@ -19,7 +21,25 @@ import { RankedProfile } from "../../infrastructure/database/models/RankedProfil
 import { ServerHistory } from "../../infrastructure/database/models/ServerHistory.js";
 import type { TargetResolver } from "../social/TargetResolver.js";
 import type { EquipmentService } from "../inventory/EquipmentService.js";
-const SEASON = "M4-S1";
+
+interface CombatTechniqueBonuses {
+  attack: number;
+  defense: number;
+  maxHealth: number;
+  spiritualPower: number;
+  speed: number;
+  skillPower: number;
+}
+
+const EMPTY_TECHNIQUE_BONUSES: CombatTechniqueBonuses = {
+  attack: 0,
+  defense: 0,
+  maxHealth: 0,
+  spiritualPower: 0,
+  speed: 0,
+  skillPower: 0,
+};
+
 export class CombatService {
   private readonly engine = new CombatEngine();
   constructor(
@@ -31,18 +51,31 @@ export class CombatService {
     characterId: string,
     transaction?: Transaction,
   ): Promise<RankedProfile> {
-    const [p] = await RankedProfile.findOrCreate({
+    const season = this.currentSeason();
+    const [p, created] = await RankedProfile.findOrCreate({
       where: { characterId },
       defaults: {
         characterId,
-        seasonId: SEASON,
-        points: 1000,
+        seasonId: season.id,
+        points: season.startingPoints,
         wins: 0,
         losses: 0,
         tactic: "BALANCED",
       },
       transaction,
     });
+    if (!created && p.seasonId !== season.id) {
+      if (transaction) {
+        await p.reload({ transaction, lock: transaction.LOCK.UPDATE });
+      }
+      if (p.seasonId !== season.id) {
+        p.seasonId = season.id;
+        p.points = season.startingPoints;
+        p.wins = 0;
+        p.losses = 0;
+        await p.save({ transaction });
+      }
+    }
     return p;
   }
   async setTactic(
@@ -65,11 +98,13 @@ export class CombatService {
     characterId: string,
     transaction: Transaction,
   ): Promise<CombatFighter> {
-    const [c, p, s, equipmentBonuses] = await Promise.all([
+    const [c, p, s, equipmentBonuses, learnedTechniques, progress] = await Promise.all([
       Character.findByPk(characterId, { transaction }),
       CharacterProfile.findByPk(characterId, { transaction }),
       CharacterCultivation.findByPk(characterId, { transaction }),
       this.equipment?.bonuses(characterId, transaction),
+      CharacterTechnique.findAll({ where: { characterId }, transaction }),
+      CharacterProgress.findByPk(characterId, { transaction }),
     ]);
     if (!c || !p || !s)
       throw new CommandError("角色战斗数据不完整。", "COMBAT_PROFILE_MISSING");
@@ -90,19 +125,56 @@ export class CombatService {
       speed: 0,
       cultivationEfficiencyBps: 0,
     };
+    const activeTechniqueIds = new Set<string>();
+    if (progress) {
+      try {
+        const statuses = JSON.parse(progress.statusEffectsData) as Array<{
+          techniqueId?: string;
+          expiresAt?: string;
+        }>;
+        const now = new Date();
+        for (const status of statuses) {
+          if (
+            status.techniqueId &&
+            (!status.expiresAt || new Date(status.expiresAt) > now)
+          ) activeTechniqueIds.add(status.techniqueId);
+        }
+      } catch {
+        activeTechniqueIds.clear();
+      }
+    }
+    const techniqueBonuses = { ...EMPTY_TECHNIQUE_BONUSES };
+    for (const learned of learnedTechniques) {
+      const technique = this.catalog.findTechnique(learned.techniqueId);
+      if (
+        !technique ||
+        (technique.kind !== "PASSIVE" &&
+          !(technique.kind === "ACTIVE" && activeTechniqueIds.has(technique.id)))
+      ) continue;
+      for (const key of Object.keys(techniqueBonuses) as Array<
+        keyof CombatTechniqueBonuses
+      >) {
+        techniqueBonuses[key] += technique.combatBonuses?.[key] ?? 0;
+      }
+    }
     return {
       id: c.id,
       name: c.name,
-      health: 100 + s.body * 10 + bonuses.maxHealth,
-      attack: 10 + s.body + c.rank * 2 + bonuses.attack,
-      spiritualPower: 10 + s.mind + bonuses.spiritualPower,
-      defense: 5 + Math.floor(s.body / 2) + bonuses.defense,
-      speed: p.agility + bonuses.speed,
+      health:
+        100 + s.body * 10 + bonuses.maxHealth + techniqueBonuses.maxHealth,
+      attack:
+        10 + s.body + c.rank * 2 + bonuses.attack + techniqueBonuses.attack,
+      spiritualPower:
+        10 + s.mind + bonuses.spiritualPower + techniqueBonuses.spiritualPower,
+      defense:
+        5 + Math.floor(s.body / 2) + bonuses.defense + techniqueBonuses.defense,
+      speed: p.agility + bonuses.speed + techniqueBonuses.speed,
       skillName: art?.name ?? "基础拳脚",
       skillPower: art
-        ? art.power + Math.floor((learnedArt?.proficiency ?? 0) / 100)
+        ? art.power + Math.floor((learnedArt?.proficiency ?? 0) / 100) + techniqueBonuses.skillPower
         : 4,
-      maxEnergy: 20 + s.mind + bonuses.spiritualPower,
+      maxEnergy:
+        20 + s.mind + bonuses.spiritualPower + techniqueBonuses.spiritualPower,
       skillEnergyCost: art?.energyCost ?? 0,
     };
   }
@@ -208,12 +280,13 @@ export class CombatService {
       this.profile(rightId, transaction),
     ]);
     if (winner) {
+      const season = this.currentSeason();
       const win = winner === leftId ? left : right,
         lose = winner === leftId ? right : left;
       win.wins += 1;
-      win.points += 25;
+      win.points += season.winPoints;
       lose.losses += 1;
-      lose.points = Math.max(0, lose.points - 20);
+      lose.points = Math.max(0, lose.points - season.lossPoints);
     }
     await Promise.all([
       left.save({ transaction }),
@@ -247,9 +320,10 @@ export class CombatService {
       throw new CommandError("战斗记录不存在。", "COMBAT_NOT_FOUND");
     return JSON.parse(row.roundLogData) as string[];
   }
-  async rank(characterId: string): Promise<string> {
-    const p = await this.profile(characterId);
-    return `赛季 ${p.seasonId}：${p.points} 分，${p.wins} 胜 ${p.losses} 负，战术 ${p.tactic}。`;
+  async rank(characterId: string, transaction?: Transaction): Promise<string> {
+    const p = await this.profile(characterId, transaction);
+    const season = this.currentSeason();
+    return `赛季 ${season.name}（${p.seasonId}）：${p.points} 分，${p.wins} 胜 ${p.losses} 负，战术 ${p.tactic}。`;
   }
   async expeditionEncounter(
     characterId: string,
@@ -372,5 +446,13 @@ export class CombatService {
       },
       transaction,
     });
+  }
+
+  private currentSeason() {
+    const season = this.catalog.currentSeason();
+    if (!season) {
+      throw new CommandError("当前没有启用的论道赛季。", "SEASON_NOT_CONFIGURED");
+    }
+    return season;
   }
 }

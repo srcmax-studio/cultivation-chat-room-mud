@@ -7,6 +7,8 @@ import { MigrationRunner } from './MigrationRunner.js'
 export class Database {
   readonly sequelize: Sequelize
   private readonly migrationRunner: MigrationRunner
+  private readonly connectAttempts: number
+  private readonly connectRetryMs: number
 
   constructor(config: AppConfig, private readonly logger: AppLogger) {
     this.sequelize = new Sequelize({
@@ -35,10 +37,25 @@ export class Database {
     })
     initializeModels(this.sequelize)
     this.migrationRunner = new MigrationRunner(this.sequelize, logger)
+    this.connectAttempts = config.database.connectAttempts ?? 30
+    this.connectRetryMs = config.database.connectRetryMs ?? 2_000
   }
 
   async connect(): Promise<void> {
-    await this.sequelize.authenticate()
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        await this.sequelize.authenticate()
+        break
+      } catch (error) {
+        if (attempt >= this.connectAttempts) throw error
+        this.logger.warn('数据库连接失败，准备重试。', {
+          attempt,
+          retryInMs: this.connectRetryMs,
+          error: error instanceof Error ? error.message : String(error),
+        })
+        await new Promise<void>(resolve => setTimeout(resolve, this.connectRetryMs))
+      }
+    }
     await this.migrationRunner.up()
   }
 

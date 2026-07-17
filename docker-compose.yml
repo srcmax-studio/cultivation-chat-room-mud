@@ -4,59 +4,182 @@ services:
     environment:
       MARIADB_DATABASE: cultivation_chat_room
       MARIADB_USER: cultivation
-      MARIADB_PASSWORD: ${DB_PASSWORD:-cultivation}
-      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-local-root-password}
-    ports:
-      - "3306:3306"
+      MARIADB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD must be set}
     volumes:
       - cultivation-mariadb:/var/lib/mysql
+    networks: [data]
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 5s
       timeout: 3s
       retries: 20
       start_period: 10s
+    restart: unless-stopped
+
+  pre-migration-backup:
+    image: mariadb:11.4
+    entrypoint: ["/bin/sh", "/opt/backup/backup-database.sh"]
+    environment:
+      DB_HOST: mariadb
+      DB_PORT: 3306
+      DB_NAME: cultivation_chat_room
+      DB_USER: root
+      DB_PASSWORD: ${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD must be set}
+      BACKUP_DIR: /backups
+      BACKUP_PREFIX: pre-migration
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+    volumes:
+      - ./scripts/backup-database.sh:/opt/backup/backup-database.sh:ro
+      - cultivation-backups:/backups
+    networks: [data]
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    restart: "no"
 
   app:
     build:
       context: .
+      target: server
     environment:
       NODE_ENV: production
-      APP_VERSION: local-compose
+      APP_VERSION: ${APP_VERSION:-1.0.0}
       DB_HOST: mariadb
       DB_PORT: 3306
       DB_NAME: cultivation_chat_room
       DB_USER: cultivation
-      DB_PASSWORD: ${DB_PASSWORD:-cultivation}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set}
+      DB_CONNECT_ATTEMPTS: 30
+      DB_CONNECT_RETRY_MS: 2000
       WS_HOST: 0.0.0.0
       WS_PORT: 3001
       WS_PATH: /game
-      WS_ALLOWED_ORIGINS: ${WS_ALLOWED_ORIGINS:-}
-      WS_MAX_CONNECTIONS: 100
-      WS_MAX_CONNECTIONS_PER_IP: 5
-      WS_LOGIN_TIMEOUT_MS: 60000
+      WS_ALLOWED_ORIGINS: ${WS_ALLOWED_ORIGINS:-http://127.0.0.1:8080}
+      WS_TRUSTED_PROXIES: ${WS_TRUSTED_PROXIES:-172.16.0.0/12}
+      WS_MAX_CONNECTIONS: ${WS_MAX_CONNECTIONS:-100}
+      WS_MAX_CONNECTIONS_PER_IP: ${WS_MAX_CONNECTIONS_PER_IP:-20}
       WS_MAX_PENDING_OUTPUT_BYTES: 262144
+      TELNET_ENABLED: ${TELNET_ENABLED:-true}
+      TELNET_HOST: 0.0.0.0
+      TELNET_PORT: 3000
+      TELNET_MAX_CONNECTIONS: ${TELNET_MAX_CONNECTIONS:-100}
+      TELNET_MAX_CONNECTIONS_PER_IP: ${TELNET_MAX_CONNECTIONS_PER_IP:-20}
+      API_ENABLED: true
+      API_HOST: 0.0.0.0
+      API_PORT: 3003
+      API_ALLOWED_ORIGINS: ${API_ALLOWED_ORIGINS:-}
+      API_TRUSTED_PROXIES: ${API_TRUSTED_PROXIES:-172.16.0.0/12}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-}
+      ADMIN_BOOTSTRAP_USERNAME: ${ADMIN_BOOTSTRAP_USERNAME:-}
+      ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD:-}
       OPS_HOST: 0.0.0.0
       OPS_PORT: 3002
+    volumes:
+      - cultivation-content:/app/content
     ports:
-      - "127.0.0.1:3001:3001"
-      - "127.0.0.1:3002:3002"
+      - "127.0.0.1:${TELNET_PUBLIC_PORT:-3000}:3000"
+      - "127.0.0.1:${OPS_PUBLIC_PORT:-3002}:3002"
+    networks: [data, public, administration, integration, operations]
     depends_on:
-      mariadb:
-        condition: service_healthy
+      pre-migration-backup:
+        condition: service_completed_successfully
     restart: unless-stopped
     healthcheck:
-      test:
-        [
-          "CMD",
-          "node",
-          "-e",
-          "fetch('http://127.0.0.1:3002/readyz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
-        ]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3002/readyz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
       interval: 10s
       timeout: 3s
       retries: 6
       start_period: 20s
 
+  player-web:
+    build:
+      context: .
+      target: player-web
+    networks: [public]
+    restart: unless-stopped
+
+  gateway:
+    image: nginxinc/nginx-unprivileged:1.27-alpine
+    volumes:
+      - ./deploy/nginx/gateway.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "127.0.0.1:${WEB_PUBLIC_PORT:-8080}:8080"
+    networks: [public]
+    depends_on:
+      app:
+        condition: service_healthy
+      player-web:
+        condition: service_healthy
+    restart: unless-stopped
+
+  admin-web:
+    profiles: ["admin"]
+    build:
+      context: .
+      target: admin-web
+    ports:
+      - "127.0.0.1:${ADMIN_PUBLIC_PORT:-8081}:8080"
+    networks: [administration]
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+
+  discord-bot:
+    profiles: ["discord"]
+    build:
+      context: .
+      target: discord-bot
+    environment:
+      DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}
+      DISCORD_APPLICATION_ID: ${DISCORD_APPLICATION_ID:-}
+      DISCORD_GUILD_ID: ${DISCORD_GUILD_ID:-}
+      GAME_INTERNAL_API_URL: http://app:3003
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-}
+      DISCORD_HEALTH_HOST: 0.0.0.0
+      DISCORD_HEALTH_PORT: 3004
+    networks: [integration]
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+
+  backup:
+    profiles: ["backup"]
+    image: mariadb:11.4
+    entrypoint: ["/bin/sh", "/opt/backup/backup-loop.sh"]
+    environment:
+      DB_HOST: mariadb
+      DB_PORT: 3306
+      DB_NAME: cultivation_chat_room
+      DB_USER: root
+      DB_PASSWORD: ${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD must be set}
+      BACKUP_DIR: /backups
+      BACKUP_PREFIX: scheduled
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+    volumes:
+      - ./scripts/backup-database.sh:/opt/backup/backup-database.sh:ro
+      - ./scripts/backup-loop.sh:/opt/backup/backup-loop.sh:ro
+      - cultivation-backups:/backups
+    networks: [data]
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   cultivation-mariadb:
+  cultivation-content:
+  cultivation-backups:
+
+networks:
+  public:
+  integration:
+  data:
+    internal: true
+  administration:
+    internal: true
+  operations:
+    internal: true

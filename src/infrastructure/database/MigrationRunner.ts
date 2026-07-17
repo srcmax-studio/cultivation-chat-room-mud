@@ -5,6 +5,9 @@ import { createM3SocialMigration } from "./migrations/003-create-m3-social.js";
 import { createM4MvpMigration } from "./migrations/004-create-m4-mvp.js";
 import { createEquipmentAndMartialArtsMigration } from "./migrations/005-create-equipment-and-martial-arts.js";
 import { createExpeditionParticipantsMigration } from "./migrations/006-create-expedition-participants.js";
+import { createV1PlatformMigration } from "./migrations/007-create-v1-platform.js";
+import { createV1IntegrationAuditMigration } from "./migrations/008-create-v1-integration-audit.js";
+import { createCavesMigration } from "./migrations/009-create-caves.js";
 import type { Migration } from "./migrations/Migration.js";
 import type { AppLogger } from "../logging/AppLogger.js";
 
@@ -20,6 +23,9 @@ export class MigrationRunner {
     createM4MvpMigration,
     createEquipmentAndMartialArtsMigration,
     createExpeditionParticipantsMigration,
+    createV1PlatformMigration,
+    createV1IntegrationAuditMigration,
+    createCavesMigration,
   ];
 
   constructor(

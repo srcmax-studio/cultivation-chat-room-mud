@@ -1,0 +1,477 @@
+import type { CommandRegistry } from "../../command/CommandRegistry.js";
+import { CommandError } from "../../command/CommandError.js";
+import type { ProgressionService } from "../progression/ProgressionService.js";
+import type { CraftingService } from "../crafting/CraftingService.js";
+import type { EventService } from "../events/EventService.js";
+import type { OrganizationService } from "../organization/OrganizationService.js";
+import type { TradeService } from "../economy/TradeService.js";
+import type { TribulationService } from "../cultivation/TribulationService.js";
+import type { DiscordBindingService } from "../integrations/DiscordBindingService.js";
+import type { AbilityService } from "../cultivation/AbilityService.js";
+import type { CaveService } from "../cultivation/CaveService.js";
+import { info, success } from "../presentation/CommandResult.js";
+
+export interface V1CommandDependencies {
+  progression: ProgressionService;
+  crafting: CraftingService;
+  events: EventService;
+  organizations: OrganizationService;
+  trade: TradeService;
+  tribulation: TribulationService;
+  discordBindings: DiscordBindingService;
+  abilities: AbilityService;
+  caves: CaveService;
+  timeZone: string;
+}
+
+const aliases: Record<string, string> = {
+  下一步: "next",
+  列表: "list",
+  查看: "read",
+  领取: "claim",
+  选择: "choose",
+  开始: "start",
+  结算: "settle",
+  贡献: "contribute",
+  发起: "offer",
+  接受: "accept",
+  拒绝: "decline",
+  出售: "sell",
+  购买: "buy",
+  取消: "cancel",
+  创建: "create",
+  邀请: "invite",
+  任命: "appoint",
+  升级: "upgrade",
+  存入: "deposit",
+  取出: "withdraw",
+  状态: "status",
+  收徒: "propose",
+  结束: "end",
+  准备: "prepare",
+  推进: "advance",
+  绑定码: "code",
+  施展: "use",
+};
+
+function action(value: string | undefined, fallback: string): string {
+  return aliases[value ?? ""] ?? value?.toLocaleLowerCase("en-US") ?? fallback;
+}
+
+function quantity(value: string | undefined): number {
+  if (!value || !/^\d+$/u.test(value)) throw new CommandError("数量必须是正整数。", "INVALID_QUANTITY");
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < 1) throw new CommandError("数量必须是正整数。", "INVALID_QUANTITY");
+  return parsed;
+}
+
+function amount(value: string | undefined): bigint {
+  if (!value || !/^\d+$/u.test(value) || BigInt(value) < 1n) {
+    throw new CommandError("金额必须是正整数。", "INVALID_AMOUNT");
+  }
+  return BigInt(value);
+}
+
+export function registerV1Commands(registry: CommandRegistry, d: V1CommandDependencies): void {
+  registry.register({
+    name: "discord",
+    aliases: ["Discord绑定", "绑定", "dc"],
+    description: "生成一次性 Discord 绑定码或查看绑定状态。",
+    usage: "discord <code|status>",
+    mutates: args => action(args[0], "status") === "code",
+    async handler(context) {
+      const operation = action(context.args[0], "status");
+      if (operation === "status") {
+        const binding = await d.discordBindings.accountBinding(context.session.accountId);
+        return info(binding
+          ? `已绑定 Discord 用户 ${binding.discordUserId}。`
+          : "尚未绑定 Discord。游戏不会要求或使用玩家恢复密钥进行绑定。");
+      }
+      if (operation === "code") {
+        const generated = await d.discordBindings.createCode(
+          context.session.accountId,
+          context.session.characterId,
+          context.transaction!,
+        );
+        return success(
+          `一次性绑定码：${generated.code}`,
+          `有效期至 ${generated.expiresAt.toLocaleString()}，仅在 Discord /绑定 命令中使用。`,
+        );
+      }
+      throw new CommandError("Discord 操作仅支持 code 或 status。", "DISCORD_ACTION_INVALID");
+    },
+  });
+
+  registry.register({
+    name: "tribulation",
+    aliases: ["渡劫", "天劫", "tb"],
+    description: "准备、推进或查看固定种子的持久化渡劫阶段。",
+    usage: "tribulation <list|prepare|status|advance> [渡劫]",
+    mutates: args => ["prepare", "advance"].includes(action(args[0], "status")),
+    async handler(context) {
+      const operation = action(context.args[0], "status");
+      if (operation === "list") return info(...d.tribulation.list());
+      if (operation === "status") return info(await d.tribulation.status(context.session.characterId));
+      if (operation === "prepare") {
+        if (!context.args[1]) throw new CommandError("请指定渡劫定义。", "TRIBULATION_REQUIRED");
+        return success(await d.tribulation.prepare(context.session.characterId, context.args[1], context.transaction!));
+      }
+      if (operation === "advance") return success(await d.tribulation.advance(context.session.characterId, context.transaction!));
+      throw new CommandError("渡劫操作无效。", "TRIBULATION_ACTION_INVALID");
+    },
+  });
+
+  registry.register({
+    name: "guide",
+    aliases: ["引导", "新手", "gui"],
+    description: "查看或推进持久化新手引导。",
+    usage: "guide [next]",
+    mutates: args => action(args[0], "status") === "next",
+    async handler(context) {
+      return info(...await d.progression.tutorial(
+        context.session.characterId,
+        action(context.args[0], "status"),
+        context.transaction,
+      ));
+    },
+  });
+
+  registry.register({
+    name: "vitals",
+    aliases: ["生息", "资源", "vt"],
+    description: "按数据库时间恢复并查看饱食、灵力与持续状态。",
+    usage: "vitals",
+    mutates: true,
+    async handler(context) {
+      return info(...await d.progression.vitals(context.session.characterId, context.transaction));
+    },
+  });
+
+  registry.register({
+    name: "ability",
+    aliases: ["术法", "神通", "abi"],
+    description: "查看已载入的主动与被动能力，或施展已习得的主动术法。",
+    usage: "ability <list|use> [术法]",
+    mutates: args => action(args[0], "list") === "use",
+    async handler(context) {
+      const operation = action(context.args[0], "list");
+      if (operation === "list") {
+        return info(...await d.abilities.list(context.session.characterId));
+      }
+      if (operation === "use") {
+        const query = context.args.slice(1).join(" ").trim();
+        if (!query) throw new CommandError("请指定要施展的术法。", "ABILITY_REQUIRED");
+        return success(await d.abilities.use(
+          context.session.characterId,
+          query,
+          context.requestId,
+          context.transaction!,
+        ));
+      }
+      throw new CommandError("术法操作仅支持 list 或 use。", "ABILITY_ACTION_INVALID");
+    },
+  });
+
+  registry.register({
+    name: "cave",
+    aliases: ["洞府", "静室", "cav"],
+    description: "查看、创建或升级账本结算的持久化洞府。",
+    usage: "cave <list|status|create|upgrade> [洞府]",
+    mutates: args => ["create", "upgrade"].includes(action(args[0], "status")),
+    async handler(context) {
+      const operation = action(context.args[0], "status");
+      if (operation === "list") return info(...d.caves.list());
+      if (operation === "status") {
+        return info(...await d.caves.status(context.session.characterId));
+      }
+      if (operation === "create") {
+        const query = context.args.slice(1).join(" ").trim();
+        if (!query) throw new CommandError("请指定洞府。", "CAVE_REQUIRED");
+        return success(await d.caves.create(
+          context.session.characterId,
+          query,
+          context.requestId,
+          context.transaction!,
+        ));
+      }
+      if (operation === "upgrade") {
+        return success(await d.caves.upgrade(
+          context.session.characterId,
+          context.requestId,
+          context.transaction!,
+        ));
+      }
+      throw new CommandError("洞府操作无效。", "CAVE_ACTION_INVALID");
+    },
+  });
+
+  registry.register({
+    name: "time",
+    aliases: ["时间", "时辰", "ti"],
+    description: "查看服务器时区、日期和昼夜状态。",
+    usage: "time",
+    mutates: false,
+    async handler() {
+      const now = new Date();
+      const hour = Number(new Intl.DateTimeFormat("en-US", {
+        timeZone: d.timeZone,
+        hour: "2-digit",
+        hourCycle: "h23",
+      }).format(now));
+      return info(
+        `服务器时间：${now.toLocaleString("zh-CN", { timeZone: d.timeZone })}`,
+        `时区：${d.timeZone} / ${hour >= 6 && hour < 18 ? "白昼" : "夜晚"}`,
+      );
+    },
+  });
+
+  registry.register({
+    name: "daoheart",
+    aliases: ["道心", "心性", "dh"],
+    description: "查看长期道心倾向或处理道心事件。",
+    usage: "daoheart [events|choose <事件> <选项>]",
+    mutates: args => action(args[0], "status") === "choose",
+    async handler(context) {
+      const operation = action(context.args[0], "status");
+      if (operation === "events") {
+        return info(...d.progression.daoheartEvents());
+      }
+      if (operation === "choose") {
+        const [, event, choice] = context.args;
+        if (!event || !choice) throw new CommandError("用法：daoheart choose <事件> <选项>", "DAOHEART_USAGE");
+        return success(await d.progression.chooseDaoheart(
+          context.session.characterId,
+          event,
+          choice,
+          context.transaction!,
+        ));
+      }
+      return info(...await d.progression.daoheart(context.session.characterId));
+    },
+  });
+
+  registry.register({
+    name: "mail",
+    aliases: ["邮件", "信箱", "ml"],
+    description: "查看邮件并幂等领取附件。",
+    usage: "mail <list|read|claim> [邮件编号]",
+    mutates: args => ["read", "claim"].includes(action(args[0], "list")),
+    async handler(context) {
+      const operation = action(context.args[0], "list");
+      if (operation === "list") return info(...await d.progression.listMail(context.session.characterId));
+      const id = context.args[1];
+      if (!id) throw new CommandError("请指定邮件编号。", "MAIL_ID_REQUIRED");
+      if (operation === "read") return info(...await d.progression.readMail(context.session.characterId, id, context.transaction!));
+      if (operation === "claim") return success(await d.progression.claimMail(
+        context.session.characterId,
+        id,
+        context.requestId,
+        context.transaction!,
+      ));
+      throw new CommandError("邮件操作仅支持 list、read、claim。", "MAIL_ACTION_INVALID");
+    },
+  });
+
+  registry.register({
+    name: "heal",
+    aliases: ["治疗", "疗伤", "hl"],
+    description: "治疗经脉损伤、走火入魔等持续状态。",
+    usage: "heal",
+    mutates: true,
+    async handler(context) {
+      return success(await d.progression.heal(context.session.characterId, context.transaction!));
+    },
+  });
+
+  registry.register({
+    name: "achievements",
+    aliases: ["成就", "功业", "ach"],
+    description: "刷新并查看持久化成就。",
+    usage: "achievements",
+    mutates: true,
+    async handler(context) {
+      return info(...await d.progression.achievements(context.session.characterId, context.transaction!));
+    },
+  });
+
+  registry.register({
+    name: "recipes",
+    aliases: ["配方", "方录", "rc"],
+    description: "查看内容包提供的生产配方。",
+    usage: "recipes",
+    mutates: false,
+    async handler() {
+      return info(...d.crafting.recipes());
+    },
+  });
+
+  registry.register({
+    name: "craft",
+    aliases: ["制造", "生产", "cr"],
+    description: "开始、查看或结算固定种子的生产任务。",
+    usage: "craft <start|status|settle> [配方]",
+    mutates: args => ["start", "settle"].includes(action(args[0], "status")),
+    async handler(context) {
+      const operation = action(context.args[0], "status");
+      if (operation === "status") return info(await d.crafting.status(context.session.characterId));
+      if (operation === "start") {
+        const recipe = context.args[1];
+        if (!recipe) throw new CommandError("请指定配方。", "RECIPE_REQUIRED");
+        return success(await d.crafting.start(context.session.characterId, recipe, context.requestId, context.transaction!));
+      }
+      if (operation === "settle") return success(await d.crafting.settle(context.session.characterId, context.transaction!));
+      throw new CommandError("生产操作仅支持 start、status、settle。", "CRAFT_ACTION_INVALID");
+    },
+  });
+
+  registry.register({
+    name: "events",
+    aliases: ["事件", "奇遇", "ev"],
+    description: "查看、触发和参与持久化动态或世界事件。",
+    usage: "events <list|start|choose|contribute> ...",
+    mutates: args => action(args[0], "list") !== "list",
+    async handler(context) {
+      const operation = action(context.args[0], "list");
+      if (operation === "list") return info(...await d.events.list(context.session.characterId));
+      if (operation === "start") {
+        if (!context.args[1]) throw new CommandError("请指定动态事件。", "EVENT_REQUIRED");
+        return success(await d.events.startDynamic(context.session.characterId, context.args[1], context.transaction!));
+      }
+      if (operation === "choose") {
+        if (!context.args[1] || !context.args[2]) throw new CommandError("用法：events choose <实例> <选项>", "EVENT_CHOICE_USAGE");
+        return success(await d.events.choose(
+          context.session.characterId,
+          context.args[1],
+          context.args[2],
+          context.requestId,
+          context.transaction!,
+        ));
+      }
+      if (operation === "contribute") {
+        if (!context.args[1]) throw new CommandError("请指定世界事件实例。", "WORLD_EVENT_REQUIRED");
+        return success(await d.events.contribute(context.session.characterId, context.args[1], context.transaction!));
+      }
+      throw new CommandError("事件操作无效。", "EVENT_ACTION_INVALID");
+    },
+  });
+
+  registry.register({
+    name: "trade",
+    aliases: ["交易", "易物", "td"],
+    description: "使用托管完成玩家物品与货币交易。",
+    usage: "trade <list|offer|accept|decline> ...",
+    mutates: args => action(args[0], "list") !== "list",
+    async handler(context) {
+      const operation = action(context.args[0], "list");
+      if (operation === "list") return info(...await d.trade.list(context.session.characterId));
+      if (operation === "offer") {
+        const [, target, item, quantityText, priceText] = context.args;
+        if (!target || !item) throw new CommandError("用法：trade offer <玩家> <物品> <数量> <价格>", "TRADE_USAGE");
+        return success(await d.trade.offer(
+          context.session.characterId,
+          target,
+          item,
+          quantity(quantityText),
+          amount(priceText),
+          context.requestId,
+          context.transaction!,
+        ));
+      }
+      const id = context.args[1];
+      if (!id) throw new CommandError("请指定交易编号。", "TRADE_ID_REQUIRED");
+      if (operation === "accept") return success(await d.trade.accept(context.session.characterId, id, context.requestId, context.transaction!));
+      if (operation === "decline") return success(await d.trade.decline(context.session.characterId, id, context.transaction!));
+      throw new CommandError("交易操作无效。", "TRADE_ACTION_INVALID");
+    },
+  });
+
+  registry.register({
+    name: "auction",
+    aliases: ["拍卖", "市场", "au"],
+    description: "使用含税费和托管的拍卖市场。",
+    usage: "auction <list|sell|buy|cancel> ...",
+    mutates: args => action(args[0], "list") !== "list",
+    async handler(context) {
+      const operation = action(context.args[0], "list");
+      if (operation === "list") return info(...await d.trade.auctionList());
+      if (operation === "sell") {
+        const [, item, quantityText, priceText] = context.args;
+        if (!item) throw new CommandError("用法：auction sell <物品> <数量> <价格>", "AUCTION_USAGE");
+        return success(await d.trade.auctionSell(
+          context.session.characterId,
+          item,
+          quantity(quantityText),
+          amount(priceText),
+          context.requestId,
+          context.transaction!,
+        ));
+      }
+      const id = context.args[1];
+      if (!id) throw new CommandError("请指定拍卖编号。", "AUCTION_ID_REQUIRED");
+      if (operation === "buy") return success(await d.trade.auctionBuy(context.session.characterId, id, context.requestId, context.transaction!));
+      if (operation === "cancel") return success(await d.trade.auctionCancel(context.session.characterId, id, context.transaction!));
+      throw new CommandError("拍卖操作无效。", "AUCTION_ACTION_INVALID");
+    },
+  });
+
+  registry.register({
+    name: "sect",
+    aliases: ["宗门", "门派", "se"],
+    description: "管理宗门成员、设施、贡献和共享仓库。",
+    usage: "sect <status|create|invite|accept|appoint|upgrade|deposit|withdraw> ...",
+    mutates: args => action(args[0], "status") !== "status",
+    async handler(context) {
+      const operation = action(context.args[0], "status");
+      if (operation === "status") return info(...await d.organizations.status(context.session.characterId));
+      if (operation === "create") {
+        if (!context.args[1]) throw new CommandError("请指定宗门名称。", "SECT_NAME_REQUIRED");
+        return success(await d.organizations.create(context.session.characterId, context.args[1], context.requestId, context.transaction!));
+      }
+      if (operation === "invite") {
+        if (!context.args[1]) throw new CommandError("请指定玩家。", "SECT_TARGET_REQUIRED");
+        return success(await d.organizations.invite(context.session.characterId, context.args[1], context.transaction!));
+      }
+      if (operation === "accept") {
+        if (!context.args[1]) throw new CommandError("请指定宗门编号。", "SECT_ID_REQUIRED");
+        return success(await d.organizations.accept(context.session.characterId, context.args[1], context.transaction!));
+      }
+      if (operation === "appoint") {
+        if (!context.args[1] || !context.args[2]) throw new CommandError("用法：sect appoint <玩家> <elder|member>", "SECT_APPOINT_USAGE");
+        return success(await d.organizations.appoint(context.session.characterId, context.args[1], context.args[2], context.transaction!));
+      }
+      if (operation === "upgrade") {
+        if (!context.args[1]) throw new CommandError("请指定设施。", "FACILITY_REQUIRED");
+        return success(await d.organizations.upgrade(context.session.characterId, context.args[1], context.requestId, context.transaction!));
+      }
+      if (operation === "deposit" || operation === "withdraw") {
+        if (!context.args[1]) throw new CommandError("请指定物品和数量。", "WAREHOUSE_USAGE");
+        return success(await d.organizations.warehouse(
+          context.session.characterId,
+          operation,
+          context.args[1],
+          quantity(context.args[2] ?? "1"),
+          context.transaction!,
+        ));
+      }
+      throw new CommandError("宗门操作无效。", "SECT_ACTION_INVALID");
+    },
+  });
+
+  registry.register({
+    name: "mentor",
+    aliases: ["师徒", "传道", "mt"],
+    description: "建立、接受、结束或查看师徒关系。",
+    usage: "mentor <propose|accept|end|list> [玩家或关系编号]",
+    mutates: args => action(args[0], "list") !== "list",
+    async handler(context) {
+      const lines = await d.organizations.mentor(
+        context.session.characterId,
+        action(context.args[0], "list"),
+        context.args[1],
+        context.requestId,
+        context.transaction!,
+      );
+      return info(...lines);
+    },
+  });
+}

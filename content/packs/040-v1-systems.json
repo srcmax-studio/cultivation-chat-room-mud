@@ -1,0 +1,489 @@
+{
+  "schemaVersion": 1,
+  "packId": "v1_systems",
+  "packVersion": "1.0.0",
+  "gameVersion": ">=1.0.0 <2.0.0",
+  "name": "v1.0 长期玩法定义",
+  "description": "生产、事件、宗门、道心、渡劫、对话、掉落和本地化的正式示例内容包。",
+  "dependencies": [
+    { "packId": "m4_mvp_world", "version": "^1.0.0" },
+    { "packId": "s3_s9_foundation", "version": "^1.0.0" }
+  ],
+  "optionalDependencies": [],
+  "loadAfter": ["changning_north"],
+  "conflicts": [],
+  "author": "SrcMax Studio",
+  "license": "All Rights Reserved",
+  "items": [
+    {
+      "id": "prototype_spirit_terminal",
+      "name": "原型灵网终端",
+      "unit": "台",
+      "price": "0",
+      "description": "独立编号的玄品终端；灵力 +12、身法 +4，拾取后绑定。",
+      "effect": { "type": "NONE" },
+      "category": "EQUIPMENT",
+      "quality": "MYSTIC",
+      "stackLimit": 1,
+      "binding": "ON_PICKUP",
+      "unique": true,
+      "purchasable": false,
+      "equipment": {
+        "slot": "ACCESSORY",
+        "bonuses": { "spiritualPower": 12, "speed": 4 }
+      }
+    }
+  ],
+  "techniques": [
+    {
+      "id": "herbal_alchemy_breath",
+      "name": "百草引灵诀",
+      "path": "ALCHEMY",
+      "realmRequired": "mortal",
+      "efficiency": 1.03,
+      "kind": "PRIMARY",
+      "description": "丹修入门功法，以草木气息校准灵识。"
+    },
+    {
+      "id": "artifact_resonance_art",
+      "name": "百炼共鸣法",
+      "path": "ARTIFACT",
+      "realmRequired": "mortal",
+      "efficiency": 1.03,
+      "kind": "PRIMARY",
+      "description": "器修入门功法，在锻造节律中温养经脉。"
+    },
+    {
+      "id": "formation_axis_method",
+      "name": "四象定轴法",
+      "path": "FORMATION",
+      "realmRequired": "mortal",
+      "efficiency": 1.02,
+      "kind": "PRIMARY",
+      "description": "阵修入门功法，借空间方位稳定吐纳。"
+    },
+    {
+      "id": "talisman_trace_method",
+      "name": "灵纹循迹法",
+      "path": "TALISMAN",
+      "realmRequired": "mortal",
+      "efficiency": 1.02,
+      "kind": "PRIMARY",
+      "description": "符修入门功法，以灵识描摹基础符纹。"
+    },
+    {
+      "id": "beast_empathy_method",
+      "name": "万灵同感篇",
+      "path": "BEAST",
+      "realmRequired": "mortal",
+      "efficiency": 1.02,
+      "kind": "PRIMARY",
+      "description": "灵兽师入门功法，训练对生灵气机的感知。"
+    },
+    {
+      "id": "ghost_lantern_method",
+      "name": "幽灯观想录",
+      "path": "GHOST",
+      "realmRequired": "mortal",
+      "efficiency": 1.01,
+      "kind": "PRIMARY",
+      "description": "鬼道研究入门功法，只用于受监管的阴灵观测。"
+    },
+    {
+      "id": "spirit_net_compiler",
+      "name": "灵网编译心法",
+      "path": "TECHNOLOGY",
+      "realmRequired": "mortal",
+      "efficiency": 1.04,
+      "kind": "PRIMARY",
+      "description": "科技修真入门功法，把吐纳周期表达为可验证的灵纹指令。"
+    },
+    {
+      "id": "thunder_focus_art",
+      "name": "掌心雷引",
+      "path": "MAGIC",
+      "realmRequired": "mortal",
+      "efficiency": 1,
+      "kind": "ACTIVE",
+      "activation": { "spiritualPowerCost": 25, "cooldownMinutes": 10, "durationMinutes": 5 },
+      "combatBonuses": { "attack": 4, "spiritualPower": 10, "skillPower": 6 },
+      "description": "消耗 25 点灵力凝聚掌心雷，持续 5 分钟；攻击 +4、术法强度 +10、武技威力 +6，冷却 10 分钟。"
+    },
+    {
+      "id": "iron_skin_guard",
+      "name": "铁衣护体",
+      "path": "BODY",
+      "realmRequired": "mortal",
+      "efficiency": 1,
+      "kind": "ACTIVE",
+      "activation": { "spiritualPowerCost": 20, "cooldownMinutes": 8, "durationMinutes": 5 },
+      "combatBonuses": { "defense": 8, "maxHealth": 20 },
+      "description": "消耗 20 点灵力强化体表，持续 5 分钟；防御 +8、生命 +20，冷却 8 分钟。"
+    },
+    {
+      "id": "wind_step_art",
+      "name": "御风步",
+      "path": "SWORD",
+      "realmRequired": "mortal",
+      "efficiency": 1,
+      "kind": "ACTIVE",
+      "activation": { "spiritualPowerCost": 15, "cooldownMinutes": 6, "durationMinutes": 4 },
+      "combatBonuses": { "speed": 8, "attack": 2 },
+      "description": "消耗 15 点灵力御风疾行，持续 4 分钟；身法 +8、攻击 +2，冷却 6 分钟。"
+    },
+    {
+      "id": "spirit_screen_art",
+      "name": "灵光屏障",
+      "path": "FORMATION",
+      "realmRequired": "mortal",
+      "efficiency": 1,
+      "kind": "ACTIVE",
+      "activation": { "spiritualPowerCost": 30, "cooldownMinutes": 12, "durationMinutes": 6 },
+      "combatBonuses": { "defense": 6, "spiritualPower": 8, "maxHealth": 12 },
+      "description": "消耗 30 点灵力展开屏障，持续 6 分钟；防御 +6、术法强度 +8、生命 +12，冷却 12 分钟。"
+    },
+    {
+      "id": "sword_heart_clarity",
+      "name": "澄明剑心",
+      "path": "SWORD",
+      "realmRequired": "mortal",
+      "efficiency": 1,
+      "kind": "PASSIVE",
+      "combatBonuses": { "attack": 3, "speed": 2, "skillPower": 2 },
+      "description": "习得后常驻生效；攻击 +3、身法 +2、武技威力 +2。"
+    },
+    {
+      "id": "quiet_spirit_guard",
+      "name": "静灵守一",
+      "path": "MAGIC",
+      "realmRequired": "mortal",
+      "efficiency": 1,
+      "kind": "PASSIVE",
+      "combatBonuses": { "defense": 3, "spiritualPower": 5 },
+      "description": "习得后常驻生效；防御 +3、术法强度 +5。"
+    },
+    {
+      "id": "tempered_body_foundation",
+      "name": "百炼筋骨",
+      "path": "BODY",
+      "realmRequired": "mortal",
+      "efficiency": 1,
+      "kind": "PASSIVE",
+      "combatBonuses": { "maxHealth": 18, "defense": 2 },
+      "description": "习得后常驻生效；生命 +18、防御 +2。"
+    },
+    {
+      "id": "formation_sense",
+      "name": "阵眼灵觉",
+      "path": "FORMATION",
+      "realmRequired": "mortal",
+      "efficiency": 1,
+      "kind": "PASSIVE",
+      "combatBonuses": { "speed": 3, "spiritualPower": 3 },
+      "description": "习得后常驻生效；身法 +3、术法强度 +3。"
+    }
+  ],
+  "quests": [
+    {
+      "id": "group_old_lane_patrol",
+      "title": "群组旧巷巡查",
+      "category": "GROUP",
+      "description": "群成员分别巡查旧巷并向陌生青年确认异常气息。",
+      "startRoom": "city_square",
+      "steps": [
+        { "id": "visit_old_lane", "type": "VISIT", "target": "old_lane", "amount": 1, "text": "抵达旧巷。" },
+        { "id": "talk_stranger", "type": "TALK", "target": "stranger", "amount": 1, "text": "与陌生青年核对灵痕。" }
+      ],
+      "rewards": { "mundane": "1000" }
+    }
+  ],
+  "dialogues": [
+    {
+      "id": "registrar_orientation",
+      "npcId": "registrar",
+      "startNodeId": "welcome",
+      "nodes": [
+        {
+          "id": "welcome",
+          "text": "林姐核对了你的登记信息，提醒你先完成灵网安全训练。",
+          "choices": [
+            {
+              "id": "accept_guidance",
+              "text": "请讲解灵网规则。",
+              "effects": [
+                { "type": "DAOHEART", "key": "ORDER", "amount": 1 }
+              ],
+              "nextNodeId": "rules"
+            },
+            {
+              "id": "explore_first",
+              "text": "我想先自己看看。",
+              "effects": [
+                { "type": "DAOHEART", "key": "FREEDOM", "amount": 1 }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "rules",
+          "text": "不要公开恢复密钥，交易前核对永久编号，遇到异常立即举报。",
+          "choices": []
+        }
+      ]
+    }
+  ],
+  "lootTables": [
+    {
+      "id": "city_anomaly_supplies",
+      "rolls": 2,
+      "entries": [
+        { "itemId": "bamboo_dew", "quantityMin": 1, "quantityMax": 2, "chance": 0.7 },
+        { "itemId": "formation_silk", "quantityMin": 1, "quantityMax": 1, "chance": 0.35 },
+        { "itemId": "rescue_flare", "quantityMin": 1, "quantityMax": 1, "chance": 0.1 }
+      ]
+    }
+  ],
+  "craftingProfessions": [
+    { "id": "alchemy", "name": "炼丹", "category": "ALCHEMY", "description": "处理药性、丹火与成丹事件。" },
+    { "id": "artifact_crafting", "name": "炼器", "category": "ARTIFACT", "description": "锻造制式法器与唯一器物。" },
+    { "id": "talisman_crafting", "name": "制符", "category": "TALISMAN", "description": "绘制一次性与持续性符箓。" },
+    { "id": "formation_crafting", "name": "阵法", "category": "FORMATION", "description": "制作阵盘并布置受控规则。" },
+    { "id": "herbalism", "name": "灵植", "category": "HERBALISM", "description": "培育和加工灵性植物。" },
+    { "id": "cooking", "name": "烹饪", "category": "COOKING", "description": "制作恢复饱食和状态的食物。" },
+    { "id": "cultivation_programming", "name": "修真编程", "category": "CULTIVATION_PROGRAMMING", "description": "将可验证的规则编译为灵网工具。" }
+  ],
+  "recipes": [
+    {
+      "id": "refine_dew_pill",
+      "name": "炼制清露丸",
+      "professionId": "alchemy",
+      "durationMinutes": 5,
+      "inputs": [{ "itemId": "bamboo_dew", "quantity": 2 }],
+      "outputs": [{ "itemId": "dew_pill", "quantity": 1 }],
+      "description": "以竹露炼制基础恢复丹药。"
+    },
+    {
+      "id": "forge_wooden_sword",
+      "name": "锻造木剑",
+      "professionId": "artifact_crafting",
+      "durationMinutes": 8,
+      "inputs": [{ "itemId": "raw_cloudwood", "quantity": 2 }],
+      "outputs": [{ "itemId": "wooden_sword", "quantity": 1 }],
+      "description": "制作标准练习木剑。"
+    },
+    {
+      "id": "draw_mist_talisman",
+      "name": "绘制雾隐符",
+      "professionId": "talisman_crafting",
+      "durationMinutes": 4,
+      "inputs": [{ "itemId": "formation_silk", "quantity": 1 }],
+      "outputs": [{ "itemId": "mist_talisman", "quantity": 1 }],
+      "description": "在阵丝上绘制雾隐灵纹。"
+    },
+    {
+      "id": "assemble_spirit_compass",
+      "name": "组装灵气罗盘",
+      "professionId": "formation_crafting",
+      "durationMinutes": 10,
+      "inputs": [
+        { "itemId": "formation_silk", "quantity": 1 },
+        { "itemId": "reef_iron", "quantity": 1 }
+      ],
+      "outputs": [{ "itemId": "spirit_compass", "quantity": 1 }],
+      "description": "组合基础探测阵与承载材料。"
+    },
+    {
+      "id": "prepare_herb_cake",
+      "name": "制作草木糕",
+      "professionId": "herbalism",
+      "durationMinutes": 3,
+      "inputs": [{ "itemId": "bamboo_dew", "quantity": 1 }],
+      "outputs": [{ "itemId": "herb_cake", "quantity": 1 }],
+      "description": "将灵露制成便携草木糕。"
+    },
+    {
+      "id": "cook_rice_box",
+      "name": "烹制便当",
+      "professionId": "cooking",
+      "durationMinutes": 3,
+      "inputs": [
+        { "itemId": "bread", "quantity": 1 },
+        { "itemId": "chicken", "quantity": 1 }
+      ],
+      "outputs": [{ "itemId": "rice_box", "quantity": 1 }],
+      "description": "制作适合短途探索的便当。"
+    },
+    {
+      "id": "compile_insight_scroll",
+      "name": "编译灵感卷",
+      "professionId": "cultivation_programming",
+      "durationMinutes": 6,
+      "inputs": [{ "itemId": "lecture_notes_yunxiu", "quantity": 1 }],
+      "outputs": [{ "itemId": "insight_scroll", "quantity": 1 }],
+      "description": "将课程笔记编译为可复习的灵纹卷。"
+    },
+    {
+      "id": "compile_spirit_terminal",
+      "name": "编译原型灵网终端",
+      "professionId": "cultivation_programming",
+      "durationMinutes": 20,
+      "inputs": [
+        { "itemId": "raw_cloudsteel", "quantity": 2 },
+        { "itemId": "storm_glass", "quantity": 1 }
+      ],
+      "outputs": [{ "itemId": "prototype_spirit_terminal", "quantity": 1 }],
+      "description": "生成具有独立实例编号、绑定状态和制造快照的灵网终端。"
+    }
+  ],
+  "encounters": [
+    {
+      "id": "city_anomaly_patrol",
+      "name": "城市异常巡查",
+      "enemyIds": ["mist_crab", "tide_wraith"],
+      "lootTableId": "city_anomaly_supplies",
+      "realmRequired": "mortal",
+      "description": "管理局发布的低风险联合巡查。"
+    }
+  ],
+  "dynamicEvents": [
+    {
+      "id": "old_lane_spirit_trace",
+      "name": "旧巷灵痕",
+      "scope": "CHARACTER",
+      "trigger": { "roomId": "old_lane", "activeTime": "NIGHT", "chance": 0.4 },
+      "durationMinutes": 30,
+      "choices": [
+        {
+          "id": "investigate",
+          "text": "谨慎调查灵痕。",
+          "effects": [
+            { "type": "DAOHEART", "key": "TRUTH", "amount": 2 },
+            { "type": "ITEM", "key": "bamboo_dew", "amount": 1 }
+          ]
+        },
+        {
+          "id": "report",
+          "text": "上报管理局。",
+          "effects": [
+            { "type": "DAOHEART", "key": "ORDER", "amount": 2 },
+            { "type": "RESOURCE", "key": "NETWORK_CREDIT", "amount": "10" }
+          ]
+        }
+      ],
+      "description": "夜间旧巷偶尔出现的微弱阴气痕迹。"
+    }
+  ],
+  "worldEvents": [
+    {
+      "id": "nine_provinces_aura_tide",
+      "name": "九州灵潮",
+      "durationMinutes": 120,
+      "phases": [
+        { "id": "warning", "name": "灵潮预警", "startsAfterMinutes": 0, "description": "管理局发布灵气波动预警。" },
+        { "id": "surge", "name": "灵潮高峰", "startsAfterMinutes": 30, "description": "各地灵气浓度进入高峰。" },
+        { "id": "settlement", "name": "余波结算", "startsAfterMinutes": 100, "description": "各组织统计贡献并处理余波。" }
+      ],
+      "rewards": { "spiritStone": "20" },
+      "description": "服务器级周期事件，参与探索和生产可以积累贡献。"
+    }
+  ],
+  "sectFacilities": [
+    {
+      "id": "scripture_hall",
+      "name": "藏经阁",
+      "maxLevel": 3,
+      "costs": [
+        { "level": 1, "currency": "SECT_CONTRIBUTION", "amount": "100" },
+        { "level": 2, "currency": "SECT_CONTRIBUTION", "amount": "500" },
+        { "level": 3, "currency": "SECT_CONTRIBUTION", "amount": "1500" }
+      ],
+      "effects": [{ "type": "RESOURCE", "key": "CULTIVATION_EFFICIENCY_BPS", "amount": 100 }],
+      "description": "提升宗门成员研习效率。"
+    },
+    {
+      "id": "spirit_field",
+      "name": "灵田",
+      "maxLevel": 3,
+      "costs": [{ "level": 1, "currency": "SECT_CONTRIBUTION", "amount": "100" }],
+      "effects": [{ "type": "ITEM", "key": "bamboo_dew", "amount": 1 }],
+      "description": "为宗门生产订单提供基础灵植。"
+    }
+  ],
+  "daoheartEvents": [
+    {
+      "id": "lost_spirit_stone_choice",
+      "name": "遗失的灵石袋",
+      "choices": [
+        { "id": "return", "text": "寻找失主。", "tendencies": { "BENEVOLENCE": 2, "ORDER": 1 } },
+        { "id": "research", "text": "记录气息后上交。", "tendencies": { "TRUTH": 2, "ORDER": 1 } },
+        { "id": "keep", "text": "暂时留下。", "tendencies": { "COMMERCE": 1, "VICTORY": 1 } }
+      ],
+      "description": "用于长期积累道心倾向的城市事件。"
+    }
+  ],
+  "tribulations": [
+    {
+      "id": "foundation_core_tribulation",
+      "name": "凝丹三劫",
+      "fromRealmId": "foundation",
+      "toRealmId": "golden_core",
+      "phases": [
+        { "id": "body", "type": "BODY", "difficulty": 40 },
+        { "id": "inner_demon", "type": "INNER_DEMON", "difficulty": 50 },
+        { "id": "lightning", "type": "LIGHTNING", "difficulty": 60 }
+      ],
+      "preparationItems": ["core_mirror", "dew_pill"],
+      "description": "筑台圆满后的持久化高阶突破事件。"
+    }
+  ],
+  "caveDwellings": [
+    {
+      "id": "cloud_rest_chamber",
+      "name": "云栖静室",
+      "realmRequired": "mortal",
+      "levels": [
+        {
+          "level": 1,
+          "name": "聚气静室",
+          "cost": { "currency": "MUNDANE", "amount": "20000" },
+          "cultivationEfficiencyBps": 200
+        },
+        {
+          "level": 2,
+          "name": "引脉洞室",
+          "cost": { "currency": "MUNDANE", "amount": "100000" },
+          "cultivationEfficiencyBps": 500
+        },
+        {
+          "level": 3,
+          "name": "小型灵府",
+          "cost": { "currency": "MUNDANE", "amount": "250000" },
+          "cultivationEfficiencyBps": 900
+        }
+      ],
+      "description": "管理局登记的个人修炼空间，等级越高，吐纳与闭关收益越高。"
+    }
+  ],
+  "seasons": [
+    {
+      "id": "v1_opening_season",
+      "name": "灵网初启",
+      "current": true,
+      "startingPoints": 1000,
+      "winPoints": 25,
+      "lossPoints": 20,
+      "description": "v1.0.0 首个论道赛季；切换当前赛季后，角色排位资料会在首次访问时重置。"
+    }
+  ],
+  "localizations": [
+    {
+      "id": "v1_zh_cn",
+      "locale": "zh-CN",
+      "messages": {
+        "event.nine_provinces_aura_tide.name": "九州灵潮",
+        "profession.cultivation_programming.name": "修真编程",
+        "facility.scripture_hall.name": "藏经阁"
+      }
+    }
+  ]
+}

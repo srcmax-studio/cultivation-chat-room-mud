@@ -13,7 +13,10 @@ export class LeaderboardService {
   }
   async list(type: string): Promise<string[]> {
     if (type === "rank") {
+      const season = this.catalog.currentSeason();
+      if (!season) return ["当前没有启用的论道赛季。"];
       const rows = await RankedProfile.findAll({
+        where: { seasonId: season.id },
         order: [["points", "DESC"]],
         limit: 10,
       });

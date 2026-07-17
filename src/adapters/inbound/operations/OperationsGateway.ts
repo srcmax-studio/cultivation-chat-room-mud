@@ -6,6 +6,7 @@ export interface OperationsState {
   isReady(): boolean;
   databaseReady(): Promise<boolean>;
   connectionCounts(): Readonly<Record<string, number>>;
+  commandMetrics(): readonly string[];
 }
 
 /** 仅暴露协议无关的健康与 Prometheus 文本指标，不承载游戏业务。 */
@@ -65,7 +66,7 @@ export class OperationsGateway {
     }
     if (path === "/metrics") {
       const memory = process.memoryUsage();
-      const version = process.env.APP_VERSION ?? "0.1.0";
+      const version = process.env.APP_VERSION ?? "1.0.0";
       const counts = this.state.connectionCounts();
       const totalConnections = Object.values(counts).reduce(
         (total, count) => total + count,
@@ -94,6 +95,7 @@ export class OperationsGateway {
         "# HELP process_resident_memory_bytes Resident memory size in bytes.",
         "# TYPE process_resident_memory_bytes gauge",
         `process_resident_memory_bytes ${memory.rss}`,
+        ...this.state.commandMetrics(),
         "",
       ].join("\n");
       response.writeHead(200, { "content-type": "text/plain; version=0.0.4" });

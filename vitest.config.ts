@@ -4,5 +4,18 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     exclude: ['dist/**', 'node_modules/**'],
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'json-summary', 'html'],
+      reportsDirectory: 'coverage/core',
+      include: ['src/application/**/*.ts', 'src/domain/**/*.ts'],
+      exclude: ['src/application/commands/**', 'src/application/ports/**', 'src/application/presentation/**'],
+      thresholds: {
+        lines: 80,
+        functions: 80,
+        statements: 80,
+        branches: 75,
+      },
+    },
   },
 })

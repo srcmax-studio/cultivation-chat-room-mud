@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -20,12 +20,14 @@ describe("ContentLoader", () => {
   it("加载并索引 M2 内容目录", () => {
     const catalog = new ContentLoader().load("content");
     expect(catalog.rooms).toHaveLength(30);
-    expect(catalog.items).toHaveLength(70);
+    expect(catalog.items).toHaveLength(71);
     expect(catalog.martialArts).toHaveLength(15);
+    expect(catalog.techniques).toHaveLength(27);
     expect(catalog.loadedPacks.map((pack) => pack.id)).toEqual([
       "changning_north",
       "m4_mvp_world",
       "s3_s9_foundation",
+      "v1_systems",
     ]);
     expect(catalog.getRoom("market")?.exits).toContainEqual({
       direction: "north",
@@ -48,6 +50,9 @@ describe("ContentLoader", () => {
       catalog.findBreakthroughEvent("foundation", "golden_core")?.successText,
     ).toContain("凝丹");
     expect(catalog.findItem("云纹木剑")?.equipment?.bonuses.attack).toBe(8);
+    expect(catalog.findTechnique("掌心雷引")?.kind).toBe("ACTIVE");
+    expect(catalog.findCaveDwelling("云栖静室")?.levels).toHaveLength(3);
+    expect(catalog.currentSeason()?.id).toBe("v1_opening_season");
   });
 
   it("已发布道具和装备的描述包含实际效果数值", () => {
@@ -136,5 +141,156 @@ describe("ContentLoader", () => {
     expect(() => new ContentLoader().load(directory)).toThrow(
       ContentValidationError,
     );
+  });
+
+  it("按版本依赖确定性排序并拒绝缺失、循环、冲突和校验值错误", () => {
+    const base = JSON.parse(
+      readFileSync("content/game-content.json", "utf8"),
+    ) as GameContentData;
+    const foundation: ContentPackData = {
+      schemaVersion: 1,
+      packId: "foundation_pack",
+      packVersion: "1.2.0",
+      gameVersion: ">=1.0.0 <2.0.0",
+      name: "基础包",
+    };
+    const extension: ContentPackData = {
+      schemaVersion: 1,
+      packId: "extension_pack",
+      packVersion: "2.0.0",
+      name: "扩展包",
+      dependencies: [{ packId: "foundation_pack", version: "^1.0.0" }],
+    };
+    const catalog = new ContentLoader().loadData(base, [extension, foundation]);
+    expect(catalog.loadedPacks.map(pack => pack.id)).toEqual([
+      "foundation_pack",
+      "extension_pack",
+    ]);
+    expect(catalog.loadedPacks[0]?.checksum).toMatch(/^sha256:[0-9a-f]{64}$/u);
+
+    expect(() =>
+      new ContentLoader().loadData(base, [extension]),
+    ).toThrow(/缺少依赖/u);
+    expect(() =>
+      new ContentLoader().loadData(base, [
+        { ...foundation, dependencies: [{ packId: "extension_pack", version: "*" }] },
+        extension,
+      ]),
+    ).toThrow(/循环/u);
+    expect(() =>
+      new ContentLoader().loadData(base, [
+        foundation,
+        { ...extension, conflicts: [{ packId: "foundation_pack" }] },
+      ]),
+    ).toThrow(/冲突/u);
+    expect(() =>
+      new ContentLoader().loadData(base, [{ ...foundation, checksum: "sha256:deadbeef" }]),
+    ).toThrow(/校验值不匹配/u);
+  });
+
+  it("加载声明 contentFiles 的目录内容包", () => {
+    const directory = mkdtempSync(join(tmpdir(), "mud-directory-pack-"));
+    directories.push(directory);
+    cpSync("content/packs", join(directory, "packs"), { recursive: true });
+    mkdirSync(join(directory, "packs", "directory_pack"), { recursive: true });
+    writeFileSync(
+      join(directory, "game-content.json"),
+      readFileSync("content/game-content.json", "utf8"),
+    );
+    writeFileSync(
+      join(directory, "packs", "directory_pack", "manifest.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        packId: "directory_pack",
+        packVersion: "1.0.0",
+        gameVersion: "^1.0.0",
+        name: "目录包",
+        contentFiles: ["items.json"],
+      }),
+    );
+    writeFileSync(
+      join(directory, "packs", "directory_pack", "items.json"),
+      JSON.stringify({
+        items: [{
+          id: "directory_item",
+          name: "目录灵果",
+          unit: "枚",
+          price: "1",
+          description: "恢复 1 点体力。",
+          effect: { type: "ENERGY", amount: 1 },
+        }],
+      }),
+    );
+    const catalog = new ContentLoader().load(directory);
+    expect(catalog.findItem("目录灵果")?.id).toBe("directory_item");
+  });
+
+  it("校验主动被动术法、洞府等级和唯一当前赛季", () => {
+    const base = JSON.parse(
+      readFileSync("content/game-content.json", "utf8"),
+    ) as GameContentData;
+    expect(() =>
+      new ContentLoader().loadData(base, [{
+        schemaVersion: 1,
+        packId: "invalid_ability",
+        name: "损坏术法包",
+        techniques: [{
+          id: "broken_active",
+          name: "损坏主动术法",
+          path: "MAGIC",
+          realmRequired: "mortal",
+          efficiency: 1,
+          kind: "ACTIVE",
+          combatBonuses: { attack: 1 },
+          description: "缺少激活规则。",
+        }],
+      }]),
+    ).toThrow(/功法 broken_active/u);
+    expect(() =>
+      new ContentLoader().loadData(base, [{
+        schemaVersion: 1,
+        packId: "invalid_cave",
+        name: "损坏洞府包",
+        caveDwellings: [{
+          id: "broken_cave",
+          name: "损坏洞府",
+          realmRequired: "mortal",
+          levels: [{
+            level: 2,
+            name: "跳级洞府",
+            cost: { currency: "MUNDANE", amount: "1" },
+            cultivationEfficiencyBps: 1,
+          }],
+          description: "等级不连续。",
+        }],
+      }]),
+    ).toThrow(/洞府 broken_cave/u);
+    expect(() =>
+      new ContentLoader().loadData(base, [{
+        schemaVersion: 1,
+        packId: "invalid_seasons",
+        name: "损坏赛季包",
+        seasons: [
+          {
+            id: "season_a",
+            name: "甲赛季",
+            current: true,
+            startingPoints: 1000,
+            winPoints: 25,
+            lossPoints: 20,
+            description: "甲。",
+          },
+          {
+            id: "season_b",
+            name: "乙赛季",
+            current: true,
+            startingPoints: 1000,
+            winPoints: 25,
+            lossPoints: 20,
+            description: "乙。",
+          },
+        ],
+      }]),
+    ).toThrow(/只能有一个当前定义/u);
   });
 });

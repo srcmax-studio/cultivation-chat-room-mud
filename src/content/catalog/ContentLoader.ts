@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, resolve, sep } from "node:path";
 import { ContentCatalog } from "./ContentCatalog.js";
 import { ContentComposer } from "./ContentComposer.js";
 import { ContentValidationError } from "./ContentValidationError.js";
@@ -8,6 +8,7 @@ import type {
   GameContentData,
   QuestStepDefinition,
 } from "./ContentTypes.js";
+import { ContentPackResolver } from "./ContentPackResolver.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -55,30 +56,43 @@ function validateStepTarget(
 }
 
 export class ContentLoader {
-  load(directory: string): ContentCatalog {
-    const file = join(directory, "game-content.json");
-    const data = this.validateShape(this.readJson(file));
+  load(
+    directory: string,
+    options: { enabledPackIds?: ReadonlySet<string>; gameVersion?: string } = {},
+  ): ContentCatalog {
+    const data = this.readBase(directory);
+    const packs = this.readPacks(directory);
+    const enabled = options.enabledPackIds
+      ? packs.filter(pack => options.enabledPackIds!.has(pack.packId))
+      : packs;
+    return this.loadData(data, enabled, {
+      enforceReleaseQuotas: true,
+      gameVersion: options.gameVersion,
+    });
+  }
+
+  readBase(directory: string): GameContentData {
+    return this.validateShape(this.readJson(join(directory, "game-content.json")));
+  }
+
+  readPacks(directory: string): ContentPackData[] {
     const packDirectory = join(directory, "packs");
-    const packs = existsSync(packDirectory)
-      ? readdirSync(packDirectory)
-          .filter((name) => name.endsWith(".json"))
-          .sort((left, right) => left.localeCompare(right, "en-US"))
-          .map((name) =>
-            this.validatePackShape(this.readJson(join(packDirectory, name))),
-          )
-      : [];
-    return this.loadData(data, packs, { enforceReleaseQuotas: true });
+    return existsSync(packDirectory) ? this.readPackDirectory(packDirectory) : [];
   }
 
   /** 直接导入内存数据结构；适合测试、编辑器、插件和未来管理后台。 */
   loadData(
     data: GameContentData,
     packs: readonly ContentPackData[] = [],
-    options: { enforceReleaseQuotas?: boolean } = {},
+    options: { enforceReleaseQuotas?: boolean; gameVersion?: string } = {},
   ): ContentCatalog {
     const base = this.validateShape(data);
     const validatedPacks = packs.map((pack) => this.validatePackShape(pack));
-    const composed = new ContentComposer().compose(base, validatedPacks);
+    const orderedPacks = new ContentPackResolver().resolve(
+      validatedPacks,
+      options.gameVersion ?? "1.0.0",
+    );
+    const composed = new ContentComposer().compose(base, orderedPacks);
     const validated = this.validateShape(composed.data);
     this.validateReferences(validated, options.enforceReleaseQuotas ?? false);
     return new ContentCatalog(validated, composed.packs);
@@ -92,6 +106,45 @@ export class ContentLoader {
         `无法读取 ${file}：${error instanceof Error ? error.message : String(error)}`,
       ]);
     }
+  }
+
+  private readPackDirectory(directory: string): ContentPackData[] {
+    return readdirSync(directory)
+      .sort((left, right) => left.localeCompare(right, "en-US"))
+      .flatMap(name => {
+        const path = join(directory, name);
+        if (statSync(path).isDirectory()) return [this.readDirectoryPack(path)];
+        if (name.endsWith(".json")) {
+          return [this.validatePackShape(this.readJson(path))];
+        }
+        return [];
+      });
+  }
+
+  private readDirectoryPack(directory: string): ContentPackData {
+    const manifest = this.readJson(join(directory, "manifest.json"));
+    if (!isRecord(manifest) || !Array.isArray(manifest.contentFiles)) {
+      throw new ContentValidationError([
+        `目录内容包 ${directory} 的 manifest.json 必须声明 contentFiles。`,
+      ]);
+    }
+    const merged: Record<string, unknown> = { ...manifest };
+    for (const file of manifest.contentFiles.map(String)) {
+      const target = resolve(directory, file);
+      const root = `${resolve(directory)}${sep}`;
+      if (!target.startsWith(root)) {
+        throw new ContentValidationError([`内容文件不得离开内容包目录：${file}`]);
+      }
+      const content = this.readJson(target);
+      if (!isRecord(content)) {
+        throw new ContentValidationError([`内容文件必须是 JSON 对象：${file}`]);
+      }
+      for (const [key, value] of Object.entries(content)) {
+        if (!Array.isArray(value)) continue;
+        merged[key] = [...((merged[key] as unknown[] | undefined) ?? []), ...value];
+      }
+    }
+    return this.validatePackShape(merged);
   }
 
   private validatePackShape(raw: unknown): ContentPackData {
@@ -122,10 +175,37 @@ export class ContentLoader {
       "legacyAliases",
       "breakthroughEvents",
       "glossary",
+      "dialogues",
+      "lootTables",
+      "recipes",
+      "craftingProfessions",
+      "encounters",
+      "dynamicEvents",
+      "worldEvents",
+      "sectFacilities",
+      "daoheartEvents",
+      "tribulations",
+      "localizations",
+      "caveDwellings",
+      "seasons",
     ]) {
       if (raw[key] !== undefined && !Array.isArray(raw[key])) {
         throw new ContentValidationError([
           `内容包 ${raw.packId} 的 ${key} 必须是数组。`,
+        ]);
+      }
+    }
+    for (const key of ["dependencies", "optionalDependencies", "conflicts", "loadAfter", "contentFiles"]) {
+      if (raw[key] !== undefined && !Array.isArray(raw[key])) {
+        throw new ContentValidationError([
+          `内容包 ${raw.packId} 的 ${key} 必须是数组。`,
+        ]);
+      }
+    }
+    for (const key of ["packVersion", "gameVersion", "author", "license", "checksum"]) {
+      if (raw[key] !== undefined && typeof raw[key] !== "string") {
+        throw new ContentValidationError([
+          `内容包 ${raw.packId} 的 ${key} 必须是字符串。`,
         ]);
       }
     }
@@ -155,6 +235,24 @@ export class ContentLoader {
       if (!Array.isArray(raw[key])) {
         problems.push(`${key} 必须是数组。`);
       }
+    }
+    for (const key of [
+      "dialogues",
+      "lootTables",
+      "recipes",
+      "craftingProfessions",
+      "encounters",
+      "dynamicEvents",
+      "worldEvents",
+      "sectFacilities",
+      "daoheartEvents",
+      "tribulations",
+      "localizations",
+      "caveDwellings",
+      "seasons",
+    ]) {
+      if (raw[key] === undefined) raw[key] = [];
+      else if (!Array.isArray(raw[key])) problems.push(`${key} 必须是数组。`);
     }
     if (typeof raw.defaultRoomId !== "string") {
       problems.push("defaultRoomId 必须是字符串。");
@@ -230,6 +328,9 @@ export class ContentLoader {
       }
     }
     for (const technique of data.techniques) {
+      const kind = technique.kind ?? "PRIMARY";
+      const activation = technique.activation;
+      const bonuses = technique.combatBonuses;
       if (
         !isRecord(technique) ||
         ![
@@ -238,8 +339,15 @@ export class ContentLoader {
           technique.realmRequired,
           technique.description,
         ].every((value) => typeof value === "string") ||
-        !["SWORD", "BODY", "MAGIC"].includes(String(technique.path)) ||
-        typeof technique.efficiency !== "number"
+        !["SWORD", "BODY", "MAGIC", "ALCHEMY", "ARTIFACT", "FORMATION", "TALISMAN", "BEAST", "GHOST", "TECHNOLOGY"].includes(String(technique.path)) ||
+        !["PRIMARY", "ACTIVE", "PASSIVE"].includes(kind) ||
+        typeof technique.efficiency !== "number" ||
+        (activation !== undefined &&
+          (!isRecord(activation) ||
+            typeof activation.spiritualPowerCost !== "number" ||
+            typeof activation.cooldownMinutes !== "number" ||
+            typeof activation.durationMinutes !== "number")) ||
+        (bonuses !== undefined && !isRecord(bonuses))
       ) {
         problems.push("techniques 中存在字段不完整的功法。");
       }
@@ -253,7 +361,7 @@ export class ContentLoader {
           martialArt.realmRequired,
           martialArt.description,
         ].every((value) => typeof value === "string") ||
-        !["SWORD", "BODY", "MAGIC"].includes(String(martialArt.path)) ||
+        !["SWORD", "BODY", "MAGIC", "ALCHEMY", "ARTIFACT", "FORMATION", "TALISMAN", "BEAST", "GHOST", "TECHNOLOGY"].includes(String(martialArt.path)) ||
         typeof martialArt.energyCost !== "number" ||
         typeof martialArt.power !== "number"
       ) {
@@ -374,14 +482,14 @@ export class ContentLoader {
         typeof quest.id !== "string" ||
         typeof quest.title !== "string" ||
         typeof quest.description !== "string" ||
-        !["NORMAL", "LONG"].includes(String(quest.category)) ||
+        !["NORMAL", "LONG", "BRANCH", "GROUP", "SECT", "PRODUCTION", "DAILY", "WEEKLY", "WORLD"].includes(String(quest.category)) ||
         !Array.isArray(quest.steps) ||
         !isRecord(quest.rewards) ||
         !quest.steps.every(
           (step) =>
             isRecord(step) &&
             typeof step.id === "string" &&
-            ["VISIT", "TALK", "PRACTICE", "MEDITATE"].includes(
+            ["VISIT", "TALK", "PRACTICE", "MEDITATE", "INTERACT", "CRAFT", "COMBAT", "CHOOSE", "EVENT"].includes(
               String(step.type),
             ) &&
             typeof step.amount === "number" &&
@@ -404,6 +512,77 @@ export class ContentLoader {
       ) {
         problems.push("academyCourses 中存在字段不完整的课程。");
       }
+    }
+    for (const [section, entries] of Object.entries({
+      dialogues: data.dialogues ?? [],
+      lootTables: data.lootTables ?? [],
+      recipes: data.recipes ?? [],
+      craftingProfessions: data.craftingProfessions ?? [],
+      encounters: data.encounters ?? [],
+      dynamicEvents: data.dynamicEvents ?? [],
+      worldEvents: data.worldEvents ?? [],
+      sectFacilities: data.sectFacilities ?? [],
+      daoheartEvents: data.daoheartEvents ?? [],
+      tribulations: data.tribulations ?? [],
+      localizations: data.localizations ?? [],
+      caveDwellings: data.caveDwellings ?? [],
+      seasons: data.seasons ?? [],
+    })) {
+      if (!entries.every(entry => isRecord(entry) && typeof entry.id === "string")) {
+        problems.push(`${section} 中存在缺少 ID 的定义。`);
+      }
+    }
+    for (const recipe of data.recipes ?? []) {
+      if (
+        typeof recipe.name !== "string" ||
+        typeof recipe.professionId !== "string" ||
+        typeof recipe.description !== "string" ||
+        !Number.isSafeInteger(recipe.durationMinutes) ||
+        !Array.isArray(recipe.inputs) ||
+        !Array.isArray(recipe.outputs)
+      ) problems.push(`配方 ${recipe.id} 的字段不完整。`);
+    }
+    for (const event of data.dynamicEvents ?? []) {
+      if (
+        typeof event.name !== "string" ||
+        typeof event.description !== "string" ||
+        !isRecord(event.trigger) ||
+        !Array.isArray(event.choices)
+      ) problems.push(`动态事件 ${event.id} 的字段不完整。`);
+    }
+    for (const event of data.worldEvents ?? []) {
+      if (
+        typeof event.name !== "string" ||
+        typeof event.description !== "string" ||
+        !Array.isArray(event.phases)
+      ) problems.push(`世界事件 ${event.id} 的字段不完整。`);
+    }
+    for (const cave of data.caveDwellings ?? []) {
+      if (
+        typeof cave.name !== "string" ||
+        typeof cave.realmRequired !== "string" ||
+        typeof cave.description !== "string" ||
+        !Array.isArray(cave.levels) ||
+        !cave.levels.every(level =>
+          isRecord(level) &&
+          typeof level.name === "string" &&
+          typeof level.level === "number" &&
+          isRecord(level.cost) &&
+          typeof level.cost.currency === "string" &&
+          typeof level.cost.amount === "string" &&
+          typeof level.cultivationEfficiencyBps === "number",
+        )
+      ) problems.push(`洞府 ${cave.id} 的字段不完整。`);
+    }
+    for (const season of data.seasons ?? []) {
+      if (
+        typeof season.name !== "string" ||
+        typeof season.description !== "string" ||
+        typeof season.current !== "boolean" ||
+        ![season.startingPoints, season.winPoints, season.lossPoints].every(
+          value => typeof value === "number",
+        )
+      ) problems.push(`赛季 ${season.id} 的字段不完整。`);
     }
     if (problems.length) {
       throw new ContentValidationError(problems);
@@ -428,6 +607,32 @@ export class ContentLoader {
     uniqueIds("academyCourses", data.academyCourses, problems);
     uniqueIds("breakthroughEvents", data.breakthroughEvents, problems);
     uniqueIds("glossary", data.glossary, problems);
+    const dialogues = data.dialogues ?? [];
+    const lootTables = data.lootTables ?? [];
+    const recipes = data.recipes ?? [];
+    const professions = data.craftingProfessions ?? [];
+    const encounters = data.encounters ?? [];
+    const dynamicEvents = data.dynamicEvents ?? [];
+    const worldEvents = data.worldEvents ?? [];
+    const facilities = data.sectFacilities ?? [];
+    const daoheartEvents = data.daoheartEvents ?? [];
+    const tribulations = data.tribulations ?? [];
+    const localizations = data.localizations ?? [];
+    const caveDwellings = data.caveDwellings ?? [];
+    const seasons = data.seasons ?? [];
+    uniqueIds("dialogues", dialogues, problems);
+    const lootTableIds = uniqueIds("lootTables", lootTables, problems);
+    uniqueIds("recipes", recipes, problems);
+    const professionIds = uniqueIds("craftingProfessions", professions, problems);
+    uniqueIds("encounters", encounters, problems);
+    uniqueIds("dynamicEvents", dynamicEvents, problems);
+    uniqueIds("worldEvents", worldEvents, problems);
+    uniqueIds("sectFacilities", facilities, problems);
+    uniqueIds("daoheartEvents", daoheartEvents, problems);
+    uniqueIds("tribulations", tribulations, problems);
+    uniqueIds("localizations", localizations, problems);
+    uniqueIds("caveDwellings", caveDwellings, problems);
+    uniqueIds("seasons", seasons, problems);
     const courseIds = new Set(data.academyCourses.map((course) => course.id));
 
     const npcIds = new Set(
@@ -516,7 +721,31 @@ export class ContentLoader {
       realmOrders.add(realm.order);
     }
     for (const technique of data.techniques) {
-      if (!realmIds.has(technique.realmRequired) || technique.efficiency <= 0) {
+      const kind = technique.kind ?? "PRIMARY";
+      const bonusValues = Object.values(technique.combatBonuses ?? {});
+      const bonusesValid =
+        bonusValues.length > 0 &&
+        bonusValues.every(value =>
+          typeof value === "number" &&
+          Number.isSafeInteger(value) &&
+          value >= 0,
+        );
+      const activation = technique.activation;
+      const activationValid =
+        activation !== undefined &&
+        Number.isSafeInteger(activation.spiritualPowerCost) &&
+        activation.spiritualPowerCost > 0 &&
+        Number.isSafeInteger(activation.cooldownMinutes) &&
+        activation.cooldownMinutes > 0 &&
+        Number.isSafeInteger(activation.durationMinutes) &&
+        activation.durationMinutes > 0;
+      if (
+        !realmIds.has(technique.realmRequired) ||
+        technique.efficiency <= 0 ||
+        (kind === "ACTIVE" && (!activationValid || !bonusesValid)) ||
+        (kind === "PASSIVE" && (activation !== undefined || !bonusesValid)) ||
+        (kind === "PRIMARY" && activation !== undefined)
+      ) {
         problems.push(`功法 ${technique.id} 的境界引用或效率无效。`);
       }
     }
@@ -653,6 +882,129 @@ export class ContentLoader {
         }
       }
     }
+    for (const dialogue of dialogues) {
+      const nodeIds = uniqueIds(`dialogue:${dialogue.id}:nodes`, dialogue.nodes ?? [], problems);
+      if (!npcIds.has(dialogue.npcId) || !nodeIds.has(dialogue.startNodeId)) {
+        problems.push(`对话 ${dialogue.id} 的 NPC 或起始节点不存在。`);
+      }
+      for (const node of dialogue.nodes ?? []) {
+        uniqueIds(`dialogue:${dialogue.id}:node:${node.id}:choices`, node.choices ?? [], problems);
+        for (const choice of node.choices ?? []) {
+          if (choice.nextNodeId && !nodeIds.has(choice.nextNodeId)) {
+            problems.push(`对话 ${dialogue.id} 的后续节点不存在：${choice.nextNodeId}`);
+          }
+        }
+      }
+    }
+    for (const table of lootTables) {
+      if (
+        !Number.isSafeInteger(table.rolls) ||
+        table.rolls < 1 ||
+        !Array.isArray(table.entries) ||
+        table.entries.some(entry =>
+          !itemIds.has(entry.itemId) ||
+          entry.quantityMin < 1 ||
+          entry.quantityMax < entry.quantityMin ||
+          entry.chance < 0 ||
+          entry.chance > 1,
+        )
+      ) problems.push(`掉落表 ${table.id} 的引用或数值无效。`);
+    }
+    for (const recipe of recipes) {
+      const ingredients = [...recipe.inputs, ...recipe.outputs];
+      if (
+        !professionIds.has(recipe.professionId) ||
+        recipe.durationMinutes < 1 ||
+        !recipe.outputs.length ||
+        ingredients.some(entry => !itemIds.has(entry.itemId) || entry.quantity < 1) ||
+        (recipe.toolItemId !== undefined && !itemIds.has(recipe.toolItemId))
+      ) problems.push(`配方 ${recipe.id} 的职业、物品或时长无效。`);
+    }
+    for (const encounter of encounters) {
+      if (
+        !realmIds.has(encounter.realmRequired) ||
+        !encounter.enemyIds.length ||
+        encounter.enemyIds.some(enemyId => !enemyIds.has(enemyId)) ||
+        (encounter.lootTableId && !lootTableIds.has(encounter.lootTableId))
+      ) problems.push(`战斗遭遇 ${encounter.id} 的引用无效。`);
+    }
+    for (const event of dynamicEvents) {
+      if (
+        event.durationMinutes < 1 ||
+        event.trigger.chance < 0 ||
+        event.trigger.chance > 1 ||
+        (event.trigger.roomId && !roomIds.has(event.trigger.roomId)) ||
+        !event.choices.length
+      ) problems.push(`动态事件 ${event.id} 的触发条件或选项无效。`);
+    }
+    for (const event of worldEvents) {
+      if (
+        event.durationMinutes < 1 ||
+        !event.phases.length ||
+        event.phases.some(phase => phase.startsAfterMinutes < 0)
+      ) problems.push(`世界事件 ${event.id} 的时长或阶段无效。`);
+    }
+    const supportedCurrencies = new Set([
+      "MUNDANE",
+      "SPIRIT_STONE",
+      "NETWORK_CREDIT",
+      "SECT_CONTRIBUTION",
+      "MERIT",
+      "INSPIRATION",
+    ]);
+    for (const cave of caveDwellings) {
+      const levels = [...cave.levels].sort((left, right) => left.level - right.level);
+      if (
+        !realmIds.has(cave.realmRequired) ||
+        !levels.length ||
+        levels.some((level, index) =>
+          level.level !== index + 1 ||
+          !supportedCurrencies.has(level.cost.currency) ||
+          !/^\d+$/u.test(level.cost.amount) ||
+          BigInt(level.cost.amount) < 1n ||
+          !Number.isSafeInteger(level.cultivationEfficiencyBps) ||
+          level.cultivationEfficiencyBps < 0,
+        )
+      ) problems.push(`洞府 ${cave.id} 的境界、等级、成本或效果无效。`);
+    }
+    const currentSeasons = seasons.filter(season => season.current);
+    if (
+      (seasons.length > 0 && currentSeasons.length !== 1) ||
+      seasons.some(season =>
+        !Number.isSafeInteger(season.startingPoints) ||
+        season.startingPoints < 0 ||
+        !Number.isSafeInteger(season.winPoints) ||
+        season.winPoints < 1 ||
+        !Number.isSafeInteger(season.lossPoints) ||
+        season.lossPoints < 0,
+      )
+    ) problems.push("赛季必须且只能有一个当前定义，积分规则必须是有效整数。");
+    for (const facility of facilities) {
+      if (
+        facility.maxLevel < 1 ||
+        facility.costs.some(cost =>
+          cost.level < 1 ||
+          !supportedCurrencies.has(cost.currency) ||
+          !/^\d+$/u.test(cost.amount),
+        )
+      ) problems.push(`宗门设施 ${facility.id} 的等级或成本无效。`);
+    }
+    for (const event of daoheartEvents) {
+      if (!event.choices.length) problems.push(`道心事件 ${event.id} 没有选项。`);
+    }
+    for (const tribulation of tribulations) {
+      if (
+        !realmIds.has(tribulation.fromRealmId) ||
+        !realmIds.has(tribulation.toRealmId) ||
+        !tribulation.phases.length ||
+        (tribulation.preparationItems ?? []).some(itemId => !itemIds.has(itemId))
+      ) problems.push(`渡劫 ${tribulation.id} 的境界、阶段或物品引用无效。`);
+    }
+    for (const localization of localizations) {
+      if (!localization.locale || !isRecord(localization.messages)) {
+        problems.push(`本地化资源 ${localization.id} 无效。`);
+      }
+    }
     if (data.items.length < 20) {
       problems.push(
         `M2 至少需要 20 种物品，当前只有 ${data.items.length} 种。`,
@@ -677,9 +1029,11 @@ export class ContentLoader {
         data.quests.filter((quest) => quest.category === "NORMAL").length <
           10 ||
         data.quests.filter((quest) => quest.category === "LONG").length < 3 ||
-        data.expeditions.length < 1)
+        data.expeditions.length < 1 ||
+        caveDwellings.length < 1 ||
+        currentSeasons.length !== 1)
     ) {
-      problems.push("M4 地图、物品、功法、任务或秘境内容配额未达标。");
+      problems.push("v1.0 地图、物品、功法、任务、秘境、洞府或赛季内容配额未达标。");
     }
     if (problems.length) {
       throw new ContentValidationError(problems);

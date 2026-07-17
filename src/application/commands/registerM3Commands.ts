@@ -11,12 +11,14 @@ import type { ModerationService } from "../social/ModerationService.js";
 import type { PlayerTransferService } from "../social/PlayerTransferService.js";
 import type { SocialService } from "../social/SocialService.js";
 import type { TargetResolver } from "../social/TargetResolver.js";
+import type { GroupResourceService } from "../social/GroupResourceService.js";
 export interface M3CommandDependencies {
   chat: ChatService;
   social: SocialService;
   transfer: PlayerTransferService;
   moderation: ModerationService;
   targets: TargetResolver;
+  groupResources: GroupResourceService;
 }
 const actionAliases: Record<string, string> = {
   添加: "add",
@@ -38,6 +40,12 @@ const actionAliases: Record<string, string> = {
   城市: "city",
   附近: "nearby",
   群组: "group",
+  仓库: "storage",
+  存入: "deposit",
+  取出: "withdraw",
+  群任务: "tasks",
+  开启任务: "task-start",
+  领取贡献: "task-claim",
   禁言: "mute",
   封禁: "ban",
   解除禁言: "unmute",
@@ -249,14 +257,40 @@ export function registerM3Commands(
     name: "group",
     aliases: ["群组", "群", "gr"],
     description: "创建和管理玩家群组。",
-    usage: "group <create|invite|accept|members|announce|appoint|leave> ...",
-    mutates: (args) => !["status", "members"].includes(
+    usage: "group <create|invite|accept|members|announce|appoint|leave|storage|deposit|withdraw|tasks|task-start|task-claim> ...",
+    mutates: (args) => !["status", "members", "storage", "tasks"].includes(
       action(args[0], "status"),
     ),
     async handler(c) {
+      const operation = action(c.args[0], "status");
+      if (operation === "storage") {
+        return info(...await d.groupResources.storage(c.session.characterId));
+      }
+      if (operation === "deposit" || operation === "withdraw") {
+        const quantity = Number(c.args[2] ?? "1");
+        if (!c.args[1] || !Number.isSafeInteger(quantity) || quantity < 1) {
+          return failure("用法：group deposit|withdraw <物品> [数量]");
+        }
+        return success(await d.groupResources.transferItem(
+          c.session.characterId,
+          operation,
+          c.args[1],
+          quantity,
+          c.transaction!,
+        ));
+      }
+      if (operation === "tasks") {
+        return info(...await d.groupResources.taskList(c.session.characterId));
+      }
+      if (operation === "task-start" || operation === "task-claim") {
+        if (!c.args[1]) return failure("请指定群任务。");
+        return success(operation === "task-start"
+          ? await d.groupResources.startTask(c.session.characterId, c.args[1], c.transaction!)
+          : await d.groupResources.claimTask(c.session.characterId, c.args[1], c.requestId, c.transaction!));
+      }
       const result = await d.social.group(
         c.session.characterId,
-        action(c.args[0], "status"),
+        operation,
         c.args.slice(1),
         c.transaction!,
       );

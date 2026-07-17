@@ -103,9 +103,9 @@ export function registerM4Commands(
     aliases: ["论道", "排位", "rk"],
     description: "查看论道赛季积分。",
     usage: "rank",
-    mutates: false,
+    mutates: true,
     async handler(c) {
-      return info(await d.combat.rank(c.session.characterId));
+      return info(await d.combat.rank(c.session.characterId, c.transaction!));
     },
   });
   r.register({

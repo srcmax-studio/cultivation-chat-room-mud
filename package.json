@@ -1,35 +1,61 @@
 {
   "name": "cultivation-chat-room",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "packageManager": "npm@11.6.2",
   "engines": {
     "node": ">=22 <23",
     "npm": ">=10"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "check": "tsc -p tsconfig.json --noEmit",
+    "build": "npm run build:server && npm run build --workspaces --if-present",
+    "build:server": "tsc -p tsconfig.json",
+    "check": "npm run check:server && npm run check --workspaces --if-present",
+    "check:server": "tsc -p tsconfig.json --noEmit",
+    "content": "tsx src/content/contentCli.ts",
     "content:validate": "tsx src/content/validateContent.ts",
+    "content:list": "tsx src/content/contentCli.ts list",
     "dev": "tsx src/Main.ts",
-    "lint": "eslint src packages resources tests",
+    "lint": "eslint src packages tests \"apps/*/src/**/*.{ts,tsx}\" --no-error-on-unmatched-pattern",
     "start": "node dist/src/Main.js",
-    "test": "vitest run",
-    "test:e2e": "node --import tsx tests/e2e/websocket-smoke.ts",
+    "test": "npm run test:server && npm run test --workspaces --if-present",
+    "test:server": "vitest run",
+    "test:coverage": "npm run test:coverage:core && npm run test:coverage:global",
+    "test:coverage:core": "vitest run --coverage",
+    "test:coverage:global": "vitest run --coverage --config vitest.global.config.ts",
+    "test:e2e": "npm run test:e2e:websocket && npm run test:e2e:telnet && npm run test:e2e:contracts && npm run test:e2e:admin",
+    "test:e2e:websocket": "node --import tsx tests/e2e/websocket-smoke.ts",
+    "test:e2e:telnet": "node --import tsx tests/e2e/telnet-smoke.ts",
+    "test:e2e:contracts": "node --import tsx tests/e2e/access-contract.ts",
+    "test:e2e:admin": "node --import tsx tests/e2e/admin-api.ts",
+    "test:e2e:browser": "bash scripts/browser-e2e.sh",
+    "test:load": "node --import tsx tests/load/connections.ts",
+    "test:slow-consumer": "node --import tsx tests/load/slow-consumer.ts",
+    "test:soak": "node --import tsx tests/load/soak.ts",
+    "test:fault": "node --import tsx tests/load/fault-injection.ts",
+    "test:restart": "node --import tsx tests/load/process-restart.ts",
+    "backup:drill": "bash scripts/backup-restore-drill.sh",
     "verify:local": "bash scripts/full-local-test.sh",
     "test:watch": "vitest"
   },
   "dependencies": {
     "dotenv": "16.6.1",
     "mariadb": "3.5.3",
+    "semver": "7.7.2",
     "sequelize": "6.37.8",
     "ws": "8.21.0"
   },
   "devDependencies": {
     "@eslint/js": "9.39.1",
     "@types/node": "22.19.1",
+    "@types/semver": "7.7.1",
     "@types/ws": "8.18.1",
+    "@vitest/coverage-v8": "4.1.10",
     "eslint": "9.39.1",
     "tsx": "4.23.1",
     "typescript": "5.9.3",
@@ -37,6 +63,7 @@
     "vitest": "4.1.10"
   },
   "overrides": {
-    "dottie": "2.0.7"
+    "dottie": "2.0.7",
+    "uuid": "11.1.1"
   }
 }

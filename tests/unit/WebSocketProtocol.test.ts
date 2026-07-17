@@ -15,6 +15,12 @@ describe("WebSocket 接入协议", () => {
       type: "ping",
       timestamp: 42,
     });
+    expect(
+      parseClientMessage(
+        '{"type":"hello","protocolVersion":1,"client":"test"}',
+        64,
+      ),
+    ).toEqual({ type: "hello", protocolVersion: 1, client: "test" });
   });
 
   it("拒绝无效 JSON、未知消息和超长命令", () => {
@@ -24,6 +30,9 @@ describe("WebSocket 接入协议", () => {
     expect(() => parseClientMessage('{"type":"unknown"}', 64)).toThrow(
       "仅支持 command 和 ping 消息",
     );
+    expect(() =>
+      parseClientMessage('{"type":"hello","protocolVersion":99}', 64),
+    ).toThrowError(/不受支持/u);
     expect(() =>
       parseClientMessage(
         JSON.stringify({ type: "command", command: "长".repeat(30) }),

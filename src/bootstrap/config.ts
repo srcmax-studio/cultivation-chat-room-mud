@@ -9,6 +9,8 @@ export interface DatabaseConfig {
   username: string
   password: string
   logging: boolean
+  connectAttempts?: number
+  connectRetryMs?: number
 }
 
 export interface WebSocketConfig {
@@ -16,6 +18,7 @@ export interface WebSocketConfig {
   port: number
   path: string
   allowedOrigins: string[]
+  trustedProxies: string[]
   maxMessageBytes: number
   maxCommandBytes: number
   commandsPerWindow: number
@@ -25,6 +28,40 @@ export interface WebSocketConfig {
   maxConnections: number
   maxConnectionsPerIp: number
   maxPendingOutputBytes: number
+}
+
+export interface TelnetConfig {
+  enabled: boolean
+  host: string
+  port: number
+  ansi: boolean
+  maxLineBytes: number
+  commandsPerWindow: number
+  rateLimitWindowMs: number
+  idleTimeoutMs: number
+  loginTimeoutMs: number
+  maxConnections: number
+  maxConnectionsPerIp: number
+  maxPendingOutputBytes: number
+}
+
+export interface ApiConfig {
+  enabled: boolean
+  host: string
+  port: number
+  allowedOrigins: string[]
+  trustedProxies: string[]
+  maxBodyBytes: number
+  serviceToken: string
+  bootstrapUsername: string
+  bootstrapPassword: string
+  adminSessionHours: number
+}
+
+export interface SecurityConfig {
+  authenticationAttemptsPerWindow: number
+  authenticationWindowMs: number
+  registrationsPerIpPerDay: number
 }
 
 export interface OperationsConfig {
@@ -38,6 +75,9 @@ export interface AppConfig {
   contentDirectory: string
   database: DatabaseConfig
   websocket: WebSocketConfig
+  telnet: TelnetConfig
+  api: ApiConfig
+  security: SecurityConfig
   operations: OperationsConfig
 }
 
@@ -60,6 +100,21 @@ function environment(): Environment {
     throw new Error('NODE_ENV 仅支持 development、test 或 production。')
   }
   return value
+}
+
+function boolean(name: string, fallback: boolean): boolean {
+  const raw = process.env[name]
+  if (raw === undefined || raw === '') return fallback
+  if (raw === 'true') return true
+  if (raw === 'false') return false
+  throw new Error(`${name} 仅支持 true 或 false。`)
+}
+
+function list(name: string): string[] {
+  return (process.env[name] ?? '')
+    .split(',')
+    .map(value => value.trim())
+    .filter(Boolean)
 }
 
 export function loadConfig(): AppConfig {
@@ -95,15 +150,17 @@ export function loadConfig(): AppConfig {
       username,
       password,
       logging: process.env.DB_LOGGING === 'true',
+      connectAttempts: integer('DB_CONNECT_ATTEMPTS', 30),
+      connectRetryMs: integer('DB_CONNECT_RETRY_MS', 2000, 100),
     },
     websocket: {
       host: process.env.WS_HOST ?? '127.0.0.1',
       port: integer('WS_PORT', 3001),
       path: websocketPath,
       allowedOrigins: (process.env.WS_ALLOWED_ORIGINS ?? '')
-        .split(',')
-        .map(origin => origin.trim())
-        .filter(Boolean),
+        ? list('WS_ALLOWED_ORIGINS')
+        : [],
+      trustedProxies: list('WS_TRUSTED_PROXIES'),
       maxMessageBytes: integer('WS_MAX_MESSAGE_BYTES', 8192),
       maxCommandBytes: integer('WS_MAX_COMMAND_BYTES', 4096),
       commandsPerWindow: integer('WS_COMMANDS_PER_WINDOW', 12),
@@ -113,6 +170,37 @@ export function loadConfig(): AppConfig {
       maxConnections: integer('WS_MAX_CONNECTIONS', 100),
       maxConnectionsPerIp: integer('WS_MAX_CONNECTIONS_PER_IP', 5),
       maxPendingOutputBytes: integer('WS_MAX_PENDING_OUTPUT_BYTES', 256 * 1024),
+    },
+    telnet: {
+      enabled: boolean('TELNET_ENABLED', true),
+      host: process.env.TELNET_HOST ?? '127.0.0.1',
+      port: integer('TELNET_PORT', 3000),
+      ansi: boolean('TELNET_ANSI', false),
+      maxLineBytes: integer('TELNET_MAX_LINE_BYTES', 4096),
+      commandsPerWindow: integer('TELNET_COMMANDS_PER_WINDOW', 12),
+      rateLimitWindowMs: integer('TELNET_RATE_LIMIT_WINDOW_MS', 10_000),
+      idleTimeoutMs: integer('TELNET_IDLE_TIMEOUT_MS', 30 * 60 * 1000),
+      loginTimeoutMs: integer('TELNET_LOGIN_TIMEOUT_MS', 60_000),
+      maxConnections: integer('TELNET_MAX_CONNECTIONS', 100),
+      maxConnectionsPerIp: integer('TELNET_MAX_CONNECTIONS_PER_IP', 5),
+      maxPendingOutputBytes: integer('TELNET_MAX_PENDING_OUTPUT_BYTES', 256 * 1024),
+    },
+    api: {
+      enabled: boolean('API_ENABLED', true),
+      host: process.env.API_HOST ?? '127.0.0.1',
+      port: integer('API_PORT', 3003),
+      allowedOrigins: list('API_ALLOWED_ORIGINS'),
+      trustedProxies: list('API_TRUSTED_PROXIES'),
+      maxBodyBytes: integer('API_MAX_BODY_BYTES', 1024 * 1024),
+      serviceToken: process.env.INTERNAL_SERVICE_TOKEN ?? '',
+      bootstrapUsername: process.env.ADMIN_BOOTSTRAP_USERNAME ?? '',
+      bootstrapPassword: process.env.ADMIN_BOOTSTRAP_PASSWORD ?? '',
+      adminSessionHours: integer('ADMIN_SESSION_HOURS', 12),
+    },
+    security: {
+      authenticationAttemptsPerWindow: integer('AUTH_ATTEMPTS_PER_WINDOW', 10),
+      authenticationWindowMs: integer('AUTH_RATE_LIMIT_WINDOW_MS', 15 * 60 * 1000),
+      registrationsPerIpPerDay: integer('REGISTRATIONS_PER_IP_PER_DAY', 5),
     },
     operations: {
       host: process.env.OPS_HOST ?? '127.0.0.1',

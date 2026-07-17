@@ -2,6 +2,12 @@
 
 当前协议版本为 `1`，WebSocket 路径默认为 `/game`。
 
+连接建立后服务端先发送 `hello`，声明当前版本、兼容范围和心跳周期。客户端可回送：
+
+```json
+{"type":"hello","protocolVersion":1,"client":"player-web/1.0.0"}
+```
+
 客户端发送：
 
 ```json
@@ -21,4 +27,4 @@
 - `protocol_error`：无效 JSON、超长命令、限速等协议错误。
 - `pong`：应用级 ping 回应。
 
-新增字段应保持向后兼容；破坏性变更必须提升 `protocolVersion` 并提供迁移窗口。
+客户端可在 `command` 与 `ping` 中携带 `protocolVersion`。超出服务端兼容范围时返回 `UNSUPPORTED_PROTOCOL_VERSION`。新增字段保持向后兼容；破坏性变更必须提升版本并至少保留一个发行周期的迁移窗口。

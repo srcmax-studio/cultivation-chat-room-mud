@@ -16,12 +16,12 @@
   },
   "exclude": [
     "node_modules/",
-    "dist/"
+    "dist/",
+    "apps/"
   ],
   "include": [
     "src/**/*.ts",
     "packages/**/*.ts",
-    "resources/**/*.ts",
     "tests/**/*.ts"
   ]
 }

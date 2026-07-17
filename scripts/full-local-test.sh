@@ -8,7 +8,12 @@ DB_CONTAINER=${LOCAL_TEST_DB_CONTAINER:-cultivation-mud-local-verify}
 DB_PORT=${LOCAL_TEST_DB_PORT:-3307}
 WS_PORT=${LOCAL_TEST_WS_PORT:-3013}
 OPS_PORT=${LOCAL_TEST_OPS_PORT:-3014}
+TELNET_PORT=${LOCAL_TEST_TELNET_PORT:-3015}
+API_PORT=${LOCAL_TEST_API_PORT:-3016}
 DB_PASSWORD=${LOCAL_TEST_DB_PASSWORD:-local-test-password}
+INTERNAL_SERVICE_TOKEN=${LOCAL_TEST_SERVICE_TOKEN:-local-test-service-token-change-me}
+ADMIN_USERNAME=${LOCAL_TEST_ADMIN_USERNAME:-release-admin}
+ADMIN_PASSWORD=${LOCAL_TEST_ADMIN_PASSWORD:-local-admin-password}
 APP_PID=""
 
 cleanup() {
@@ -41,6 +46,7 @@ for _ in $(seq 1 60); do
 done
 docker exec "$DB_CONTAINER" healthcheck.sh --connect --innodb_initialized >/dev/null
 
+npm ci
 npm run build
 npm run check
 npm run lint
@@ -50,9 +56,12 @@ TEST_DB_PORT="$DB_PORT" \
 TEST_DB_NAME=cultivation_chat_room_test \
 TEST_DB_USER=root \
 TEST_DB_PASSWORD="$DB_PASSWORD" \
-npm test
+npm run test:coverage
+npm run test --workspaces --if-present
+npm audit --registry=https://registry.npmjs.org --audit-level=high
 
 NODE_ENV=test \
+APP_VERSION=1.0.0 \
 DB_HOST=127.0.0.1 \
 DB_PORT="$DB_PORT" \
 DB_NAME=cultivation_chat_room_test \
@@ -61,6 +70,20 @@ DB_PASSWORD="$DB_PASSWORD" \
 WS_HOST=127.0.0.1 \
 WS_PORT="$WS_PORT" \
 WS_COMMANDS_PER_WINDOW=1000 \
+WS_MAX_CONNECTIONS=200 \
+WS_MAX_CONNECTIONS_PER_IP=200 \
+TELNET_HOST=127.0.0.1 \
+TELNET_PORT="$TELNET_PORT" \
+TELNET_COMMANDS_PER_WINDOW=1000 \
+TELNET_MAX_CONNECTIONS=200 \
+TELNET_MAX_CONNECTIONS_PER_IP=200 \
+API_HOST=127.0.0.1 \
+API_PORT="$API_PORT" \
+INTERNAL_SERVICE_TOKEN="$INTERNAL_SERVICE_TOKEN" \
+ADMIN_BOOTSTRAP_USERNAME="$ADMIN_USERNAME" \
+ADMIN_BOOTSTRAP_PASSWORD="$ADMIN_PASSWORD" \
+AUTH_ATTEMPTS_PER_WINDOW=1000 \
+REGISTRATIONS_PER_IP_PER_DAY=1000 \
 OPS_HOST=127.0.0.1 \
 OPS_PORT="$OPS_PORT" \
 node dist/src/Main.js > local-e2e-app.log 2>&1 &
@@ -76,13 +99,52 @@ curl --fail --silent "http://127.0.0.1:${OPS_PORT}/readyz"
 
 E2E_HOST=127.0.0.1 \
 E2E_PORT="$WS_PORT" \
+E2E_TELNET_HOST=127.0.0.1 \
+E2E_TELNET_PORT="$TELNET_PORT" \
+E2E_API_URL="http://127.0.0.1:${API_PORT}" \
 E2E_STEP_DELAY_MS=50 \
 E2E_SKIP_RATE_LIMIT=true \
+INTERNAL_SERVICE_TOKEN="$INTERNAL_SERVICE_TOKEN" \
+ADMIN_BOOTSTRAP_USERNAME="$ADMIN_USERNAME" \
+ADMIN_BOOTSTRAP_PASSWORD="$ADMIN_PASSWORD" \
 DB_HOST=127.0.0.1 \
 DB_PORT="$DB_PORT" \
 DB_NAME=cultivation_chat_room_test \
 DB_USER=root \
 DB_PASSWORD="$DB_PASSWORD" \
 npm run test:e2e
+
+VITE_WS_URL="ws://127.0.0.1:${WS_PORT}/game" \
+ADMIN_API_PROXY="http://127.0.0.1:${API_PORT}" \
+ADMIN_BOOTSTRAP_USERNAME="$ADMIN_USERNAME" \
+ADMIN_BOOTSTRAP_PASSWORD="$ADMIN_PASSWORD" \
+npm run test:e2e:browser
+
+LOAD_WS_URL="ws://127.0.0.1:${WS_PORT}/game" \
+LOAD_OPS_URL="http://127.0.0.1:${OPS_PORT}" \
+LOAD_CONNECTIONS=100 \
+npm run test:load
+
+SOAK_WS_URL="ws://127.0.0.1:${WS_PORT}/game" \
+SOAK_OPS_URL="http://127.0.0.1:${OPS_PORT}" \
+SOAK_DURATION_SECONDS=10 \
+SOAK_CLIENTS=5 \
+SOAK_TICK_MS=500 \
+SOAK_COMMAND_INTERVAL_MS=1000 \
+npm run test:soak
+
+SLOW_CONSUMER_WS_URL="ws://127.0.0.1:${WS_PORT}/game" \
+npm run test:slow-consumer
+
+FAULT_DB_CONTAINER="$DB_CONTAINER" \
+FAULT_OPS_URL="http://127.0.0.1:${OPS_PORT}" \
+npm run test:fault
+
+DB_HOST=host.docker.internal \
+DB_PORT="$DB_PORT" \
+DB_NAME=cultivation_chat_room_test \
+DB_USER=root \
+DB_PASSWORD="$DB_PASSWORD" \
+npm run backup:drill
 
 echo "本地全功能验证通过。应用日志：$ROOT_DIR/local-e2e-app.log"

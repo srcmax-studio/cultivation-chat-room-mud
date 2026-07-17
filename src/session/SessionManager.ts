@@ -10,16 +10,26 @@ import type { CommandResult } from "../application/presentation/CommandResult.js
 import { ConnectionRegistry } from "./ConnectionRegistry.js";
 import type { Session } from "./Session.js";
 import { resolveUnauthenticatedCommand } from "./UnauthenticatedCommandAliases.js";
+import type { SecurityConfig } from "../bootstrap/config.js";
+import { AuthenticationThrottle } from "./AuthenticationThrottle.js";
 
 export class SessionManager {
   private readonly parser = new CommandParser();
+  private readonly authenticationThrottle: AuthenticationThrottle;
 
   constructor(
     private readonly authentication: AuthenticationService,
     private readonly executor: CommandExecutor,
     private readonly logger: AppLogger,
     private readonly registry = new ConnectionRegistry(),
-  ) {}
+    security: SecurityConfig = {
+      authenticationAttemptsPerWindow: 10,
+      authenticationWindowMs: 15 * 60 * 1000,
+      registrationsPerIpPerDay: 5,
+    },
+  ) {
+    this.authenticationThrottle = new AuthenticationThrottle(security);
+  }
 
   onConnect(connection: ClientConnection): void {
     connection.sendText(
@@ -88,6 +98,10 @@ export class SessionManager {
             connection.sendText("用法：register <账号> <角色名>");
             return;
           }
+          if (!this.authenticationThrottle.tryRegistration(connection.remoteIp)) {
+            connection.sendText("当前网络今日注册次数已达上限。");
+            return;
+          }
           const registered = await this.authentication.register(
             username,
             characterName,
@@ -119,6 +133,15 @@ export class SessionManager {
           const [username, secret] = parsed.args;
           if (!username || !secret) {
             connection.sendText("用法：login <账号> <恢复密钥>");
+            return;
+          }
+          if (
+            !this.authenticationThrottle.tryAuthentication(
+              connection.remoteIp,
+              username,
+            )
+          ) {
+            connection.sendText("登录尝试过于频繁，请稍后再试。");
             return;
           }
           const identity = await this.authentication.authenticate(

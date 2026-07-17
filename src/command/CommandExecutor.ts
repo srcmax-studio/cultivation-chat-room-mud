@@ -14,6 +14,7 @@ import type { CommandContext, CommandDefinition } from './CommandDefinition.js'
 import { CommandParser, CommandSyntaxError } from './CommandParser.js'
 import type { CommandRegistry } from './CommandRegistry.js'
 import { hasRole } from './Permission.js'
+import type { CommandMetrics } from '../infrastructure/operations/CommandMetrics.js'
 
 export class CommandExecutor {
   private readonly parser = new CommandParser()
@@ -23,10 +24,15 @@ export class CommandExecutor {
     private readonly registry: CommandRegistry,
     private readonly database: Database,
     private readonly logger: AppLogger,
+    private readonly metrics?: CommandMetrics,
   ) {}
 
-  async execute(session: Session, line: string): Promise<CommandResult | null> {
-    const requestId = randomUUID()
+  async execute(
+    session: Session,
+    line: string,
+    suppliedRequestId?: string,
+  ): Promise<CommandResult | null> {
+    const requestId = suppliedRequestId ?? randomUUID()
     const startedAt = Date.now()
     let commandName = 'unknown'
     let status = 'ERROR'
@@ -76,12 +82,14 @@ export class CommandExecutor {
       return failure('命令执行失败，请稍后重试。请求编号：' + requestId)
     } finally {
       if (commandName !== 'unknown') {
+        const durationMs = Date.now() - startedAt
+        this.metrics?.observe(commandName, status, durationMs)
         await this.writeAuditLog({
           requestId,
           session,
           commandName,
           status,
-          durationMs: Date.now() - startedAt,
+          durationMs,
           errorCode,
         })
       }

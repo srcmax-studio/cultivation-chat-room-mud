@@ -42,6 +42,14 @@ function appendUnique<T>(
   }
 }
 
+function appendDefinitions(
+  section: string,
+  target: Array<{ id: string }>,
+  additions: readonly { id: string }[],
+): void {
+  appendUnique(section, target, additions, entry => entry.id);
+}
+
 function extendRoom(
   room: RoomDefinition,
   exits: RoomExitDefinition[],
@@ -173,6 +181,28 @@ export class ContentComposer {
         pack.glossary ?? [],
         (entry) => entry.id,
       );
+      for (const section of [
+        "dialogues",
+        "lootTables",
+        "recipes",
+        "craftingProfessions",
+        "encounters",
+        "dynamicEvents",
+        "worldEvents",
+        "sectFacilities",
+        "daoheartEvents",
+        "tribulations",
+        "localizations",
+        "caveDwellings",
+        "seasons",
+      ] as const) {
+        const target = (data[section] ??= []);
+        appendDefinitions(
+          section,
+          target as Array<{ id: string }>,
+          (pack[section] ?? []) as Array<{ id: string }>,
+        );
+      }
 
       for (const extension of pack.itemExtensions ?? []) {
         const item = data.items.find(
@@ -214,8 +244,13 @@ export class ContentComposer {
       }
       loadedPacks.push({
         id: pack.packId,
+        version: pack.packVersion ?? "1.0.0",
         name: pack.name,
         description: pack.description,
+        checksum: pack.checksum,
+        author: pack.author,
+        license: pack.license,
+        enabled: true,
       });
     }
     return { data, packs: loadedPacks };

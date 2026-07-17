@@ -9,6 +9,8 @@ import { CredentialService } from './CredentialService.js'
 import type { ContentCatalog } from '../../content/catalog/ContentCatalog.js'
 import { CharacterCultivation } from '../../infrastructure/database/models/CharacterCultivation.js'
 import { CharacterProfile } from '../../infrastructure/database/models/CharacterProfile.js'
+import { CURRENCIES } from '../../infrastructure/database/models/WalletAccount.js'
+import { CharacterProgress } from '../../infrastructure/database/models/V1Models.js'
 
 export interface RegistrationResult {
   account: Account
@@ -73,7 +75,7 @@ export class AuthenticationService {
         lastWorkedAt: null,
       }, { transaction })
 
-      for (const currency of ['MUNDANE', 'SPIRIT_STONE'] as const) {
+      for (const currency of CURRENCIES) {
         await this.ledger.getOrCreateWallet('CHARACTER', character.id, currency, transaction)
         await this.ledger.getSystemWallet(currency, transaction)
       }
@@ -91,6 +93,18 @@ export class AuthenticationService {
         primaryPath: null,
         activeTechniqueId: null,
         activeMartialArtId: null,
+      }, { transaction })
+      await CharacterProgress.create({
+        characterId: character.id,
+        tutorialStep: 0,
+        hunger: 100,
+        spiritualPower: 100,
+        daoheartData: '{}',
+        statusEffectsData: '[]',
+        cooldownsData: '{}',
+        professionsData: '{}',
+        achievementsData: '[]',
+        lastRecoveredAt: new Date(),
       }, { transaction })
       return { account, character, recoverySecret }
     })

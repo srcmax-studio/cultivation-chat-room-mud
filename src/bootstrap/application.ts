@@ -27,6 +27,23 @@ import { CompanyService } from "../application/company/CompanyService.js";
 import { EquipmentService } from "../application/inventory/EquipmentService.js";
 import { OperationsGateway } from "../adapters/inbound/operations/OperationsGateway.js";
 import { GatewayHost } from "./GatewayHost.js";
+import { TelnetGateway } from "../adapters/inbound/telnet/TelnetGateway.js";
+import { ContentManager } from "../content/runtime/ContentManager.js";
+import { ProgressionService } from "../application/progression/ProgressionService.js";
+import { CraftingService } from "../application/crafting/CraftingService.js";
+import { EventService } from "../application/events/EventService.js";
+import { OrganizationService } from "../application/organization/OrganizationService.js";
+import { TradeService } from "../application/economy/TradeService.js";
+import { TribulationService } from "../application/cultivation/TribulationService.js";
+import { GroupResourceService } from "../application/social/GroupResourceService.js";
+import { DiscordBindingService } from "../application/integrations/DiscordBindingService.js";
+import { InternalGameService } from "../application/integrations/InternalGameService.js";
+import { AdminAuthService } from "../application/admin/AdminAuthService.js";
+import { AdminService } from "../application/admin/AdminService.js";
+import { ApiGateway } from "../adapters/inbound/api/ApiGateway.js";
+import { CommandMetrics } from "../infrastructure/operations/CommandMetrics.js";
+import { AbilityService } from "../application/cultivation/AbilityService.js";
+import { CaveService } from "../application/cultivation/CaveService.js";
 
 export class Application {
   private readonly logger = new AppLogger({
@@ -37,6 +54,12 @@ export class Application {
     this.config.contentDirectory,
   );
   private readonly database = new Database(this.config, this.logger);
+  readonly contentManager = new ContentManager(
+    this.config.contentDirectory,
+    this.catalog,
+    this.database,
+    this.logger,
+  );
   private readonly gateways: GatewayHost;
   private readonly operations: OperationsGateway;
   private started = false;
@@ -51,17 +74,28 @@ export class Application {
       this.catalog,
     );
     const registry = new CommandRegistry();
+    const commandMetrics = new CommandMetrics();
     const quests = new QuestService(this.catalog, ledger, inventory);
-    const world = new WorldService(this.catalog, quests);
+    const world = new WorldService(this.catalog, quests, inventory, this.config.timeZone);
+    const caves = new CaveService(this.catalog, ledger);
     const cultivation = new CultivationService(
       this.catalog,
       world,
       quests,
       equipment,
+      caves,
     );
     const academy = new AcademyService(this.catalog);
     const connections = new ConnectionRegistry();
     const targets = new TargetResolver();
+    const discordBindings = new DiscordBindingService();
+    const progression = new ProgressionService(this.catalog, ledger, inventory);
+    const abilities = new AbilityService(this.catalog, progression);
+    const crafting = new CraftingService(this.catalog, inventory);
+    const events = new EventService(this.catalog, ledger, inventory, this.config.timeZone);
+    const organizations = new OrganizationService(this.catalog, ledger, inventory, targets);
+    const trade = new TradeService(this.catalog, inventory, ledger, targets);
+    const tribulation = new TribulationService(this.catalog, inventory);
     const combat = new CombatService(this.catalog, targets, equipment);
     registerAllCommands(registry, {
       core: {
@@ -85,6 +119,7 @@ export class Application {
         transfer: new PlayerTransferService(ledger, targets),
         moderation: new ModerationService(targets),
         targets,
+        groupResources: new GroupResourceService(this.catalog, inventory, ledger),
       },
       m4: {
         combat,
@@ -92,16 +127,44 @@ export class Application {
         leaderboard: new LeaderboardService(this.catalog),
         company: new CompanyService(this.catalog, ledger, targets),
       },
+      v1: {
+        progression,
+        crafting,
+        events,
+        organizations,
+        trade,
+        tribulation,
+        discordBindings,
+        abilities,
+        caves,
+        timeZone: this.config.timeZone,
+      },
     });
-    const executor = new CommandExecutor(registry, this.database, this.logger);
+    const executor = new CommandExecutor(registry, this.database, this.logger, commandMetrics);
+    const adminAuth = new AdminAuthService(this.config.api);
+    const admin = new AdminService(this.database, ledger, targets);
+    const internal = new InternalGameService(this.database, executor, discordBindings);
     const sessions = new SessionManager(
       authentication,
       executor,
       this.logger,
       connections,
+      this.config.security,
     );
     this.gateways = new GatewayHost([
       new WebSocketGateway(this.config.websocket, sessions, this.logger),
+      new TelnetGateway(this.config.telnet, sessions, this.logger),
+      new ApiGateway(
+        this.config.api,
+        adminAuth,
+        admin,
+        this.contentManager,
+        internal,
+        events,
+        this.database,
+        () => this.gateways.connectionCounts(),
+        this.logger,
+      ),
     ]);
     this.operations = new OperationsGateway(
       this.config.operations,
@@ -109,6 +172,7 @@ export class Application {
         isReady: () => this.started,
         databaseReady: () => this.database.ping(),
         connectionCounts: () => this.gateways.connectionCounts(),
+        commandMetrics: () => commandMetrics.prometheusLines(),
       },
       this.logger,
     );
@@ -120,6 +184,7 @@ export class Application {
     }
     this.logger.info("正在连接数据库。");
     await this.database.connect();
+    await this.contentManager.initialize();
     this.logger.info("数据库连接和迁移完成。");
     try {
       await this.gateways.listen();

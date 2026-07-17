@@ -1,188 +1,167 @@
 # 修真聊天群 MUD
 
-一个以“九州灵网”为舞台的多人在线文字 MUD。当前 `reborn` 版本已完成 M0–M4B 功能闭环，并将主游戏入口迁移为结构化 WebSocket；连接资源限制、输出背压、健康检查、Prometheus 指标、并发事务验证与小队秘境参与状态均已纳入 Beta 基线。
+《修真聊天群 MUD》v1.0.0 是以“九州灵网”为舞台的持久化多人文字游戏。玩家可以通过响应式网页、标准 Telnet 客户端或 Discord 机器人操作同一角色；运营人员使用独立管理后台和管理 API。
 
-总体设计和开发计划位于：
+![修真聊天群 MUD 玩家网页](/cultivation-chat-room-promo.png)
 
-- `docs/《修真聊天群MUD》游戏总体框架设计.md`
-- `docs/《修真聊天群MUD》后续开发计划.md`
-- `docs/CODE_REVIEW_AND_PROGRESS.md`
-- `docs/完整命令手册.md`
-- `docs/内容包开发指南.md`
-- `docs/系统审查与优化报告-S3-S9.md`
-- `docs/本地部署与全功能测试报告-2026-07-13.md`
-- `docs/运维部署与恢复指南.md`
-- `docs/多接入适配器架构指南.md`
+## v1.0.0 能力
+
+- 玩家网页：注册、登录与恢复、场景/地图、命令历史与快捷操作、聊天频道、角色/背包/任务/社交视图、移动端布局和断线重连。
+- WebSocket 与 Telnet：共用账号、会话、命令注册表、事务和玩法服务，包含协议版本、心跳、限流、连接配额、登录/空闲超时、背压和优雅关闭。
+- Discord：独立进程和内部服务凭据，支持绑定、解绑、帮助、状态、签到、任务、背包、排行榜和通用命令。
+- 管理后台：独立管理员认证、角色查询、举报、禁言/封禁、经济异常、账本补偿、内容包生命周期、世界事件和审计日志。
+- 持久化玩法：探索、任务、动态/世界事件、修炼、闭关、突破、渡劫、主动/被动术法、武技、装备、生产、战斗、论道、秘境、群组、师徒、结契、宗门、洞府、公司、交易、拍卖、邮件、成就和赛季。
+- 内容包：依赖拓扑、版本兼容、冲突与校验值、显式扩展、跨包引用、启停、原子重载和回滚。
+- 运维：MariaDB migration、预迁移备份、隔离恢复、Prometheus 指标、结构化日志、Docker 多阶段镜像、TLS/WSS 配置示例、负载/故障/稳定性测试工具。
+
+默认内容由 4 个内容包组合，包含 30 个地点、71 种物品、27 部功法/术法、15 项武技、18 条任务、7 门课程、8 个境界、3 类敌人、1 个秘境、3 个公司行业、1 套三级洞府和当前论道赛季。
 
 ## 运行要求
 
-- Node.js 22 LTS
-- npm 10 或更新版本
-- MariaDB 11.x（Docker Compose 文件已提供）
+- Node.js 22
+- npm 10 或更新版本，仓库锁定 npm 11.6.2
+- MariaDB 11.x
+- Docker 与 Docker Compose（推荐部署方式）
 
-> 开发环境默认只监听 `127.0.0.1`。公开部署必须通过 TLS 反向代理提供 `wss://`，并配置允许的浏览器 Origin。
-
-## 本地启动
+## Compose 启动
 
 ```bash
 cp .env.example .env
+# 为 .env 中的数据库、内部服务和管理员占位值设置独立随机值
 docker compose up -d --build
+docker compose ps
 ```
 
-开发调试也可以只启动 MariaDB，再执行 `npm ci && npm run dev`。如果本机没有 `docker compose`，可使用任意 MariaDB 实例，并按照 `.env.example` 配置连接信息。
+默认只监听本机：
 
-健康与指标：`http://127.0.0.1:3002/livez`、`/readyz`、`/metrics`。
+| 服务 | 地址 |
+| --- | --- |
+| 玩家网页与 WebSocket | http://127.0.0.1:8080 / ws://127.0.0.1:8080/game |
+| Telnet | 127.0.0.1:3000 |
+| 存活、就绪与指标 | http://127.0.0.1:3002/livez、/readyz、/metrics |
 
-连接游戏（浏览器控制台示例）：
+可选服务：
 
-```js
-const socket = new WebSocket("ws://127.0.0.1:3001/game");
-socket.onmessage = (event) => console.log(JSON.parse(event.data));
-socket.onopen = () => {
-  socket.send(JSON.stringify({ type: "command", command: "帮助" }));
-};
+```bash
+docker compose --profile admin up -d --build admin-web
+docker compose --profile discord up -d --build discord-bot
+docker compose --profile backup up -d backup
 ```
 
-客户端输入为 `{"type":"command","command":"状态"}`，输出为 `text`、`command_result`、`protocol_error` 或 `pong` JSON 消息。完整契约见 [`packages/access-protocol`](packages/access-protocol/README.md)。
+后台默认位于 http://127.0.0.1:8081。Discord profile 需要有效的 Bot Token 和 Application ID；主游戏服务不依赖 Discord 凭据即可启动。
 
-首次连接（英文、中文和短指令等价）：
+公网部署必须使用 TLS/WSS 反向代理并配置精确的 `WS_ALLOWED_ORIGINS`。反向代理部署还必须将 `WS_TRUSTED_PROXIES` 和 `API_TRUSTED_PROXIES` 收窄到实际代理 IP 或 CIDR，服务端才会安全采用转发的客户端地址进行限流。Telnet 本身不加密，公网接入必须放在 TLS 隧道、安全网关或可信专网之后。数据库、内部 API、后台 API 和运维端口不得直接公开。
+
+## 本地开发
+
+```bash
+npm ci
+npm run content:validate
+npm run dev
+```
+
+默认入口：
+
+- WebSocket：`ws://127.0.0.1:3001/game`
+- Telnet：`127.0.0.1:3000`
+- 管理/内部 API：`http://127.0.0.1:3003`
+- 运维端口：`http://127.0.0.1:3002`
+
+注册成功后，恢复密钥只显示一次：
 
 ```text
 register <账号> <角色名>
-注册 <账号> <角色名>
-r <账号> <角色名>
-```
-
-注册成功后服务器只会展示一次恢复密钥。后续连接使用：
-
-```text
 login <账号> <恢复密钥>
-登录 <账号> <恢复密钥>
-li <账号> <恢复密钥>
 ```
 
-## M1 命令
+所有正式命令都有中文别名和不超过四个 ASCII 字符的短指令，`help` 由同一份命令元数据生成。完整命令、参数和权限见 [完整命令手册](docs/完整命令手册.md)。
 
-| 命令 | 中文别名 | 短指令 | 说明 |
-| --- | --- | --- | --- |
-| `help` | `帮助` | `h` | 查看命令元数据生成的帮助 |
-| `status` | `查询`、`状态` | `st` | 查看角色和钱包 |
-| `inventory` | `背包`、`物品栏` | `i` | 查看版本化背包 |
-| `sign` | `签到`、`每日奖励` | `si` | 领取每日奖励 |
-| `work` | `打工`、`工作` | `wo` | 消耗体力获得世俗货币 |
-| `shop` | `商店` | `sh` | 查看商品 |
-| `buy` | `购买`、`买` | `b` | 购买物品 |
-| `use` | `使用`、`吃` | `u` | 使用物品 |
-| `ping` | `测试`、`乒` | `p` | 检查连接 |
-| `quit` | `退出` | `q` | 安全断开 |
+常用玩法入口：
 
-签到、工作和购买产生的货币变化全部经过双向账本，业务命令不直接修改钱包余额。
-
-## M2 命令
-
-| 系统 | 命令 |
+| 系统 | 命令示例 |
 | --- | --- |
-| 探索 | `look/l/查看`、`go/g/走 <方向>`、`map/m/地图`、`scan/sc/感知`、`talk/t/交谈 <人物>`、`interact/x/互动 <对象>`、`where/wh/位置`、`players/pl/附近` |
-| 修炼 | `cultivate/c/修炼`、`techniques/tech/功法`、`martialarts/ma/武技`、`practice/pr/研习 <功法>`、`meditate/med/吐纳 <1-30>` |
-| 构筑 | `learnart/la/研习武技`、`setart/art/主武技`、`equipment/eq/装备`、`inspect/ins/鉴定` |
-| 突破/闭关 | `breakthrough/bt/突破 prepare/start`、`retreat/rt/闭关 start/status/stop` |
-| 任务 | `quests/qs/任务`、`accept/ac/接取 <任务>`、`abandon/ab/放弃任务 <任务>`、`submit/su/提交任务 <任务>` |
-| 书院/内容 | `academy/ad/书院 enroll/status/courses/study`、`content/co/内容`、`lore/lo/世界观` |
+| 世界与任务 | `look`、`go north`、`talk registrar`、`quests`、`accept`、`events` |
+| 修炼与构筑 | `cultivate`、`practice`、`ability`、`martialarts`、`equipment`、`meditate`、`retreat`、`tribulation` |
+| 生产与经济 | `recipes`、`craft`、`trade`、`auction`、`company`、`cave` |
+| 社交与组织 | `chat`、`tell`、`friend`、`contract`、`group`、`mentor`、`sect` |
+| 战斗与长期成长 | `challenge`、`rank`、`expedition`、`leaderboard`、`achievements` |
 
-M2 及后续长期扩展内容由 `content/game-content.json` 和 `content/packs/*.json` 驱动。目前包含 30 个地点、70 种物品、12 部功法、15 项武技、17 条任务、7 门课程、8 个境界、3 类敌人、1 个秘境和 3 个公司行业。服务启动时会校验内容版本、唯一 ID、跨内容引用、物品分类、装备效果、突破路径及最低内容配额；配置错误会直接阻止启动。简要格式见 [`content/README.md`](content/README.md)，完整生产流程见 [`docs/内容包开发指南.md`](docs/内容包开发指南.md)。
+## 内容包
 
-## M3 命令
+内容定义位于 `content/packs/*.json`，统一类型与校验逻辑位于 `src/content/catalog`。扩展地图、NPC、物品、功法、武技、敌人、配方、任务、事件、秘境、课程、公司行业、宗门设施、洞府或赛季时，不需要修改命令代码。
 
-| 系统 | 命令 |
-| --- | --- |
-| 聊天 | `say/sa/说话`、`chat/ch/聊天`、`tell/te/私聊`、`reply/re/回复`、`messages/ms/消息`、`who/w/在线` |
-| 玩家 | `profile/pf/档案`、`transfer/tr/转账`、`friend/fr/好友`、`block/bl/屏蔽` |
-| 关系 | `contract/ct/结契`、`group/gr/群组` |
-| 治理 | `report/rp/举报`、`appeal/ap/申诉`、`moderate/mod/管理`（管理员） |
+```bash
+npm run content:validate
+npm run content:list
+npm run content -- inspect <pack-id>
+npm run content -- pack <source.json> <output.json>
+```
 
-聊天记录、好友/黑名单、结契、群组、举报、申诉和管理操作均持久化。玩家转账统一使用双向账本；目标解析支持公开编号和精确昵称，昵称歧义时会返回候选而不会误选。
+第三方内容包格式、依赖、显式扩展和安全限制见 [内容包开发指南](docs/内容包开发指南.md)。
 
-## M4A / M4B 命令
-
-| 系统 | 命令 |
-| --- | --- |
-| 战斗 | `challenge/du/切磋`、`duel/dv/应战`、`combat/cb/战斗`、`rank/rk/论道` |
-| 世界记录 | `leaderboard/lb/排行榜`、`history/his/历史` |
-| 秘境 | `expedition/ex/秘境 list/enter/join/status/explore/extract` |
-| 公司 | `company/coi/公司 industries/create/status/invest/order/settle/appoint` |
-
-战斗、秘境和公司订单均保存固定随机种子及结算状态，断线或重启不会依赖内存定时器。公司资本、投资、订单押金与回款全部经过账本，重复结算使用稳定请求号保持幂等。
-小队秘境要求同群成员使用 `expedition join <实例>` 确认加入；队长统一推进和撤离，成员、战斗快照和掉落分配全部持久化。
-
-## 质量检查
+## 质量门槛
 
 ```bash
 npm run build
+npm run check
 npm run lint
 npm run content:validate
-npm test
+npm run test:coverage
+npm run test --workspaces --if-present
 ```
 
-已配置 Docker 的 Node.js 22 环境可一键运行临时 MariaDB、全部检查和 WebSocket E2E：
+`test:coverage` 分别执行核心与全局门槛：
+
+- Domain/Application 核心：行、语句、函数不低于 80%，分支不低于 75%。
+- 全部服务端源码：行、语句、函数、分支均不低于 70%。
+
+一键发行验证会创建专用 MariaDB，运行完整接入/浏览器 E2E、100 连接、短稳定性、慢消费者、数据库故障与备份恢复测试：
 
 ```bash
 npm run verify:local
 ```
 
-数据库集成测试默认跳过。配置以下变量后，`npm test` 会同时验证全部 migration、并发账本、多人社交、战斗、小队秘境和公司回滚：
+72 小时稳定性工具不在普通 CI 中长时间占用执行器，部署环境可显式运行：
 
 ```bash
-TEST_DB_HOST=127.0.0.1
-TEST_DB_PORT=3306
-TEST_DB_NAME=cultivation_chat_room_test
-TEST_DB_USER=root
-TEST_DB_PASSWORD=your-password
+SOAK_DURATION_SECONDS=259200 npm run test:soak
 ```
 
-测试数据库必须是可安全清空的专用数据库，集成测试会截断其中的业务表。
-
-## 新架构
+## 架构
 
 ```text
-WebSocket Gateway / future adapters
-  → JSON Protocol / Admission / Rate Limit
-  → Authentication & Session
-  → Command Parser / Registry / Executor
-  → Permission / Ban / Character Queue / Transaction / Audit
-  → Application Services
-  → World / Quest / Cultivation / Social / Combat / Expedition / Company
-  → Academy / Ledger / Inventory / Ranking / Compatibility
-  → Sequelize Models / Migrations / MariaDB
+Player Web / WebSocket / Telnet / Discord / Admin Web
+                         |
+             Inbound Gateways and API
+                         |
+        Session / Authentication / Command Pipeline
+                         |
+              Application Services
+                         |
+                    Domain Rules
+                         |
+           Infrastructure / MariaDB / Ledger
 ```
 
-主要目录：
+- `apps/player-web`：响应式玩家网页
+- `apps/admin-web`：独立管理后台
+- `apps/discord-bot`：独立 Discord 应用
+- `packages/access-protocol`：WebSocket 共享协议
+- `src/adapters/inbound`：WebSocket、Telnet、管理/内部 API 与运维端口
+- `src/application`：协议无关用例与事务边界
+- `src/domain`：战斗、修炼、经济和背包不变量
+- `src/content` 与 `content`：内容组合、校验、索引和内容包
+- `src/infrastructure`：MariaDB、migration、模型、日志和指标
 
-- `apps`：后台网页、Discord 等独立接入应用
-- `packages`：跨应用共享的版本化接入协议
-- `src/adapters/inbound`：WebSocket、运维和未来平台接入适配器
-- `src/application/ports`：协议无关的连接和网关端口
-- `src/application/presentation`：结构化命令结果
-- `src/session`：连接、登录会话和重连
-- `src/command`：解析、注册、权限、角色队列和执行器
-- `src/application`：身份、经济、背包和命令用例
-- `src/domain`：与接入层无关的规则和不变量
-- `src/infrastructure`：数据库、迁移、模型和日志
-- `src/content` 与 `content`：内容类型、加载校验和可运营 JSON 内容包
+所有货币变化必须经过 `LedgerService`；长时间玩法保存数据库时间、固定随机种子、阶段和幂等结算状态。正式启动只执行有序 migration，不使用 `sync({ alter: true })`。
 
-旧命令与模型目前仍保留用于行为迁移和对照，但正式启动入口已经切换到 `src/bootstrap/application.ts`。新代码不得继续依赖旧平台消息对象。
+## 文档
 
-## 数据库约束
-
-- 启动只执行版本化 migration，不执行 `sync({ alter: true })`。
-- 所有货币操作必须使用 `LedgerService`。
-- 玩家钱包不能出现负余额；系统发行账户允许负数以记录货币来源。
-- 每笔账本操作必须有唯一 `requestId`，重复请求返回既有结果。
-- 管理员补偿未来也必须走账本和审计日志。
-
-## 安全说明
-
-- 生产环境默认不注册旧 `cheat` 命令；正式入口只注册新命令表。
-- 旧管理员命令基类已增加不可由子命令绕过的统一权限检查。
-- 恢复密钥使用 scrypt 加盐哈希保存，日志不记录密钥。
-- WebSocket 消息、命令长度、频率、空闲/登录时间、全局/单 IP 连接和待发输出均有限制。
-- 同一角色的写命令串行执行，经济写入使用数据库事务。
+- [v1.0.0 发行说明](docs/RELEASE_NOTES_v1.0.0.md)
+- [完整命令手册](docs/完整命令手册.md)
+- [运维部署与恢复指南](docs/运维部署与恢复指南.md)
+- [多接入适配器架构指南](docs/多接入适配器架构指南.md)
+- [内容包开发指南](docs/内容包开发指南.md)
+- [游戏总体框架设计](docs/《修真聊天群MUD》游戏总体框架设计.md)
+- [历史实施计划](docs/《修真聊天群MUD》后续开发计划.md)
+- [历史代码审阅](docs/CODE_REVIEW_AND_PROGRESS.md)

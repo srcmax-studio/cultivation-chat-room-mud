@@ -5,6 +5,8 @@ import { CommandError } from "../../command/CommandError.js";
 import { Character } from "../../infrastructure/database/models/Character.js";
 import { CharacterProfile } from "../../infrastructure/database/models/CharacterProfile.js";
 import type { QuestService } from "../quest/QuestService.js";
+import type { InventoryService } from "../inventory/InventoryService.js";
+import { CharacterCultivation } from "../../infrastructure/database/models/CharacterCultivation.js";
 
 const DIRECTIONS: Record<string, string> = {
   n: "north",
@@ -33,6 +35,8 @@ export class WorldService {
   constructor(
     private readonly catalog: ContentCatalog,
     private readonly quests: QuestService,
+    private readonly inventory?: InventoryService,
+    private readonly timeZone = "Asia/Shanghai",
   ) {}
 
   async ensureProfile(
@@ -97,6 +101,7 @@ export class WorldService {
     const destination = this.catalog.getRoom(exit.target);
     if (!destination)
       throw new CommandError("出口目标不存在。", "ROOM_NOT_FOUND");
+    await this.checkEntry(characterId, destination, transaction);
     profile.roomId = destination.id;
     await profile.save({ transaction });
     await this.quests.recordEvent(
@@ -124,11 +129,15 @@ export class WorldService {
     if (!npc)
       throw new CommandError(`这里没有人物「${query}」。`, "NPC_NOT_FOUND");
     await this.quests.recordEvent(characterId, "TALK", npc.id, 1, transaction);
-    return `${npc.name}：${npc.dialogue ?? npc.description}`;
+    const dialogue = this.catalog.dialogues.find(item => item.npcId === npc.id);
+    const node = dialogue?.nodes.find(item => item.id === dialogue.startNodeId);
+    return node
+      ? `${npc.name}：${node.text}${node.choices.length ? `\n选项：${node.choices.map(choice => `${choice.id}=${choice.text}`).join("；")}` : ""}`
+      : `${npc.name}：${npc.dialogue ?? npc.description}`;
   }
 
-  async interact(characterId: string, query: string): Promise<string> {
-    const room = await this.currentRoom(characterId);
+  async interact(characterId: string, query: string, transaction: Transaction): Promise<string> {
+    const room = await this.currentRoom(characterId, transaction);
     const normalized = query.toLocaleLowerCase("en-US");
     const object = room.objects.find(
       (candidate) =>
@@ -140,6 +149,7 @@ export class WorldService {
         `这里没有可交互对象「${query}」。`,
         "OBJECT_NOT_FOUND",
       );
+    await this.quests.recordEvent(characterId, "INTERACT", object.id, 1, transaction);
     return `${object.name}：${object.dialogue ?? object.description}`;
   }
 
@@ -161,5 +171,48 @@ export class WorldService {
       (room) =>
         `${room.name.padEnd(8)}：${room.exits.map((exit) => `${exit.direction}→${this.catalog.getRoom(exit.target)?.name}`).join("、")}`,
     );
+  }
+
+  private async checkEntry(
+    characterId: string,
+    room: RoomDefinition,
+    transaction: Transaction,
+  ): Promise<void> {
+    if (room.activeTime && room.activeTime !== "ANY") {
+      const hour = Number(new Intl.DateTimeFormat("en-US", {
+        timeZone: this.timeZone,
+        hour: "2-digit",
+        hourCycle: "h23",
+      }).format(new Date()));
+      const current = hour >= 6 && hour < 18 ? "DAY" : "NIGHT";
+      if (current !== room.activeTime) {
+        throw new CommandError(
+          `该区域只在${room.activeTime === "DAY" ? "白昼" : "夜晚"}开放。`,
+          "ROOM_TIME_RESTRICTED",
+        );
+      }
+    }
+    for (const condition of room.entryConditions ?? []) {
+      if (condition.type === "REALM") {
+        const cultivation = await CharacterCultivation.findByPk(characterId, { transaction });
+        const actual = this.catalog.getRealm(cultivation?.realmId ?? "")?.order ?? -1;
+        const required = this.catalog.getRealm(String(condition.value))?.order ?? Number(condition.value);
+        if (actual < required) {
+          throw new CommandError("境界不足，无法进入该区域。", "ROOM_REALM_REQUIRED");
+        }
+      }
+      if (condition.type === "ITEM") {
+        const character = await Character.findByPk(characterId, { transaction });
+        const item = this.catalog.findItem(String(condition.value));
+        const hasItem = Boolean(
+          character &&
+            item &&
+            this.inventory?.parse(character.inventoryData).stacks.some(stack => stack.itemId === item.id),
+        );
+        if (!hasItem) {
+          throw new CommandError("缺少进入该区域所需物品。", "ROOM_ITEM_REQUIRED");
+        }
+      }
+    }
   }
 }
