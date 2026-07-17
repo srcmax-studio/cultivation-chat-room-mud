@@ -4,7 +4,7 @@ import WebSocket from "ws";
 
 const delay = (milliseconds: number) => new Promise<void>(resolve => setTimeout(resolve, milliseconds));
 
-async function changedOutput(
+export async function changedOutput(
   read: () => string,
   start: number,
   timeoutMs = 5_000,

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import mariadb from "mariadb";
 import WebSocket from "ws";
+import { changedOutput } from "./AccessTestClients.js";
 
 const HOST = process.env.E2E_HOST ?? "127.0.0.1";
 const PORT = Number(process.env.E2E_PORT ?? 3001);
@@ -45,21 +46,19 @@ class WebSocketClient {
       socket.once("error", reject);
       socket.once("open", () => resolve());
     });
-    await delay(200);
-    return this.output;
+    return changedOutput(() => this.output, 0);
   }
 
-  async command(line: string, waitMs = 350): Promise<string> {
+  async command(line: string, timeoutMs = 5_000): Promise<string> {
     const throttle = Math.max(0, STEP_DELAY_MS - (Date.now() - this.lastSentAt));
     await delay(throttle);
     const start = this.output.length;
     this.socket?.send(JSON.stringify({ type: "command", command: line }));
     this.lastSentAt = Date.now();
-    await delay(waitMs);
-    return this.output.slice(start);
+    return changedOutput(() => this.output, start, timeoutMs);
   }
 
-  async raw(commands: string[], waitMs = 350): Promise<string> {
+  async raw(commands: string[], quietMs = 350): Promise<string> {
     const throttle = Math.max(0, STEP_DELAY_MS - (Date.now() - this.lastSentAt));
     await delay(throttle);
     const start = this.output.length;
@@ -68,17 +67,15 @@ class WebSocketClient {
       await delay(30);
     }
     this.lastSentAt = Date.now();
-    await delay(waitMs);
-    return this.output.slice(start);
+    return changedOutput(() => this.output, start, 5_000, quietMs);
   }
 
-  async frame(payload: unknown, waitMs = 350): Promise<string> {
+  async frame(payload: unknown, timeoutMs = 5_000): Promise<string> {
     const start = this.output.length;
     this.socket?.send(
       typeof payload === "string" ? payload : JSON.stringify(payload),
     );
-    await delay(waitMs);
-    return this.output.slice(start);
+    return changedOutput(() => this.output, start, timeoutMs);
   }
 
   async close(): Promise<void> {
