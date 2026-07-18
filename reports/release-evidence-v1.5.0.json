@@ -1,0 +1,505 @@
+{
+  "schemaVersion": 1,
+  "product": "cultivation-chat-room-mud",
+  "version": "1.5.0",
+  "gitSha": "851c86ee593099c9899a97eb22de4270dcdc67c7",
+  "verification": {
+    "startedAt": "2026-07-18T13:39:42.000Z",
+    "completedAt": "2026-07-18T13:47:42.000Z",
+    "durationSeconds": 480,
+    "results": {
+      "localVerification": {
+        "status": "passed",
+        "command": "npm run verify:local",
+        "details": {
+          "serverTestFiles": 36,
+          "serverTests": 185,
+          "adminWebTests": 5,
+          "discordBotTests": 19,
+          "playerWebTests": 4
+        }
+      },
+      "install": {
+        "status": "passed",
+        "command": "npm ci"
+      },
+      "build": {
+        "status": "passed",
+        "command": "npm run build"
+      },
+      "typecheck": {
+        "status": "passed",
+        "command": "npm run check"
+      },
+      "lint": {
+        "status": "passed",
+        "command": "npm run lint"
+      },
+      "contentValidation": {
+        "status": "passed",
+        "command": "npm run content:validate",
+        "details": {
+          "locations": 80,
+          "items": 150,
+          "techniques": 50,
+          "martialArts": 30,
+          "quests": 45,
+          "courses": 7,
+          "realms": 12,
+          "equipment": 30,
+          "affixes": 12,
+          "breakthroughEvents": 11,
+          "enemies": 20,
+          "expeditions": 6,
+          "teamRaids": 3,
+          "worldBosses": 4,
+          "professions": 7,
+          "caves": 1,
+          "seasons": 2,
+          "currentSeason": "v15_celestial_ladder"
+        }
+      },
+      "serverTests": {
+        "status": "passed",
+        "command": "npm run test:coverage",
+        "details": {
+          "testFiles": 36,
+          "tests": 185,
+          "realMariaDb": true
+        }
+      },
+      "v15SeasonDatabaseIntegration": {
+        "status": "passed",
+        "command": "npx vitest run tests/integration/reborn-database.test.ts",
+        "details": {
+          "tests": 50,
+          "historicalProfilePreservation": true,
+          "upgradeInheritance": true,
+          "databaseTimeDecay": true,
+          "settlementRewardIdempotency": true,
+          "seasonWideSettlementClosure": true,
+          "atomicSwitch": true,
+          "rollbackCompensation": true
+        }
+      },
+      "workspaceTests": {
+        "status": "passed",
+        "command": "npm run test --workspaces --if-present",
+        "details": {
+          "adminWeb": 5,
+          "discordBot": 19,
+          "playerWeb": 4
+        }
+      },
+      "webSocketE2e": {
+        "status": "passed",
+        "command": "npm run test:e2e:websocket",
+        "details": {
+          "steps": 142
+        }
+      },
+      "protocolV2E2e": {
+        "status": "passed",
+        "command": "npm run test:e2e:protocol-v2",
+        "details": {
+          "steps": 7
+        }
+      },
+      "telnetE2e": {
+        "status": "passed",
+        "command": "npm run test:e2e:telnet",
+        "details": {
+          "steps": 21
+        }
+      },
+      "accessContracts": {
+        "status": "passed",
+        "command": "npm run test:e2e:contracts",
+        "details": {
+          "steps": 47,
+          "webSocket": true,
+          "telnet": true,
+          "discord": true,
+          "seasonConsistency": true
+        }
+      },
+      "adminApiE2e": {
+        "status": "passed",
+        "command": "npm run test:e2e:admin",
+        "details": {
+          "steps": 23,
+          "seasonSettlementSwitchRollback": true
+        }
+      },
+      "browserE2e": {
+        "status": "passed",
+        "command": "npm run test:e2e:browser",
+        "details": {
+          "desktop": true,
+          "mobile": true,
+          "horizontalOverflow": false,
+          "playerSeasonCommand": true,
+          "adminSeasonWorkspace": true
+        }
+      },
+      "finalImageBrowserInspection": {
+        "status": "passed",
+        "command": "inspect final player and admin images in desktop and mobile viewports",
+        "details": {
+          "registration": true,
+          "oneTimeRecoveryConfirmation": true,
+          "seasonStatus": true,
+          "seasonQuickAction": true,
+          "adminSeasonWorkspace": true,
+          "mobileHorizontalOverflow": false
+        }
+      },
+      "slowConsumer": {
+        "status": "passed",
+        "command": "npm run test:slow-consumer",
+        "details": {
+          "closeCode": 1013,
+          "closeReason": "slow_consumer"
+        }
+      },
+      "databaseFaultRecovery": {
+        "status": "passed",
+        "command": "npm run test:fault",
+        "details": {
+          "readinessFailedDuringInterruption": true,
+          "recovered": true
+        }
+      },
+      "backupRestore": {
+        "status": "passed",
+        "command": "npm run backup:drill",
+        "details": {
+          "migrations": 14,
+          "imbalance": 0,
+          "negativeWallets": 0,
+          "orphanEntries": 0,
+          "activeStates": 0
+        }
+      },
+      "v10Upgrade": {
+        "status": "passed",
+        "command": "restore v1.0.0 backup; npm run db:migrate twice",
+        "details": {
+          "migrationsBefore": 9,
+          "migrationsAfter": 14,
+          "repeatRun": true,
+          "preservedSnapshotHashes": true,
+          "accounts": 13,
+          "characters": 13,
+          "wallets": 85,
+          "ledgerTransactions": 18,
+          "ledgerEntries": 36,
+          "rankedProfiles": 2
+        }
+      },
+      "v13Upgrade": {
+        "status": "passed",
+        "command": "restore v1.3.0 backup; npm run db:migrate twice",
+        "details": {
+          "migrationsBefore": 12,
+          "migrationsAfter": 14,
+          "repeatRun": true,
+          "preservedSnapshotHashes": true,
+          "accounts": 15,
+          "characters": 15,
+          "wallets": 97,
+          "ledgerTransactions": 18,
+          "ledgerEntries": 36,
+          "rankedProfiles": 2
+        }
+      },
+      "v14Upgrade": {
+        "status": "passed",
+        "command": "restore v1.4.0 backup; npm run db:migrate twice",
+        "details": {
+          "migrationsBefore": 13,
+          "migrationsAfter": 14,
+          "repeatRun": true,
+          "preservedSnapshotHashes": true,
+          "accounts": 14,
+          "characters": 14,
+          "wallets": 87,
+          "ledgerTransactions": 18,
+          "ledgerEntries": 36,
+          "rankedProfiles": 2
+        }
+      },
+      "finalImageUpgradeInitialization": {
+        "status": "passed",
+        "command": "start final server image against migrated v1.4.0 backup",
+        "details": {
+          "oldProfiles": 2,
+          "currentSeason": "v15_celestial_ladder",
+          "previousSeason": "v1_opening_season",
+          "revision": 1
+        }
+      },
+      "processRestart": {
+        "status": "passed",
+        "command": "npm run test:restart",
+        "details": {
+          "image": "cultivation-mud-server:1.5.0",
+          "imageId": "sha256:ffacd37c0dc382c674cadd09f2644496b8a2ed5f43d20cdf4063feb15ef9f00f",
+          "persistedState": "retreat_active",
+          "containerUser": "node",
+          "uid": 1000
+        }
+      },
+      "dependencyAudit": {
+        "status": "passed",
+        "command": "npm audit --registry=https://registry.npmjs.org --audit-level=high",
+        "details": {
+          "vulnerabilities": 0,
+          "high": 0,
+          "critical": 0
+        }
+      },
+      "dockerImages": {
+        "status": "passed",
+        "command": "docker build --target <target>",
+        "details": {
+          "server": {
+            "id": "sha256:ffacd37c0dc382c674cadd09f2644496b8a2ed5f43d20cdf4063feb15ef9f00f",
+            "user": "node",
+            "uid": 1000,
+            "migrationCli": true
+          },
+          "playerWeb": {
+            "id": "sha256:fbaca83880f6ad6b1ab26d4dfcb78f478adbb748deedd1f4f9d6ad8485b93c5c",
+            "user": "101",
+            "uid": 101
+          },
+          "adminWeb": {
+            "id": "sha256:eca4b3d7650d5673680969f349b1b5c71a5da27d526fbd1a0944d5714ea2a7ed",
+            "user": "101",
+            "uid": 101
+          },
+          "discordBot": {
+            "id": "sha256:cf26115b35873acad73a52c70856a79897bc6534127802f1516ae55732f4cca1",
+            "user": "node",
+            "uid": 1000
+          }
+        }
+      },
+      "sourceHygiene": {
+        "status": "passed",
+        "command": "git diff --check and release hygiene scans",
+        "details": {
+          "blockingTodos": 0,
+          "secretFindings": 0,
+          "generatedArtifactsTracked": false
+        }
+      }
+    }
+  },
+  "database": {
+    "migrationCount": 14,
+    "migrations": [
+      "001-create-reborn-core",
+      "002-create-m2-gameplay",
+      "003-create-m3-social",
+      "004-create-m4-mvp",
+      "005-create-equipment-and-martial-arts",
+      "006-create-expedition-participants",
+      "007-create-v1-platform",
+      "008-create-v1-integration-audit",
+      "009-create-caves",
+      "010-create-player-sessions",
+      "011-create-v12-professions",
+      "012-create-v13-multiplayer",
+      "013-create-v14-operations",
+      "014-create-v15-seasons"
+    ],
+    "compatibility": {
+      "emptyDatabase": "001-to-014 passed",
+      "v1Database": "001-to-009 backup upgraded to 014",
+      "repeatRun": "passed",
+      "priorReleases": {
+        "v1_0_0": "009-to-014 passed with preserved snapshots",
+        "v1_3_0": "012-to-014 passed with preserved snapshots",
+        "v1_4_0": "013-to-014 passed with preserved snapshots"
+      },
+      "rankedPrimaryKey": "character_id,season_id",
+      "seasonTables": 4,
+      "ledgerImbalance": 0,
+      "negativeWallets": 0,
+      "orphanEntries": 0
+    }
+  },
+  "content": {
+    "files": {
+      "game-content.json": "sha256:ddadde44fc85d196339c5fce6b27e9fd5f9f1622ff27a9d8c0d5f7acc70a2d94",
+      "010-changning-north.json": "sha256:e5ed7ea89904ee55db623f0cb5d29104733856f1376a79cd6e64d821bca4ffa9",
+      "020-m4-mvp.json": "sha256:d3b98095837970a87ea2254cf95d51673d5b6961865eb3c98f58b2fffcd0beac",
+      "030-s3-s9-foundation.json": "sha256:4ab6961e4336737dcc8c448bd50e73ee0998ac949bc844e98b5e8623b4296a13",
+      "040-v1-systems.json": "sha256:9c0d8d894d42758bd21b9063eeacec7590bff47c8ee485baae18311b8cb22bc4",
+      "050-v12-four-arts.json": "sha256:c6521a465be390f7106bb832ddb52850fdc25c2d5607b99ae9185ffd8f918fca",
+      "060-v13-multiplayer-world.json": "sha256:f8abddec893aa035a656045585b141e16fc3649fabba435fbfeab66670e5e155",
+      "070-v15-endgame.json": "sha256:a921d7f893f1abecf97650a5fd7d0550818fa640d5cb530dd28fc68555cd367a"
+    }
+  },
+  "coverage": {
+    "core": {
+      "total": {
+        "lines": {
+          "total": 4562,
+          "covered": 4203,
+          "skipped": 0,
+          "pct": 92.13
+        },
+        "statements": {
+          "total": 5056,
+          "covered": 4546,
+          "skipped": 0,
+          "pct": 89.91
+        },
+        "functions": {
+          "total": 858,
+          "covered": 802,
+          "skipped": 0,
+          "pct": 93.47
+        },
+        "branches": {
+          "total": 3496,
+          "covered": 2804,
+          "skipped": 0,
+          "pct": 80.2
+        },
+        "branchesTrue": {
+          "total": 0,
+          "covered": 0,
+          "skipped": 0,
+          "pct": 100
+        }
+      }
+    },
+    "global": {
+      "total": {
+        "lines": {
+          "total": 8476,
+          "covered": 7308,
+          "skipped": 0,
+          "pct": 86.21
+        },
+        "statements": {
+          "total": 9297,
+          "covered": 7884,
+          "skipped": 0,
+          "pct": 84.8
+        },
+        "functions": {
+          "total": 1678,
+          "covered": 1464,
+          "skipped": 0,
+          "pct": 87.24
+        },
+        "branches": {
+          "total": 6884,
+          "covered": 5275,
+          "skipped": 0,
+          "pct": 76.62
+        },
+        "branchesTrue": {
+          "total": 0,
+          "covered": 0,
+          "skipped": 0,
+          "pct": 100
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "status": "passed",
+    "high": 0,
+    "critical": 0,
+    "total": 0
+  },
+  "image": {
+    "digest": "sha256:ffacd37c0dc382c674cadd09f2644496b8a2ed5f43d20cdf4063feb15ef9f00f",
+    "status": "built"
+  },
+  "stability": {
+    "short": {
+      "status": "passed",
+      "command": "SOAK_DURATION_SECONDS=10 SOAK_CLIENTS=5 SOAK_TICK_MS=500 SOAK_COMMAND_INTERVAL_MS=1000 npm run test:soak",
+      "requestedDurationSeconds": 10,
+      "actualDurationSeconds": 10.323,
+      "clients": 5,
+      "commands": 50,
+      "messages": 170,
+      "reconnects": 0,
+      "readinessFailures": 0,
+      "errors": 0,
+      "memoryStart": 187809792,
+      "memoryEnd": 132481024,
+      "memoryDelta": -55328768
+    },
+    "long72Hour": {
+      "status": "not_run",
+      "command": "SOAK_DURATION_SECONDS=259200 npm run test:soak",
+      "reason": "A full 72-hour deployment run was not completed in this verification window; tooling and the short proportional run were verified."
+    }
+  },
+  "load": {
+    "status": "passed",
+    "command": "LOAD_CONNECTIONS=500 npm run test:load",
+    "connections": 500,
+    "elapsedMs": 1116,
+    "connectP50Ms": 38,
+    "connectP95Ms": 42,
+    "connectMaxMs": 44
+  },
+  "recovery": {
+    "status": "passed",
+    "databaseInterruption": {
+      "status": "passed",
+      "readinessFailedDuringInterruption": true,
+      "recovered": true
+    },
+    "processRestart": {
+      "status": "passed",
+      "image": "cultivation-mud-server:1.5.0",
+      "imageId": "sha256:ffacd37c0dc382c674cadd09f2644496b8a2ed5f43d20cdf4063feb15ef9f00f",
+      "persistedState": "retreat_active"
+    },
+    "backupRestore": {
+      "status": "passed",
+      "migrations": 14,
+      "imbalance": 0,
+      "negativeWallets": 0,
+      "orphanEntries": 0,
+      "activeStates": 0
+    },
+    "upgrades": {
+      "v1_0_0": {
+        "status": "passed",
+        "migrationsBefore": 9,
+        "migrationsAfter": 14,
+        "preservedSnapshotHashes": true
+      },
+      "v1_3_0": {
+        "status": "passed",
+        "migrationsBefore": 12,
+        "migrationsAfter": 14,
+        "preservedSnapshotHashes": true
+      },
+      "v1_4_0": {
+        "status": "passed",
+        "migrationsBefore": 13,
+        "migrationsAfter": 14,
+        "preservedSnapshotHashes": true
+      }
+    },
+    "finalImageUpgradeInitialization": {
+      "status": "passed",
+      "oldProfiles": 2,
+      "currentSeason": "v15_celestial_ladder",
+      "previousSeason": "v1_opening_season"
+    }
+  }
+}
