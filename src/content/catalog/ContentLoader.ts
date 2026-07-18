@@ -19,6 +19,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
 function uniqueIds(
   section: string,
   values: Array<{ id: string }>,
@@ -35,28 +39,88 @@ function uniqueIds(
   return ids;
 }
 
+interface QuestTargetReferences {
+  roomIds: Set<string>;
+  techniqueIds: Set<string>;
+  npcIds: Set<string>;
+  objectIds: Set<string>;
+  craftIds: Set<string>;
+  combatIds: Set<string>;
+  eventIds: Set<string>;
+}
+
+const LEGACY_QUEST_EVENT_TARGETS = new Set([
+  "samsara_memory_recovery:recover:MEDITATE:memory_sequence",
+  "comet_mining_safety:survey:INTERACT:comet_crack",
+  "season_boundary_patrol:readings:INTERACT:boundary_reading",
+]);
+
 function validateStepTarget(
   step: QuestStepDefinition,
-  roomIds: Set<string>,
-  techniqueIds: Set<string>,
-  npcIds: Set<string>,
+  references: QuestTargetReferences,
   problems: string[],
   questId: string,
+  allowLegacyEventTargets: boolean,
 ): void {
+  const legacyTarget = allowLegacyEventTargets && LEGACY_QUEST_EVENT_TARGETS.has(
+    `${questId}:${step.id}:${step.type}:${step.target ?? ""}`,
+  );
   if (step.amount < 1 || !Number.isSafeInteger(step.amount)) {
     problems.push(`任务 ${questId} 的步骤 ${step.id} 数量无效。`);
   }
-  if (step.type === "VISIT" && (!step.target || !roomIds.has(step.target))) {
+  if (
+    step.type === "VISIT" &&
+    (!step.target || !references.roomIds.has(step.target))
+  ) {
     problems.push(`任务 ${questId} 的 VISIT 目标不存在：${step.target}`);
   }
   if (
     step.type === "PRACTICE" &&
-    (!step.target || !techniqueIds.has(step.target))
+    (!step.target || !references.techniqueIds.has(step.target))
   ) {
     problems.push(`任务 ${questId} 的 PRACTICE 目标不存在：${step.target}`);
   }
-  if (step.type === "TALK" && (!step.target || !npcIds.has(step.target))) {
+  if (
+    step.type === "TALK" &&
+    (!step.target || !references.npcIds.has(step.target))
+  ) {
     problems.push(`任务 ${questId} 的 TALK 目标不存在：${step.target}`);
+  }
+  if (
+    step.type === "MEDITATE" &&
+    step.target !== undefined &&
+    !references.roomIds.has(step.target) &&
+    !legacyTarget
+  ) {
+    problems.push(`任务 ${questId} 的 MEDITATE 房间没有运行时生产者：${step.target}`);
+  }
+  if (
+    step.type === "INTERACT" &&
+    (!step.target || !references.objectIds.has(step.target)) &&
+    !legacyTarget
+  ) {
+    problems.push(`任务 ${questId} 的 INTERACT 目标没有运行时生产者：${step.target}`);
+  }
+  if (
+    step.type === "CRAFT" &&
+    (!step.target || !references.craftIds.has(step.target))
+  ) {
+    problems.push(`任务 ${questId} 的 CRAFT 目标没有运行时生产者：${step.target}`);
+  }
+  if (
+    step.type === "COMBAT" &&
+    (!step.target || !references.combatIds.has(step.target))
+  ) {
+    problems.push(`任务 ${questId} 的 COMBAT 目标没有运行时生产者：${step.target}`);
+  }
+  if (
+    step.type === "EVENT" &&
+    (!step.target || !references.eventIds.has(step.target))
+  ) {
+    problems.push(`任务 ${questId} 的 EVENT 目标没有运行时生产者：${step.target}`);
+  }
+  if (step.type === "CHOOSE") {
+    problems.push(`任务 ${questId} 的 CHOOSE 步骤没有运行时生产者：${step.target}`);
   }
 }
 
@@ -99,6 +163,7 @@ export class ContentLoader {
       enforceReleaseQuotas?: boolean;
       gameVersion?: string;
       allowIncompleteRealmProgression?: boolean;
+      allowLegacyQuestEventTargets?: boolean;
     } = {},
   ): ContentCatalog {
     const startedAt = performance.now();
@@ -106,24 +171,46 @@ export class ContentLoader {
     const validatedPacks = packs.map((pack) => this.validatePackShape(pack));
     const orderedPacks = new ContentPackResolver().resolve(
       validatedPacks,
-      options.gameVersion ?? "1.5.0",
+      options.gameVersion ?? "1.6.0",
     );
     const composed = new ContentComposer().compose(base, orderedPacks);
     const validated = this.validateShape(composed.data);
-    const gameVersion = options.gameVersion ?? "1.5.0";
+    const gameVersion = options.gameVersion ?? "1.6.0";
+    const allowLegacyQuestEventTargets =
+      options.allowLegacyQuestEventTargets ??
+      (
+        semver.lt(gameVersion, "1.6.0") &&
+        !composed.packs.some((pack) => pack.id === "v16_gameplay_closure")
+      );
     this.validateReferences(
       validated,
       options.enforceReleaseQuotas ?? false,
       gameVersion,
       options.allowIncompleteRealmProgression !== true,
+      allowLegacyQuestEventTargets,
     );
     const definitionCount = Object.values(validated)
       .filter(Array.isArray)
       .reduce((total, entries) => total + entries.length, 0);
+    const diagnostics = validatedPacks.flatMap(pack => this.packDiagnostics(pack));
+    if (
+      allowLegacyQuestEventTargets &&
+      validated.quests.some((quest) => quest.steps.some((step) =>
+        LEGACY_QUEST_EVENT_TARGETS.has(
+          `${quest.id}:${step.id}:${step.type}:${step.target ?? ""}`,
+        ),
+      ))
+    ) {
+      diagnostics.push({
+        severity: "warning",
+        code: "LEGACY_QUEST_EVENT_TARGETS",
+        message: "兼容载入 v1.5 历史任务事件目标；启用 v16_gameplay_closure 后将使用可执行生产链。",
+      });
+    }
     return new ContentCatalog(
       validated,
       composed.packs,
-      validatedPacks.flatMap(pack => this.packDiagnostics(pack)),
+      diagnostics,
       {
         durationMs: Math.round((performance.now() - startedAt) * 1000) / 1000,
         packCount: composed.packs.length,
@@ -231,6 +318,7 @@ export class ContentLoader {
       "techniques",
       "martialArts",
       "quests",
+      "questExtensions",
       "academyCourses",
       "enemies",
       "expeditions",
@@ -296,6 +384,39 @@ export class ContentLoader {
       throw new ContentValidationError([
         `Schema v2 内容包 ${raw.packId} 必须声明 packVersion 和 gameVersion。`,
       ]);
+    }
+    for (const extension of (raw.questExtensions ?? []) as unknown[]) {
+      if (
+        !isRecord(extension) ||
+        !isNonEmptyString(extension.questId) ||
+        (extension.title !== undefined && !isNonEmptyString(extension.title)) ||
+        (extension.description !== undefined &&
+          !isNonEmptyString(extension.description)) ||
+        (extension.title === undefined &&
+          extension.description === undefined &&
+          extension.stepExtensions === undefined) ||
+        (extension.stepExtensions !== undefined &&
+          (!Array.isArray(extension.stepExtensions) ||
+            !extension.stepExtensions.every((step) =>
+              isRecord(step) &&
+              isNonEmptyString(step.stepId) &&
+              (step.type === undefined ||
+                ["VISIT", "TALK", "PRACTICE", "MEDITATE", "INTERACT", "CRAFT", "COMBAT", "CHOOSE", "EVENT"].includes(String(step.type))) &&
+              (step.target === undefined ||
+                step.target === null ||
+                isNonEmptyString(step.target)) &&
+              (step.amount === undefined ||
+                (Number.isSafeInteger(step.amount) && Number(step.amount) >= 1)) &&
+              (step.text === undefined || isNonEmptyString(step.text)) &&
+              [step.type, step.target, step.amount, step.text].some(
+                (value) => value !== undefined,
+              ),
+            )))
+      ) {
+        throw new ContentValidationError([
+          `内容包 ${raw.packId} 的 questExtensions 字段不完整。`,
+        ]);
+      }
     }
     if (raw.schemaVersion === 2) this.formalSchema.assert(raw);
     return raw as unknown as ContentPackData;
@@ -908,6 +1029,7 @@ export class ContentLoader {
     enforceReleaseQuotas: boolean,
     gameVersion: string,
     enforceRealmProgression: boolean,
+    allowLegacyQuestEventTargets: boolean,
   ): void {
     const problems: string[] = [];
     const itemIds = uniqueIds("items", data.items, problems);
@@ -916,7 +1038,7 @@ export class ContentLoader {
     const techniqueIds = uniqueIds("techniques", data.techniques, problems);
     uniqueIds("martialArts", data.martialArts, problems);
     const enemyIds = uniqueIds("enemies", data.enemies, problems);
-    uniqueIds("expeditions", data.expeditions, problems);
+    const expeditionIds = uniqueIds("expeditions", data.expeditions, problems);
     uniqueIds("companyIndustries", data.companyIndustries, problems);
     uniqueIds("quests", data.quests, problems);
     uniqueIds("academyCourses", data.academyCourses, problems);
@@ -982,14 +1104,56 @@ export class ContentLoader {
     uniqueIds("sectLevels", sectLevels, problems);
     uniqueIds("sectTasks", sectTasks, problems);
     const sectResearchIds = uniqueIds("sectResearch", sectResearch, problems);
-    uniqueIds("teamRaids", teamRaids, problems);
-    uniqueIds("worldBosses", worldBosses, problems);
-    uniqueIds("multiplayerEvents", multiplayerEvents, problems);
+    const teamRaidIds = uniqueIds("teamRaids", teamRaids, problems);
+    const worldBossIds = uniqueIds("worldBosses", worldBosses, problems);
+    const multiplayerEventIds = uniqueIds("multiplayerEvents", multiplayerEvents, problems);
     const courseIds = new Set(data.academyCourses.map((course) => course.id));
 
     const npcIds = new Set(
       data.rooms.flatMap((room) => room.npcs.map((npc) => npc.id)),
     );
+    const objectIds = new Set(
+      data.rooms.flatMap((room) => room.objects.map((object) => object.id)),
+    );
+    const lootTablesById = new Map(lootTables.map((table) => [table.id, table]));
+    const gatheringItemIds = gatheringZones.flatMap((zone) =>
+      zone.nodes.flatMap((node) => {
+        const table = node.lootTableId
+          ? lootTablesById.get(node.lootTableId)
+          : undefined;
+        return [
+          ...(node.itemId ? [node.itemId] : []),
+          ...(table?.entries.map((entry) => entry.itemId) ?? []),
+          ...(table?.pity ? [table.pity.guaranteedItemId] : []),
+        ];
+      }),
+    );
+    const craftIds = new Set([
+      ...gatheringItemIds,
+      ...recipeIds,
+      ...productionOrderIds,
+    ]);
+    const combatIds = new Set([
+      "ranked",
+      ...data.expeditions.flatMap((expedition) =>
+        expedition.stages.flatMap((stage) => stage.enemyId ? [stage.enemyId] : []),
+      ),
+    ]);
+    const eventIds = new Set([
+      ...expeditionIds,
+      ...teamRaidIds,
+      ...worldBossIds,
+      ...multiplayerEventIds,
+    ]);
+    const questTargetReferences: QuestTargetReferences = {
+      roomIds,
+      techniqueIds,
+      npcIds,
+      objectIds,
+      craftIds,
+      combatIds,
+      eventIds,
+    };
     if (!roomIds.has(data.defaultRoomId)) {
       problems.push(`默认房间不存在：${data.defaultRoomId}`);
     }
@@ -1241,11 +1405,10 @@ export class ContentLoader {
       for (const step of quest.steps) {
         validateStepTarget(
           step,
-          roomIds,
-          techniqueIds,
-          npcIds,
+          questTargetReferences,
           problems,
           quest.id,
+          allowLegacyQuestEventTargets,
         );
       }
       for (const reward of quest.rewards.items ?? []) {
@@ -1509,7 +1672,6 @@ export class ContentLoader {
         (index > 0 && BigInt(level.experienceRequired) <= BigInt(orderedSectLevels[index - 1]!.experienceRequired)),
       )
     ) problems.push("宗门等级必须连续，经验门槛递增且容量有效。");
-    const teamRaidIds = new Set(teamRaids.map(raid => raid.id));
     const worldActivityIds = new Set([
       ...worldBosses.map(boss => boss.id),
       ...multiplayerEvents.map(event => event.id),

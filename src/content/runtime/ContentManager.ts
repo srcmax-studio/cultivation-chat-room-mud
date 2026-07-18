@@ -86,7 +86,7 @@ export class ContentManager {
     private readonly catalog: ContentCatalog,
     private readonly database: Database,
     private readonly logger: AppLogger,
-    private readonly gameVersion = "1.5.0",
+    private readonly gameVersion = "1.6.0",
   ) {}
 
   async initialize(): Promise<void> {

@@ -2,7 +2,7 @@ import type { CommandRegistry } from '../../command/CommandRegistry.js'
 import { failure, info, success } from '../presentation/CommandResult.js'
 import type { AcademyService } from '../academy/AcademyService.js'
 import type { CultivationService } from '../cultivation/CultivationService.js'
-import type { QuestService } from '../quest/QuestService.js'
+import { renderQuestList, type QuestService } from '../quest/QuestService.js'
 import type { WorldService } from '../world/WorldService.js'
 import type { ContentCatalog } from '../../content/catalog/ContentCatalog.js'
 import type { EquipmentService } from '../inventory/EquipmentService.js'
@@ -245,9 +245,7 @@ export function registerM2Commands(registry: CommandRegistry, dependencies: M2Co
       return {
         type: 'info',
         title: '任务追踪',
-        lines: quests.map(quest =>
-          `${quest.id.padEnd(20)} [${quest.status}] ${quest.title} — ${quest.description}`,
-        ),
+        lines: renderQuestList(quests),
         view: 'quests',
         data: { quests },
       }

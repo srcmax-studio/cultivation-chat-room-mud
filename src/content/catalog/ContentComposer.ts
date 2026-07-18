@@ -7,6 +7,7 @@ import type {
   RoomDefinition,
   RoomExitDefinition,
   ItemDefinitionData,
+  QuestDefinition,
 } from "./ContentTypes.js";
 
 export interface ComposedContent {
@@ -91,6 +92,59 @@ function extendItem(
     item.purchasable = extension.purchasable;
 }
 
+function extendQuest(
+  quest: QuestDefinition,
+  extension: NonNullable<ContentPackData["questExtensions"]>[number],
+  packId: string,
+): void {
+  if (extension.title !== undefined) quest.title = extension.title;
+  if (extension.description !== undefined) {
+    quest.description = extension.description;
+  }
+  const stepExtensionIds = new Set<string>();
+  for (const stepExtension of extension.stepExtensions ?? []) {
+    const normalizedStepId = normalizedId(stepExtension.stepId);
+    if (stepExtensionIds.has(normalizedStepId)) {
+      throw new ContentValidationError([
+        `任务 ${quest.id} 的步骤被重复扩展：${stepExtension.stepId}`,
+      ]);
+    }
+    const step = quest.steps.find(
+      (candidate) => normalizedId(candidate.id) === normalizedStepId,
+    );
+    if (!step) {
+      throw new ContentValidationError([
+        `内容包 ${packId} 扩展了任务 ${quest.id} 中不存在的步骤：${stepExtension.stepId}`,
+      ]);
+    }
+    stepExtensionIds.add(normalizedStepId);
+    if (stepExtension.type !== undefined) step.type = stepExtension.type;
+    if (stepExtension.target === null) delete step.target;
+    else if (stepExtension.target !== undefined)
+      step.target = stepExtension.target;
+    if (stepExtension.amount !== undefined) step.amount = stepExtension.amount;
+    if (stepExtension.text !== undefined) step.text = stepExtension.text;
+  }
+}
+
+function questExtensionClaims(
+  extension: NonNullable<ContentPackData["questExtensions"]>[number],
+): string[] {
+  const questId = normalizedId(extension.questId);
+  const claims: string[] = [];
+  if (extension.title !== undefined) claims.push(`${questId}:title`);
+  if (extension.description !== undefined) claims.push(`${questId}:description`);
+  for (const step of extension.stepExtensions ?? []) {
+    const stepId = normalizedId(step.stepId);
+    for (const field of ["type", "target", "amount", "text"] as const) {
+      if (step[field] !== undefined) {
+        claims.push(`${questId}:step:${stepId}:${field}`);
+      }
+    }
+  }
+  return claims;
+}
+
 /** 纯数据组合器：不依赖文件系统，可直接用于测试、插件或后台编辑器。 */
 export class ContentComposer {
   compose(
@@ -102,8 +156,10 @@ export class ContentComposer {
     const packIds = new Set<string>();
     const professionExtensionIds = new Set<string>();
     const realmExtensionIds = new Set<string>();
+    const questExtensionClaimsSeen = new Set<string>();
 
     for (const pack of packs) {
+      const questExtensionIdsInPack = new Set<string>();
       if (![1, 2].includes(pack.schemaVersion) || !pack.packId || !pack.name) {
         throw new ContentValidationError([
           "内容包必须提供 schemaVersion=1 或 2、packId 和 name。",
@@ -251,6 +307,40 @@ export class ContentComposer {
         }
         realmExtensionIds.add(normalizedRealmId);
         realm.breakthrough = clone(extension.breakthrough);
+      }
+
+      for (const extension of pack.questExtensions ?? []) {
+        const normalizedQuestId = normalizedId(extension.questId);
+        if (questExtensionIdsInPack.has(normalizedQuestId)) {
+          throw new ContentValidationError([
+            `内容包 ${pack.packId} 重复声明任务扩展：${extension.questId}`,
+          ]);
+        }
+        const quest = data.quests.find(
+          (candidate) => normalizedId(candidate.id) === normalizedQuestId,
+        );
+        if (!quest) {
+          throw new ContentValidationError([
+            `内容包 ${pack.packId} 扩展了不存在的任务：${extension.questId}`,
+          ]);
+        }
+        const claims = questExtensionClaims(extension);
+        if (!claims.length) {
+          throw new ContentValidationError([
+            `任务扩展没有可应用字段：${extension.questId}`,
+          ]);
+        }
+        const duplicateClaim = claims.find((claim) =>
+          questExtensionClaimsSeen.has(claim),
+        );
+        if (duplicateClaim) {
+          throw new ContentValidationError([
+            `任务扩展字段重复：${duplicateClaim}`,
+          ]);
+        }
+        questExtensionIdsInPack.add(normalizedQuestId);
+        for (const claim of claims) questExtensionClaimsSeen.add(claim);
+        extendQuest(quest, extension, pack.packId);
       }
 
       for (const extension of pack.roomExtensions ?? []) {

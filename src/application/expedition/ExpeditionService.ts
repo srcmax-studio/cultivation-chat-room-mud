@@ -15,11 +15,13 @@ import { ExpeditionParticipant } from "../../infrastructure/database/models/Expe
 import { GroupMember } from "../../infrastructure/database/models/GroupMember.js";
 import type { InventoryService } from "../inventory/InventoryService.js";
 import type { CombatService } from "../combat/CombatService.js";
+import type { QuestService } from "../quest/QuestService.js";
 export class ExpeditionService {
   constructor(
     private readonly catalog: ContentCatalog,
     private readonly inventory: InventoryService,
     private readonly combat: CombatService,
+    private readonly quests: QuestService,
   ) {}
   private stage(
     definition: ExpeditionDefinition,
@@ -233,6 +235,22 @@ export class ExpeditionService {
     explored.push(stage.id);
     row.exploredData = JSON.stringify(explored);
     await row.save({ transaction });
+    if (def.stages.every((candidate) => explored.includes(candidate.id))) {
+      const completedBy = await ExpeditionParticipant.findAll({
+        where: { expeditionId: row.id, status: "ACTIVE" },
+        order: [["characterId", "ASC"]],
+        transaction,
+      });
+      for (const member of completedBy) {
+        await this.quests.recordEvent(
+          member.characterId,
+          "EVENT",
+          def.id,
+          def.stages.length,
+          transaction,
+        );
+      }
+    }
     return `完成节点「${stage.name}」探索。${stage.description}${combatId ? ` 战斗 ${combatId}。` : ""}`;
   }
   async extract(

@@ -31,6 +31,7 @@ describe("ContentLoader", () => {
       "v12_four_arts",
       "v13_multiplayer_world",
       "v15_endgame",
+      "v16_gameplay_closure",
     ]);
     expect(catalog.getRoom("market")?.exits).toContainEqual({
       direction: "north",
@@ -68,6 +69,21 @@ describe("ContentLoader", () => {
     });
     expect(catalog.findTechnique("基础纳息法")?.id).toBe("basic_breathing");
     expect(catalog.findQuest("灵网新人登记")?.category).toBe("LONG");
+    expect(
+      catalog.findQuest("samsara_memory_recovery")?.steps.find(
+        (step) => step.id === "recover",
+      ),
+    ).toMatchObject({
+      type: "MEDITATE",
+      target: "samsara_well",
+      amount: 3,
+    });
+    expect(catalog.getRoom("comet_mine")?.objects).toContainEqual(
+      expect.objectContaining({ id: "comet_crack" }),
+    );
+    expect(catalog.getRoom("boundary_watch")?.objects).toContainEqual(
+      expect.objectContaining({ id: "boundary_reading" }),
+    );
     expect(catalog.findGlossary("灵石")?.id).toBe("spirit_stone_currency");
     expect(
       catalog.findBreakthroughEvent("foundation", "golden_core")?.successText,
@@ -321,6 +337,218 @@ describe("ContentLoader", () => {
         duplicateRealmExtension,
       ]),
     ).toThrow(/境界被重复扩展：void_refining/u);
+  });
+
+  it("显式组合任务扩展并拒绝重复、缺失步骤和孤儿事件目标", () => {
+    const loader = new ContentLoader();
+    const base = loader.readBase("content");
+    const packs = loader.readPacks("content");
+    const closure = packs.find(
+      (pack) => pack.packId === "v16_gameplay_closure",
+    )!;
+    const legacyPacks = packs.filter((pack) => pack.packId !== closure.packId);
+    const legacyCatalog = loader.loadData(base, legacyPacks, {
+      gameVersion: "1.5.0",
+    });
+    expect(legacyCatalog.diagnostics).toContainEqual(expect.objectContaining({
+      code: "LEGACY_QUEST_EVENT_TARGETS",
+    }));
+    const legacyEnabled = loader.load("content", {
+      enabledPackIds: new Set(legacyPacks.map((pack) => pack.packId)),
+      gameVersion: "1.5.0",
+    });
+    expect(legacyEnabled.loadedPacks.map((pack) => pack.id)).not.toContain(
+      "v16_gameplay_closure",
+    );
+    expect(legacyEnabled.diagnostics).toContainEqual(expect.objectContaining({
+      code: "LEGACY_QUEST_EVENT_TARGETS",
+    }));
+    expect(() => loader.loadData(base, legacyPacks, {
+      gameVersion: "1.6.0",
+    })).toThrow(/MEDITATE 房间没有运行时生产者：memory_sequence/u);
+    expect(() => loader.loadData(base, legacyPacks, {
+      gameVersion: "1.5.0",
+      allowLegacyQuestEventTargets: false,
+    })).toThrow(/MEDITATE 房间没有运行时生产者：memory_sequence/u);
+    const loadClosure = (candidate: ContentPackData) =>
+      loader.loadData(base, [
+        ...legacyPacks,
+        candidate,
+      ]);
+    const withTarget = (
+      questId: string,
+      stepId: string,
+      target: string,
+    ): ContentPackData => ({
+      ...closure,
+      questExtensions: closure.questExtensions!.map((extension) =>
+        extension.questId === questId
+          ? {
+              ...extension,
+              stepExtensions: extension.stepExtensions!.map((step) =>
+                step.stepId === stepId ? { ...step, target } : step,
+              ),
+            }
+          : extension,
+      ),
+    });
+
+    expect(() => loadClosure(withTarget(
+      "samsara_memory_recovery",
+      "recover",
+      "missing_meditation_room",
+    ))).toThrow(/MEDITATE 房间没有运行时生产者：missing_meditation_room/u);
+    expect(() => loadClosure(withTarget(
+      "thunderwood_phase_study",
+      "fight_sprite",
+      "missing_combat_target",
+    ))).toThrow(/COMBAT 目标没有运行时生产者：missing_combat_target/u);
+    expect(() => loadClosure(withTarget(
+      "four_arts_mastery_path",
+      "complete_ruins",
+      "missing_event_target",
+    ))).toThrow(/EVENT 目标没有运行时生产者：missing_event_target/u);
+    expect(() => loadClosure({
+      ...closure,
+      questExtensions: closure.questExtensions!.map((extension) =>
+        extension.questId === "thunderwood_phase_study"
+          ? {
+              ...extension,
+              stepExtensions: extension.stepExtensions!.map((step) => ({
+                ...step,
+                type: "CHOOSE" as const,
+              })),
+            }
+          : extension,
+      ),
+    })).toThrow(/CHOOSE 步骤没有运行时生产者/u);
+    expect(() => loadClosure({
+      ...closure,
+      questExtensions: closure.questExtensions!.map((extension) =>
+        extension.questId === "samsara_memory_recovery"
+          ? {
+              ...extension,
+              stepExtensions: extension.stepExtensions!.map((step) => ({
+                ...step,
+                type: "CRAFT" as const,
+                target: "immortal_cloud_robe",
+              })),
+            }
+          : extension,
+      ),
+    })).toThrow(/CRAFT 目标没有运行时生产者：immortal_cloud_robe/u);
+    expect(() => loadClosure({
+      ...closure,
+      questExtensions: [
+        ...closure.questExtensions!,
+        closure.questExtensions![0]!,
+      ],
+    })).toThrow(/重复声明任务扩展：thunderwood_phase_study/u);
+    expect(() => loadClosure({
+      ...closure,
+      questExtensions: closure.questExtensions!.map((extension, index) =>
+        index === 0
+          ? {
+              ...extension,
+              stepExtensions: [{ stepId: "missing_step", text: "不存在。" }],
+            }
+          : extension,
+      ),
+    })).toThrow(/扩展了任务 thunderwood_phase_study 中不存在的步骤：missing_step/u);
+    expect(() => loadClosure({
+      ...closure,
+      questExtensions: closure.questExtensions!.map((extension, index) =>
+        index === 0
+          ? {
+              ...extension,
+              stepExtensions: [
+                extension.stepExtensions![0]!,
+                extension.stepExtensions![0]!,
+              ],
+            }
+          : extension,
+      ),
+    })).toThrow(/任务 thunderwood_phase_study 的步骤被重复扩展：fight_sprite/u);
+
+    const firstExtension = closure.questExtensions![0]!;
+    const splitClosure: ContentPackData = {
+      ...closure,
+      questExtensions: closure.questExtensions!.map((extension, index) =>
+        index === 0
+          ? {
+              questId: extension.questId,
+              stepExtensions: extension.stepExtensions,
+            }
+          : extension,
+      ),
+    };
+    const followup: ContentPackData = {
+      $schema: "../schema/content-pack-v2.schema.json",
+      schemaVersion: 2,
+      packId: "quest_extension_followup",
+      packVersion: "1.0.0",
+      gameVersion: ">=1.6.0 <2.0.0",
+      name: "任务扩展组合夹具",
+      dependencies: [{
+        packId: closure.packId,
+        version: `^${closure.packVersion}`,
+      }],
+      questExtensions: [{
+        questId: firstExtension.questId,
+        description: firstExtension.description,
+      }],
+    };
+    const splitCatalog = loader.loadData(
+      base,
+      [...legacyPacks, splitClosure, followup],
+      { gameVersion: "1.6.0" },
+    );
+    expect(splitCatalog.findQuest(firstExtension.questId)?.description).toBe(
+      firstExtension.description,
+    );
+    expect(() => loader.loadData(
+      base,
+      [...legacyPacks, closure, {
+        ...followup,
+        packId: "quest_extension_description_conflict",
+        questExtensions: [{
+          questId: firstExtension.questId,
+          description: "冲突描述。",
+        }],
+      }],
+      { gameVersion: "1.6.0" },
+    )).toThrow(/任务扩展字段重复：thunderwood_phase_study:description/u);
+    expect(() => loader.loadData(
+      base,
+      [...legacyPacks, closure, {
+        ...followup,
+        packId: "quest_extension_target_null",
+        questExtensions: [{
+          questId: firstExtension.questId,
+          stepExtensions: [{ stepId: "fight_sprite", target: null }],
+        }],
+      }, {
+        ...followup,
+        packId: "quest_extension_target_conflict",
+        questExtensions: [{
+          questId: firstExtension.questId,
+          stepExtensions: [{
+            stepId: "fight_sprite",
+            target: "thunderwood_sprite",
+          }],
+        }],
+      }],
+      { gameVersion: "1.6.0" },
+    )).toThrow(/任务扩展字段重复：thunderwood_phase_study:step:fight_sprite:target/u);
+    expect(() => loader.loadData(base, [...legacyPacks, {
+      schemaVersion: 1,
+      packId: "empty_quest_extension",
+      name: "空任务扩展夹具",
+      questExtensions: [{
+        questId: "thunderwood_phase_study",
+        title: " ",
+      }],
+    }], { gameVersion: "1.5.0" })).toThrow(/questExtensions 字段不完整/u);
   });
 
   it("加载声明 contentFiles 的目录内容包", () => {

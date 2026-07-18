@@ -26,6 +26,7 @@ export const CONTENT_DEFINITION_SECTIONS = [
   "breakthroughEvents",
   "glossary",
   "quests",
+  "questExtensions",
   "academyCourses",
   "dialogues",
   "lootTables",
@@ -86,7 +87,7 @@ function entries(pack: ContentPackData, section: DefinitionSection): unknown[] {
 function definitionId(value: unknown, index: number): string {
   if (value && typeof value === "object") {
     const record = value as Record<string, unknown>;
-    for (const key of ["id", "itemId", "roomId", "realmId"]) {
+    for (const key of ["id", "itemId", "roomId", "realmId", "questId"]) {
       if (typeof record[key] === "string") return record[key];
     }
   }
@@ -113,7 +114,7 @@ export class ContentTooling {
       schemaVersion: 2,
       packId,
       packVersion: "0.1.0",
-      gameVersion: ">=1.5.0 <2.0.0",
+      gameVersion: ">=1.6.0 <2.0.0",
       name: "新内容包",
       description: "请描述内容包提供的玩法和兼容边界。",
       dependencies: [],

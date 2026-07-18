@@ -294,6 +294,21 @@ export interface QuestDefinition {
   rewards: QuestRewardDefinition;
 }
 
+export interface QuestStepExtensionDefinition {
+  stepId: string;
+  type?: QuestEventType;
+  target?: string | null;
+  amount?: number;
+  text?: string;
+}
+
+export interface QuestExtensionDefinition {
+  questId: string;
+  title?: string;
+  description?: string;
+  stepExtensions?: QuestStepExtensionDefinition[];
+}
+
 export interface AcademyCourseDefinition {
   id: string;
   name: string;
@@ -388,6 +403,7 @@ export interface ContentPackData {
   breakthroughEvents?: BreakthroughEventDefinition[];
   glossary?: GlossaryDefinition[];
   quests?: QuestDefinition[];
+  questExtensions?: QuestExtensionDefinition[];
   academyCourses?: AcademyCourseDefinition[];
   dialogues?: DialogueDefinition[];
   lootTables?: LootTableDefinition[];

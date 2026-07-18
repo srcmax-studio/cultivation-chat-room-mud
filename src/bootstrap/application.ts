@@ -150,11 +150,27 @@ export class Application {
     const events = new EventService(gameplayCatalog, ledger, inventory, this.config.timeZone);
     const organizations = new OrganizationService(gameplayCatalog, ledger, inventory, targets);
     const parties = new PartyService(gameplayCatalog, targets);
-    const raids = new RaidService(gameplayCatalog, inventory, parties, organizations);
-    const multiplayerWorld = new MultiplayerWorldService(gameplayCatalog, organizations);
+    const raids = new RaidService(
+      gameplayCatalog,
+      inventory,
+      parties,
+      organizations,
+      quests,
+    );
+    const multiplayerWorld = new MultiplayerWorldService(
+      gameplayCatalog,
+      organizations,
+      quests,
+    );
     const trade = new TradeService(gameplayCatalog, inventory, ledger, targets);
     const tribulation = new TribulationService(gameplayCatalog, inventory);
-    const combat = new CombatService(gameplayCatalog, targets, equipment, this.seasons);
+    const combat = new CombatService(
+      gameplayCatalog,
+      targets,
+      equipment,
+      this.seasons,
+      quests,
+    );
     registerAllCommands(registry, {
       core: {
         config: this.config,
@@ -182,7 +198,12 @@ export class Application {
       },
       m4: {
         combat,
-        expedition: new ExpeditionService(gameplayCatalog, inventory, combat),
+        expedition: new ExpeditionService(
+          gameplayCatalog,
+          inventory,
+          combat,
+          quests,
+        ),
         leaderboard: new LeaderboardService(gameplayCatalog, this.seasons),
         season: this.seasons,
         company: new CompanyService(gameplayCatalog, ledger, targets),

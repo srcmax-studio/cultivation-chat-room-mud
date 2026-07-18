@@ -22,6 +22,7 @@ import { ServerHistory } from "../../infrastructure/database/models/ServerHistor
 import type { TargetResolver } from "../social/TargetResolver.js";
 import type { EquipmentService } from "../inventory/EquipmentService.js";
 import type { SeasonService } from "../season/SeasonService.js";
+import type { QuestService } from "../quest/QuestService.js";
 
 interface CombatTechniqueBonuses {
   attack: number;
@@ -70,6 +71,7 @@ export class CombatService {
     private readonly targets: TargetResolver,
     private readonly equipment: EquipmentService | undefined,
     private readonly seasons: SeasonService,
+    private readonly quests: QuestService,
   ) {}
   async profile(
     characterId: string,
@@ -253,13 +255,23 @@ export class CombatService {
     row.status = "COMPLETED";
     row.resolvedAt = new Date();
     await row.save({ transaction });
-    if (row.type === "RANKED")
+    if (row.type === "RANKED") {
       await this.applyRanked(
         row.challengerId,
         characterId,
         result.winnerId,
         transaction,
       );
+      for (const participantId of [row.challengerId, characterId].sort()) {
+        await this.quests.recordEvent(
+          participantId,
+          "COMBAT",
+          "ranked",
+          1,
+          transaction,
+        );
+      }
+    }
     const winner =
       result.winnerId === left.id
         ? left.name
@@ -480,8 +492,20 @@ export class CombatService {
       },
       { transaction },
     );
+    const won = result.winnerId === leaderId;
+    if (won) {
+      for (const characterId of [...new Set(characterIds)].sort()) {
+        await this.quests.recordEvent(
+          characterId,
+          "COMBAT",
+          enemy.id,
+          1,
+          transaction,
+        );
+      }
+    }
     return {
-      won: result.winnerId === leaderId,
+      won,
       combatId: row.id,
       logs: result.logs,
     };

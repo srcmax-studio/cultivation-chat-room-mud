@@ -133,7 +133,7 @@ if (command === "pack") {
     console.log(JSON.stringify(tooling.inspect(pack), null, 2));
   } else if (command === "graph") {
     console.log(JSON.stringify(
-      tooling.dependencyGraph(loader.readPacks(directory), second ?? "1.5.0"),
+      tooling.dependencyGraph(loader.readPacks(directory), second ?? "1.6.0"),
       null,
       2,
     ));
@@ -143,7 +143,7 @@ if (command === "pack") {
       loader.readBase(directory),
       loader.readPacks(directory),
       readJson(first),
-      third ?? "1.5.0",
+      third ?? "1.6.0",
     ), null, 2));
   } else if (command === "compat") {
     if (!first) usage();
@@ -151,7 +151,7 @@ if (command === "pack") {
       loader.readBase(directory),
       loader.readPacks(directory) as ContentPackData[],
       readJson(first),
-      third ?? "1.5.0",
+      third ?? "1.6.0",
     ), null, 2));
   } else {
     usage();

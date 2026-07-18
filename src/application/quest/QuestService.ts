@@ -21,6 +21,19 @@ export interface QuestView {
   rewards: unknown
 }
 
+export function renderQuestList(quests: readonly QuestView[]): string[] {
+  return quests.flatMap(quest => {
+    const summary = `${quest.id.padEnd(20)} [${quest.status}] ${quest.title} — ${quest.description}`
+    if (!['ACTIVE', 'READY'].includes(quest.status)) return [summary]
+    return [
+      summary,
+      ...quest.steps.map(step =>
+        `  ${step.complete ? '[x]' : '[ ]'} ${step.text}（${step.current}/${step.required}）`,
+      ),
+    ]
+  })
+}
+
 export class QuestService {
   constructor(
     private readonly catalog: ContentCatalog,
@@ -29,9 +42,7 @@ export class QuestService {
   ) {}
 
   async list(characterId: string): Promise<string[]> {
-    return (await this.view(characterId)).map(quest =>
-      `${quest.id.padEnd(20)} [${quest.status}] ${quest.title} — ${quest.description}`,
-    )
+    return renderQuestList(await this.view(characterId))
   }
 
   async view(characterId: string): Promise<QuestView[]> {
@@ -115,7 +126,10 @@ export class QuestService {
     transaction: Transaction,
   ): Promise<void> {
     const instances = await QuestInstance.findAll({
-      where: { characterId, status: 'ACTIVE' }, transaction, lock: transaction.LOCK.UPDATE,
+      where: { characterId, status: 'ACTIVE' },
+      order: [['questId', 'ASC']],
+      transaction,
+      lock: transaction.LOCK.UPDATE,
     })
     for (const instance of instances) {
       const quest = this.catalog.findQuest(instance.questId)

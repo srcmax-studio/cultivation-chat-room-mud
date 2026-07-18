@@ -46,6 +46,7 @@
     "breakthroughEvents": { "$ref": "#/$defs/definitions" },
     "glossary": { "$ref": "#/$defs/definitions" },
     "quests": { "$ref": "#/$defs/definitions" },
+    "questExtensions": { "$ref": "#/$defs/questExtensions" },
     "academyCourses": { "$ref": "#/$defs/definitions" },
     "dialogues": { "$ref": "#/$defs/definitions" },
     "lootTables": { "type": "array", "items": { "$ref": "#/$defs/lootTable" } },
@@ -136,6 +137,51 @@
         "type": "object",
         "required": ["realmId", "breakthrough"],
         "properties": { "realmId": { "$ref": "#/$defs/id" }, "breakthrough": {} },
+        "additionalProperties": false
+      }
+    },
+    "questExtensions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["questId"],
+        "properties": {
+          "questId": { "$ref": "#/$defs/id" },
+          "title": { "type": "string", "minLength": 1 },
+          "description": { "type": "string", "minLength": 1 },
+          "stepExtensions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["stepId"],
+              "properties": {
+                "stepId": { "$ref": "#/$defs/id" },
+                "type": { "enum": ["VISIT", "TALK", "PRACTICE", "MEDITATE", "INTERACT", "CRAFT", "COMBAT", "CHOOSE", "EVENT"] },
+                "target": {
+                  "oneOf": [
+                    { "$ref": "#/$defs/id" },
+                    { "type": "null" }
+                  ]
+                },
+                "amount": { "type": "integer", "minimum": 1 },
+                "text": { "type": "string", "minLength": 1 }
+              },
+              "anyOf": [
+                { "required": ["type"] },
+                { "required": ["target"] },
+                { "required": ["amount"] },
+                { "required": ["text"] }
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1
+          }
+        },
+        "anyOf": [
+          { "required": ["title"] },
+          { "required": ["description"] },
+          { "required": ["stepExtensions"] }
+        ],
         "additionalProperties": false
       }
     },

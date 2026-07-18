@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { CoreCommandDependencies } from "../../src/application/commands/registerCoreCommands.js";
-import type { M2CommandDependencies } from "../../src/application/commands/registerM2Commands.js";
+import {
+  registerM2Commands,
+  type M2CommandDependencies,
+} from "../../src/application/commands/registerM2Commands.js";
 import type { M3CommandDependencies } from "../../src/application/commands/registerM3Commands.js";
 import type { M4CommandDependencies } from "../../src/application/commands/registerM4Commands.js";
 import type { V1CommandDependencies } from "../../src/application/commands/registerV1Commands.js";
@@ -80,5 +83,39 @@ describe("正式命令别名规范", () => {
     expect(mutates("party", ["ready"])).toBe(true);
     expect(mutates("raid", ["replay"])).toBe(false);
     expect(mutates("worldplay", ["list"])).toBe(false);
+  });
+
+  it("正式任务命令同时输出进行中步骤与结构化视图", async () => {
+    const registry = new CommandRegistry();
+    const quests = [{
+      id: "guided_quest",
+      title: "有指引的任务",
+      category: "LONG",
+      description: "验证正式命令渲染。",
+      status: "ACTIVE",
+      steps: [{
+        id: "guided_step",
+        text: "执行 expedition explore。",
+        current: 1,
+        required: 3,
+        complete: false,
+      }],
+      rewards: {},
+    }];
+    registerM2Commands(registry, {
+      quests: { view: async () => quests },
+    } as unknown as M2CommandDependencies);
+
+    const result = await registry.get("任务")!.handler({
+      requestId: "quest-lines",
+      session: { characterId: "character" } as never,
+      args: [],
+    });
+
+    expect(result.lines.join("\n")).toContain(
+      "[ ] 执行 expedition explore。（1/3）",
+    );
+    expect(result.view).toBe("quests");
+    expect(result.data).toEqual({ quests });
   });
 });

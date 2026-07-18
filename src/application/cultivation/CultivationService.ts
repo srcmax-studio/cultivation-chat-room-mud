@@ -322,7 +322,7 @@ export class CultivationService {
     await this.quests.recordEvent(
       characterId,
       "MEDITATE",
-      undefined,
+      room.id,
       minutes,
       transaction,
     );

@@ -14,6 +14,8 @@ export type {
   LoadedContentPack,
   MartialArtDefinition,
   QuestDefinition,
+  QuestExtensionDefinition,
+  QuestStepExtensionDefinition,
   RealmDefinition,
   RoomDefinition,
   RoomExtensionDefinition,
