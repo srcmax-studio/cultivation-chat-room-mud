@@ -1,6 +1,6 @@
 # 玩家网页
 
-`@cultivation-mud/player-web` 是 v1.4.0 的响应式 PWA 客户端，使用 Access Protocol v2 连接正式 WebSocket Gateway，并与 v1 服务端消息保持可读回退。
+`@cultivation-mud/player-web` 是 v1.5.0 的响应式 PWA 客户端，使用 Access Protocol v2 连接正式 WebSocket Gateway，并与 v1 服务端消息保持可读回退。
 
 ## 功能
 
@@ -11,6 +11,7 @@
 - 命令输入、历史、自定义快捷命令和命令面板
 - 世界/附近/群组/私聊/系统消息流
 - 结构化角色、钱包、背包搜索/分类/排序/批量操作、装备、任务追踪和设备会话
+- 当前赛季、任务、历史结算和赛季榜单快捷入口
 - 虚拟化战斗日志、筛选、回合折叠、复制与导出
 - 键盘操作、ARIA、移动导航、主题、字号、减少动效和高对比度
 - Web Manifest、Service Worker 离线外壳和错误边界
