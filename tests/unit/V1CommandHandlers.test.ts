@@ -74,12 +74,32 @@ function fixture() {
     }),
     organizations: service({
       status: vi.fn().mockResolvedValue(["sect-status"]),
+      directory: vi.fn().mockResolvedValue(["sect-directory"]),
       create: vi.fn().mockResolvedValue("sect-created"),
+      apply: vi.fn().mockResolvedValue("sect-applied"),
+      applications: vi.fn().mockResolvedValue(["sect-applications"]),
+      reviewApplication: vi.fn().mockResolvedValue("sect-reviewed"),
       invite: vi.fn().mockResolvedValue("sect-invited"),
       accept: vi.fn().mockResolvedValue("sect-accepted"),
       appoint: vi.fn().mockResolvedValue("sect-appointed"),
+      leave: vi.fn().mockResolvedValue("sect-left"),
+      disband: vi.fn().mockResolvedValue("sect-disbanded"),
+      announce: vi.fn().mockResolvedValue("sect-announced"),
+      contribute: vi.fn().mockResolvedValue("sect-contributed"),
       upgrade: vi.fn().mockResolvedValue("sect-upgraded"),
+      startFacilityBuild: vi.fn().mockResolvedValue("sect-build-started"),
+      queueStatus: vi.fn().mockResolvedValue(["sect-queue"]),
+      settleQueue: vi.fn().mockResolvedValue("sect-queue-settled"),
+      researchList: vi.fn().mockResolvedValue(["sect-research"]),
+      startResearch: vi.fn().mockResolvedValue("sect-research-started"),
+      taskList: vi.fn().mockResolvedValue(["sect-task"]),
+      startTask: vi.fn().mockResolvedValue("sect-task-started"),
+      contributeTaskItem: vi.fn().mockResolvedValue("sect-task-submitted"),
+      diplomacyList: vi.fn().mockResolvedValue(["sect-diplomacy"]),
+      proposeDiplomacy: vi.fn().mockResolvedValue("sect-diplomacy-proposed"),
+      respondDiplomacy: vi.fn().mockResolvedValue("sect-diplomacy-responded"),
       warehouse: vi.fn().mockResolvedValue("warehouse-updated"),
+      logs: vi.fn().mockResolvedValue(["sect-logs"]),
       mentor: vi.fn().mockResolvedValue(["mentor"]),
     }),
     timeZone: "Asia/Shanghai",
@@ -251,5 +271,46 @@ describe("v1 command handlers", () => {
       "request-1",
       expect.any(Object),
     );
+  });
+
+  it("分派宗门申请、成长队列、研究、任务、外交和审计", async () => {
+    const test = fixture();
+    expect((await test.invoke("sect", ["目录"])).lines).toContain("sect-directory");
+    await test.error("sect", ["apply"], "SECT_ID_REQUIRED");
+    expect((await test.invoke("sect", ["申请", "sect-1", "愿守门规"])).type).toBe("success");
+    expect((await test.invoke("sect", ["审核"])).lines).toContain("sect-applications");
+    await test.error("sect", ["approve"], "SECT_APPLICATION_REQUIRED");
+    expect((await test.invoke("sect", ["批准", "application-1"])).type).toBe("success");
+    expect((await test.invoke("sect", ["decline", "application-1"])).type).toBe("success");
+    expect((await test.invoke("sect", ["退出"])).type).toBe("success");
+    await test.error("sect", ["disband"], "SECT_ID_REQUIRED");
+    expect((await test.invoke("sect", ["解散", "sect-1"])).type).toBe("success");
+    await test.error("sect", ["announce"], "SECT_ANNOUNCEMENT_REQUIRED");
+    expect((await test.invoke("sect", ["公告", "同修共进"])).type).toBe("success");
+    await test.error("sect", ["contribute", "gold", "1"], "CURRENCY_INVALID");
+    await test.error("sect", ["contribute", "spirit", "0"], "INVALID_AMOUNT");
+    expect((await test.invoke("sect", ["contribute", "spirit", "20"])).type).toBe("success");
+    await test.error("sect", ["build"], "FACILITY_REQUIRED");
+    expect((await test.invoke("sect", ["建设", "hall"])).type).toBe("success");
+    expect((await test.invoke("sect", ["队列"])).lines).toContain("sect-queue");
+    await test.error("sect", ["queue", "settle"], "SECT_QUEUE_REQUIRED");
+    expect((await test.invoke("sect", ["queue", "settle", "job-1"])).type).toBe("success");
+    await test.error("sect", ["queue", "invalid"], "SECT_QUEUE_ACTION_INVALID");
+    expect((await test.invoke("sect", ["研究"])).lines).toContain("sect-research");
+    await test.error("sect", ["research", "start"], "SECT_RESEARCH_REQUIRED");
+    expect((await test.invoke("sect", ["research", "start", "research-1"])).type).toBe("success");
+    await test.error("sect", ["research", "invalid"], "SECT_RESEARCH_ACTION_INVALID");
+    expect((await test.invoke("sect", ["任务"])).lines).toContain("sect-task");
+    await test.error("sect", ["task", "start"], "SECT_TASK_REQUIRED");
+    expect((await test.invoke("sect", ["task", "start", "task-1"])).type).toBe("success");
+    expect((await test.invoke("sect", ["task", "提交", "task-1", "2"])).type).toBe("success");
+    await test.error("sect", ["task", "invalid"], "SECT_TASK_ACTION_INVALID");
+    expect((await test.invoke("sect", ["外交"])).lines).toContain("sect-diplomacy");
+    await test.error("sect", ["diplomacy", "propose", "sect-2"], "SECT_DIPLOMACY_USAGE");
+    expect((await test.invoke("sect", ["diplomacy", "propose", "sect-2", "friendly"])).type).toBe("success");
+    await test.error("sect", ["diplomacy", "accept"], "SECT_DIPLOMACY_REQUIRED");
+    expect((await test.invoke("sect", ["diplomacy", "accept", "relation-1"])).type).toBe("success");
+    await test.error("sect", ["diplomacy", "invalid"], "SECT_DIPLOMACY_ACTION_INVALID");
+    expect((await test.invoke("sect", ["日志"])).lines).toContain("sect-logs");
   });
 });

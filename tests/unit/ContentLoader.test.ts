@@ -29,6 +29,7 @@ describe("ContentLoader", () => {
       "s3_s9_foundation",
       "v1_systems",
       "v12_four_arts",
+      "v13_multiplayer_world",
     ]);
     expect(catalog.getRoom("market")?.exits).toContainEqual({
       direction: "north",
@@ -57,6 +58,13 @@ describe("ContentLoader", () => {
     expect(catalog.findProfession("alchemy")?.levels).toHaveLength(4);
     expect(catalog.findGatheringZone("青萝药源地")?.nodes).toHaveLength(3);
     expect(catalog.findProductionOrder("丹院温脉补给")?.period).toBe("DAILY");
+    expect(catalog.sectLevels).toHaveLength(5);
+    expect(catalog.sectRoles).toHaveLength(4);
+    expect(catalog.teamRaids).toHaveLength(2);
+    expect(catalog.worldBosses).toHaveLength(3);
+    expect(catalog.multiplayerEvents).toHaveLength(6);
+    expect(catalog.findSectRole("宗主")?.id).toBe("owner");
+    expect(catalog.findTeamRaid("四艺遗坊·炉心联锁")?.stages.length).toBeGreaterThan(1);
   });
 
   it("加载 Schema v2 并记录兼容警告和性能指标", () => {

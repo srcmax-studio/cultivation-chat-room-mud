@@ -9,6 +9,7 @@ import type { InternalGameService } from "../../src/application/integrations/Int
 import type { ApiConfig } from "../../src/bootstrap/config.js";
 import { CommandError } from "../../src/command/CommandError.js";
 import type { ContentManager } from "../../src/content/runtime/ContentManager.js";
+import { ContentValidationError } from "../../src/content/catalog/ContentValidationError.js";
 import type { Database } from "../../src/infrastructure/database/Database.js";
 import type { AppLogger } from "../../src/infrastructure/logging/AppLogger.js";
 import type { AdminUser } from "../../src/infrastructure/database/models/V1Models.js";
@@ -78,6 +79,8 @@ function harness(enabled = true, overrides: Partial<ApiConfig> = {}): Harness {
   const admin = {
     dashboard: vi.fn().mockResolvedValue({ online: 3 }),
     search: vi.fn().mockResolvedValue([{ id: "account-1" }]),
+    sects: vi.fn().mockResolvedValue([{ id: "sect-1", name: "青云宗" }]),
+    governSect: vi.fn().mockResolvedValue(undefined),
     reports: vi.fn().mockResolvedValue([jsonRecord({ id: "report-1" })]),
     resolveReport: vi.fn().mockResolvedValue(undefined),
     moderate: vi.fn().mockResolvedValue(undefined),
@@ -263,6 +266,16 @@ describe("ApiGateway", () => {
       const token = "admin-session-token";
       expect((await test.request("/v1/admin/dashboard", { token })).body).toEqual({ online: 3 });
       expect((await test.request("/v1/admin/accounts?query=test", { token })).body).toHaveProperty("items");
+      expect((await test.request("/v1/admin/sects", { token })).body).toEqual({
+        items: [{ id: "sect-1", name: "青云宗" }],
+      });
+      expect((await test.request("/v1/admin/sects/governance", {
+        method: "POST", token,
+        body: {
+          target: "sect-1", confirmation: "sect-1", action: "freeze",
+          reason: "abuse", requestId: "sect-freeze",
+        },
+      })).body).toMatchObject({ updated: true });
       expect((await test.request("/v1/admin/reports", { token })).body).toEqual({ items: [{ id: "report-1" }] });
       expect((await test.request("/v1/admin/reports/resolve", {
         method: "POST", token,
@@ -329,6 +342,11 @@ describe("ApiGateway", () => {
 
       expect(test.mocks.admin.moderate).toHaveBeenCalledOnce();
       expect(test.mocks.admin.compensate).toHaveBeenCalledOnce();
+      expect(test.mocks.admin.governSect).toHaveBeenCalledWith(expect.objectContaining({
+        target: "sect-1",
+        action: "freeze",
+        requestId: "sect-freeze",
+      }));
       expect(test.mocks.content.enable).toHaveBeenCalledWith("pack one", "sha256:next");
       expect(test.mocks.content.disable).toHaveBeenCalledWith("pack one");
       expect(test.mocks.content.rollback).toHaveBeenCalledWith("pack one");
@@ -366,6 +384,12 @@ describe("ApiGateway", () => {
         method: "POST", token,
         body: { target: "player", confirmation: "player", action: "ban", minutes: 0, reason: "x" },
       })).body).toMatchObject({ error: "MODERATION_DURATION_INVALID" });
+      expect((await test.request("/v1/admin/sects/governance", {
+        method: "POST", token,
+        body: {
+          target: "sect-1", confirmation: "sect-1", action: "destroy", reason: "invalid",
+        },
+      })).body).toMatchObject({ error: "SECT_GOVERNANCE_ACTION_INVALID" });
       expect((await test.request("/v1/admin/compensations", {
         method: "POST", token,
         body: { target: "player", confirmation: "player", currency: "GOLD", amount: "1", reason: "x" },
@@ -391,6 +415,16 @@ describe("ApiGateway", () => {
         method: "POST", token: test.config.serviceToken,
         body: { discordUserId: "123", code: "CODE" },
       })).response.status).toBe(404);
+
+      test.mocks.content.preflight.mockRejectedValueOnce(new ContentValidationError(["依赖缺失"]));
+      const invalidPack = await test.request("/v1/admin/content/preflight", {
+        method: "POST", token, body: { pack: { packId: "invalid" } },
+      });
+      expect(invalidPack.response.status).toBe(400);
+      expect(invalidPack.body).toMatchObject({
+        error: "CONTENT_VALIDATION_FAILED",
+        message: expect.stringContaining("依赖缺失"),
+      });
 
       test.config.serviceToken = "";
       expect((await test.request("/v1/internal/discord/bind", {

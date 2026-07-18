@@ -4,8 +4,20 @@ set -euo pipefail
 ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT_DIR"
 
+run_coverage() {
+  NODE_ENV=test \
+  DB_HOST="${TEST_DB_HOST:-127.0.0.1}" \
+  DB_PORT="${TEST_DB_PORT:-3306}" \
+  DB_NAME="$TEST_DB_NAME" \
+  DB_USER="${TEST_DB_USER:-root}" \
+  DB_PASSWORD="${TEST_DB_PASSWORD:-}" \
+  npm run db:migrate
+  npm run test:coverage:run
+}
+
 if [[ -n "${TEST_DB_NAME:-}" ]]; then
-  exec npm run test:coverage:run
+  run_coverage
+  exit
 fi
 
 CONTAINER="cultivation-mud-coverage-${PPID}-$$"
@@ -17,6 +29,7 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 docker run -d --name "$CONTAINER" \
+  --tmpfs /var/lib/mysql:rw,size=1g \
   -e MARIADB_DATABASE=cultivation_chat_room_coverage \
   -e MARIADB_ROOT_PASSWORD="$PASSWORD" \
   -p 127.0.0.1::3306 \
@@ -37,4 +50,4 @@ TEST_DB_PORT="$PORT" \
 TEST_DB_NAME=cultivation_chat_room_coverage \
 TEST_DB_USER=root \
 TEST_DB_PASSWORD="$PASSWORD" \
-npm run test:coverage:run
+run_coverage

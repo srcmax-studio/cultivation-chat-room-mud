@@ -166,6 +166,10 @@ try {
   await run(alice, "生活职业状态", "professions", /alchemy[\s\S]*artifact_crafting/u);
   await run(alice, "采集区域目录", "gather list", /qingluo_alchemy_fields[\s\S]*dawnleaf_patch/u);
   await run(alice, "生产委托目录", "orders list", /alchemy_daily_supply/u);
+  await run(alice, "宗门公开目录", "se directory", /当前没有开放宗门/u);
+  await run(alice, "战斗队伍状态", "pt status", /当前没有队伍/u);
+  await run(alice, "团队秘境目录", "rd list", /four_arts_crucible[\s\S]*stormbreak_bastion/u);
+  await run(alice, "多人世界目录", "mp list", /tide_dragon_world_boss[\s\S]*harbor_tide_evacuation/u);
   await run(alice, "世界观词表", "lore", /九州灵网/u);
 
   await run(alice, "观察房间", "look", /长宁城·中心广场/u);

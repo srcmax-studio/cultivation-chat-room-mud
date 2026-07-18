@@ -4,6 +4,7 @@ import type { M2CommandDependencies } from "../../src/application/commands/regis
 import type { M3CommandDependencies } from "../../src/application/commands/registerM3Commands.js";
 import type { M4CommandDependencies } from "../../src/application/commands/registerM4Commands.js";
 import type { V1CommandDependencies } from "../../src/application/commands/registerV1Commands.js";
+import type { V13CommandDependencies } from "../../src/application/commands/registerV13Commands.js";
 import { CommandRegistry } from "../../src/command/CommandRegistry.js";
 import { UNAUTHENTICATED_COMMAND_ALIASES } from "../../src/session/UnauthenticatedCommandAliases.js";
 import { registerAllCommands } from "../../src/application/commands/registerAllCommands.js";
@@ -17,6 +18,7 @@ describe("正式命令别名规范", () => {
       m3: {} as M3CommandDependencies,
       m4: {} as M4CommandDependencies,
       v1: {} as V1CommandDependencies,
+      v13: {} as V13CommandDependencies,
     });
 
     for (const command of registry.list()) {
@@ -57,6 +59,7 @@ describe("正式命令别名规范", () => {
       m3: {} as M3CommandDependencies,
       m4: {} as M4CommandDependencies,
       v1: {} as V1CommandDependencies,
+      v13: {} as V13CommandDependencies,
     });
     const mutates = (name: string, args: string[]) => {
       const policy = registry.get(name)!.mutates;
@@ -71,5 +74,9 @@ describe("正式命令别名规范", () => {
     expect(mutates("combat", ["log"])).toBe(false);
     expect(mutates("expedition", ["status"])).toBe(false);
     expect(mutates("company", ["status"])).toBe(false);
+    expect(mutates("party", ["status"])).toBe(false);
+    expect(mutates("party", ["ready"])).toBe(true);
+    expect(mutates("raid", ["replay"])).toBe(false);
+    expect(mutates("worldplay", ["list"])).toBe(false);
   });
 });

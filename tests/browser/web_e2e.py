@@ -165,6 +165,10 @@ def admin_flow(browser) -> None:
     page.get_by_role("button", name=re.compile("上传预检")).click()
     assert "有效的内容包 JSON 对象" in page.get_by_role("alert").inner_text()
 
+    page.get_by_role("button", name="宗门治理", exact=True).click()
+    page.get_by_role("heading", name="宗门治理").wait_for()
+    page.get_by_text(re.compile("没有宗门记录|ACTIVE|SUSPENDED")).first.wait_for()
+
     page.get_by_role("button", name="账号与角色", exact=True).click()
     page.get_by_role("heading", name="账号与角色").wait_for()
     first_ban = page.get_by_role("button", name="封禁", exact=True).first

@@ -70,6 +70,31 @@ assert.ok(target, "管理 API 未找到可验证的普通玩家");
 const publicId = String((target.character as Record<string, unknown>).publicId);
 pass("账号与角色查询");
 
+const sects = await request("/v1/admin/sects");
+assert.ok(Array.isArray(sects.body.items));
+pass("宗门治理列表");
+
+await request("/v1/admin/sects/governance", {
+  method: "POST",
+  body: JSON.stringify({
+    target: "missing-sect",
+    action: "destroy",
+    reason: "非法动作验证",
+    confirmation: "missing-sect",
+  }),
+}, 400).then(result => assert.equal(result.body.error, "SECT_GOVERNANCE_ACTION_INVALID"));
+await request("/v1/admin/sects/governance", {
+  method: "POST",
+  body: JSON.stringify({
+    target: "missing-sect",
+    action: "freeze",
+    reason: "不存在目标验证",
+    confirmation: "missing-sect",
+    requestId: `missing-sect-${Date.now()}`,
+  }),
+}, 404).then(result => assert.equal(result.body.error, "SECT_NOT_FOUND"));
+pass("宗门治理动作与目标校验");
+
 await request("/v1/admin/moderation", {
   method: "POST",
   body: JSON.stringify({

@@ -54,7 +54,10 @@ import { OrganizationService } from "../../src/application/organization/Organiza
 import { TradeService } from "../../src/application/economy/TradeService.js";
 import { TribulationService } from "../../src/application/cultivation/TribulationService.js";
 import { ContentManager } from "../../src/content/runtime/ContentManager.js";
-import { WalletAccount } from "../../src/infrastructure/database/models/WalletAccount.js";
+import {
+  CURRENCIES,
+  WalletAccount,
+} from "../../src/infrastructure/database/models/WalletAccount.js";
 import {
   CharacterProgress,
   ContentPackInstallation,
@@ -75,12 +78,30 @@ import { PlayerSession } from "../../src/infrastructure/database/models/PlayerSe
 import { LootService } from "../../src/application/loot/LootService.js";
 import { GatheringService } from "../../src/application/gathering/GatheringService.js";
 import { ProductionOrderService } from "../../src/application/crafting/ProductionOrderService.js";
+import { PartyService } from "../../src/application/party/PartyService.js";
+import { RaidService } from "../../src/application/raid/RaidService.js";
+import { MultiplayerWorldService } from "../../src/application/multiplayer/MultiplayerWorldService.js";
 import {
   GatheringJob,
   LootPityCounter,
   LootRoll,
   ProductionOrderClaim,
 } from "../../src/infrastructure/database/models/V12Models.js";
+import {
+  MultiplayerWorldAction,
+  MultiplayerWorldInstance,
+  MultiplayerWorldParticipant,
+  PartyInstance,
+  PartyMemberV13,
+  RaidAction,
+  RaidParticipant,
+  RaidRun,
+  SectApplication,
+  SectAuditLog,
+  SectDiplomacy,
+  SectQueueJob,
+  SectTaskProgress,
+} from "../../src/infrastructure/database/models/V13Models.js";
 import {
   deterministicBps,
   deterministicSeed,
@@ -110,7 +131,7 @@ import {
 
 const enabled = Boolean(process.env.TEST_DB_NAME);
 
-describe.skipIf(!enabled)("reborn database integration", () => {
+describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, () => {
   let database: Database;
   let ledger: LedgerService;
   let authentication: AuthenticationService;
@@ -143,6 +164,9 @@ describe.skipIf(!enabled)("reborn database integration", () => {
   let loot: LootService;
   let gathering: GatheringService;
   let productionOrders: ProductionOrderService;
+  let parties: PartyService;
+  let raids: RaidService;
+  let multiplayerWorld: MultiplayerWorldService;
 
   beforeAll(async () => {
     config = {
@@ -243,6 +267,9 @@ describe.skipIf(!enabled)("reborn database integration", () => {
     );
     events = new EventService(catalog, ledger, inventory, config.timeZone);
     organizations = new OrganizationService(catalog, ledger, inventory, targets);
+    parties = new PartyService(catalog, targets);
+    raids = new RaidService(catalog, inventory, parties, organizations);
+    multiplayerWorld = new MultiplayerWorldService(catalog, organizations);
     trade = new TradeService(catalog, inventory, ledger, targets);
     tribulation = new TribulationService(catalog, inventory);
     moderation = new ModerationService(targets);
@@ -251,8 +278,21 @@ describe.skipIf(!enabled)("reborn database integration", () => {
   });
 
   beforeEach(async () => {
-    await database.sequelize.query("SET FOREIGN_KEY_CHECKS = 0");
-    for (const table of [
+    const tables = [
+      "multiplayer_world_actions",
+      "multiplayer_world_participants",
+      "multiplayer_world_instances",
+      "raid_actions",
+      "raid_participants",
+      "raid_runs",
+      "party_members_v13",
+      "party_instances",
+      "sect_task_progress",
+      "sect_diplomacy",
+      "sect_queue_jobs",
+      "sect_warehouse_entries",
+      "sect_audit_logs",
+      "sect_applications",
       "production_order_claims",
       "loot_pity_counters",
       "loot_rolls",
@@ -313,10 +353,24 @@ describe.skipIf(!enabled)("reborn database integration", () => {
       "wallet_accounts",
       "characters",
       "accounts",
-    ]) {
-      await database.sequelize.query(`TRUNCATE TABLE \`${table}\``);
-    }
-    await database.sequelize.query("SET FOREIGN_KEY_CHECKS = 1");
+    ];
+    await database.sequelize.transaction(async transaction => {
+      await database.sequelize.query("SET FOREIGN_KEY_CHECKS = 0", { transaction });
+      try {
+        for (const table of tables) {
+          await database.sequelize.query(`DELETE FROM \`${table}\``, { transaction });
+        }
+        await WalletAccount.bulkCreate(CURRENCIES.map(currency => ({
+          ownerType: "SYSTEM" as const,
+          ownerId: "SYSTEM_TREASURY",
+          currency,
+          balance: "0",
+          allowNegative: true,
+        })), { transaction });
+      } finally {
+        await database.sequelize.query("SET FOREIGN_KEY_CHECKS = 1", { transaction });
+      }
+    });
   });
 
   afterAll(async () => {
@@ -999,9 +1053,8 @@ describe.skipIf(!enabled)("reborn database integration", () => {
     );
   });
 
-  it("v1 资源、制造、邮件、交易、组织和渡劫状态均持久化且幂等", async () => {
+  it("v1 资源与制造状态持久化且幂等", async () => {
     const mentor = await authentication.register("v1_mentor", "传道真人");
-    const apprentice = await authentication.register("v1_apprentice", "新晋弟子");
     expect(await WalletAccount.count({ where: { ownerType: "CHARACTER", ownerId: mentor.character.id } })).toBe(6);
     expect(await CharacterProgress.findByPk(mentor.character.id)).not.toBeNull();
 
@@ -1039,50 +1092,57 @@ describe.skipIf(!enabled)("reborn database integration", () => {
     expect(await ItemInstance.count({ where: { characterId: mentor.character.id } })).toBe(1);
     await database.transaction(transaction => crafting.settle(mentor.character.id, transaction));
     expect(await ItemInstance.count({ where: { characterId: mentor.character.id } })).toBe(1);
+  });
 
+  it("v1 世界事件奖励邮件可幂等领取", async () => {
+    const recipient = await authentication.register("v1_mail_recipient", "收信道友");
     const world = await database.transaction(transaction =>
       events.startWorld("nine_provinces_aura_tide", transaction),
     );
     await database.transaction(transaction =>
-      events.contribute(mentor.character.id, world.id, transaction),
+      events.contribute(recipient.character.id, world.id, transaction),
     );
     world.endsAt = new Date(Date.now() - 1_000);
     await world.save();
     expect(
       await database.transaction(transaction => events.settleWorld(world.id, false, transaction)),
     ).toContain("1 名参与者");
-    const mail = await MailMessage.findOne({ where: { characterId: mentor.character.id } });
+    const mail = await MailMessage.findOne({ where: { characterId: recipient.character.id } });
     expect(mail).not.toBeNull();
     await database.transaction(transaction =>
-      progression.claimMail(mentor.character.id, mail!.id, "mail-v1", transaction),
+      progression.claimMail(recipient.character.id, mail!.id, "mail-v1", transaction),
     );
     await database.transaction(transaction =>
-      progression.claimMail(mentor.character.id, mail!.id, "mail-v1-repeat", transaction),
+      progression.claimMail(recipient.character.id, mail!.id, "mail-v1-repeat", transaction),
     );
-    expect((await ledger.getCharacterWallet(mentor.character.id, "SPIRIT_STONE"))?.balance).toBe("20");
+    expect((await ledger.getCharacterWallet(recipient.character.id, "SPIRIT_STONE"))?.balance).toBe("20");
+  });
 
+  it("v1 玩家交易托管并结算物品与账本", async () => {
+    const seller = await authentication.register("v1_trade_seller", "交易卖家");
+    const buyer = await authentication.register("v1_trade_buyer", "交易买家");
     await database.transaction(async transaction => {
-      const seller = await Character.findByPk(mentor.character.id, {
+      const sellerCharacter = await Character.findByPk(seller.character.id, {
         transaction,
         lock: transaction.LOCK.UPDATE,
       });
-      inventory.add(seller!, catalog.findItem("bamboo_dew")!, 1);
-      await seller!.save({ transaction });
+      inventory.add(sellerCharacter!, catalog.findItem("bamboo_dew")!, 1);
+      await sellerCharacter!.save({ transaction });
       const system = await ledger.getSystemWallet("MUNDANE", transaction);
-      const buyer = await ledger.getCharacterWallet(apprentice.character.id, "MUNDANE", transaction);
+      const buyerWallet = await ledger.getCharacterWallet(buyer.character.id, "MUNDANE", transaction);
       await ledger.transfer({
         fromAccountId: system.id,
-        toAccountId: buyer!.id,
+        toAccountId: buyerWallet!.id,
         currency: "MUNDANE",
         amount: 2_000_000n,
         reason: "TEST_FUND",
-        requestId: "fund-apprentice-v1",
+        requestId: "fund-trade-buyer-v1",
       }, transaction);
     });
     const offerMessage = await database.transaction(transaction =>
       trade.offer(
-        mentor.character.id,
-        apprentice.character.publicId,
+        seller.character.id,
+        buyer.character.publicId,
         "bamboo_dew",
         1,
         100n,
@@ -1091,12 +1151,16 @@ describe.skipIf(!enabled)("reborn database integration", () => {
       ),
     );
     expect(offerMessage).toContain("物品已进入托管");
-    const offer = (await trade.list(apprentice.character.id))[0]!.split(" / ")[0]!;
+    const offer = (await trade.list(buyer.character.id))[0]!.split(" / ")[0]!;
     await database.transaction(transaction =>
-      trade.accept(apprentice.character.id, offer, "trade-settle-v1", transaction),
+      trade.accept(buyer.character.id, offer, "trade-settle-v1", transaction),
     );
-    expect(inventory.list((await Character.findByPk(apprentice.character.id))!).some(item => item.itemId === "bamboo_dew")).toBe(true);
+    expect(inventory.list((await Character.findByPk(buyer.character.id))!).some(item => item.itemId === "bamboo_dew")).toBe(true);
+  });
 
+  it("v1 宗门与师徒关系执行持久化授权", async () => {
+    const mentor = await authentication.register("v1_sect_mentor", "宗门师尊");
+    const apprentice = await authentication.register("v1_sect_apprentice", "宗门弟子");
     await database.transaction(async transaction => {
       const system = await ledger.getSystemWallet("MUNDANE", transaction);
       const owner = await ledger.getCharacterWallet(mentor.character.id, "MUNDANE", transaction);
@@ -1141,23 +1205,26 @@ describe.skipIf(!enabled)("reborn database integration", () => {
       ),
     );
     expect((await relation!.reload()).status).toBe("ACTIVE");
+  });
 
+  it("v1 渡劫按持久化固定种子推进并结算", async () => {
+    const cultivator = await authentication.register("v1_tribulation", "渡劫真人");
     await CharacterCultivation.update(
       { realmId: "foundation", cultivation: "100000", mind: 1000, body: 1000 },
-      { where: { characterId: mentor.character.id } },
+      { where: { characterId: cultivator.character.id } },
     );
     await database.transaction(async transaction => {
-      const character = await Character.findByPk(mentor.character.id, {
+      const character = await Character.findByPk(cultivator.character.id, {
         transaction,
         lock: transaction.LOCK.UPDATE,
       });
       inventory.add(character!, catalog.findItem("core_mirror")!, 1);
       inventory.add(character!, catalog.findItem("dew_pill")!, 1);
       await character!.save({ transaction });
-      await tribulation.prepare(mentor.character.id, "foundation_core_tribulation", transaction);
+      await tribulation.prepare(cultivator.character.id, "foundation_core_tribulation", transaction);
     });
     const tribulationInstance = await WorldEventInstance.findOne({
-      where: { scope: "TRIBULATION", scopeId: mentor.character.id },
+      where: { scope: "TRIBULATION", scopeId: cultivator.character.id },
     });
     let tribulationSeed = "tribulation-0";
     for (let index = 0; ; index += 1) {
@@ -1178,9 +1245,9 @@ describe.skipIf(!enabled)("reborn database integration", () => {
       state.nextPhaseAt = new Date(Date.now() - 1_000).toISOString();
       tribulationInstance!.stateData = JSON.stringify(state);
       await tribulationInstance!.save();
-      await database.transaction(transaction => tribulation.advance(mentor.character.id, transaction));
+      await database.transaction(transaction => tribulation.advance(cultivator.character.id, transaction));
     }
-    expect((await CharacterCultivation.findByPk(mentor.character.id))?.realmId).toBe("golden_core");
+    expect((await CharacterCultivation.findByPk(cultivator.character.id))?.realmId).toBe("golden_core");
   });
 
   it("管理员认证、权限、会话生命周期与配置校验完整生效", async () => {
@@ -2246,7 +2313,7 @@ describe.skipIf(!enabled)("reborn database integration", () => {
         member.character.publicId,
         transaction,
       ),
-    )).rejects.toThrow(/宗主或长老/u);
+    )).rejects.toMatchObject({ code: "SECT_MEMBER_REQUIRED" });
     expect(await database.transaction(transaction =>
       organizations.invite(
         owner.character.id,
@@ -2277,7 +2344,7 @@ describe.skipIf(!enabled)("reborn database integration", () => {
         "elder",
         transaction,
       ),
-    )).rejects.toThrow(/只有宗主/u);
+    )).rejects.toMatchObject({ code: "SECT_PERMISSION_DENIED" });
     await expect(database.transaction(transaction =>
       organizations.appoint(
         owner.character.id,
@@ -2285,7 +2352,7 @@ describe.skipIf(!enabled)("reborn database integration", () => {
         "invalid",
         transaction,
       ),
-    )).rejects.toThrow(/职位仅支持/u);
+    )).rejects.toMatchObject({ code: "INVALID_SECT_ROLE" });
     await expect(database.transaction(transaction =>
       organizations.appoint(
         owner.character.id,
@@ -2367,7 +2434,7 @@ describe.skipIf(!enabled)("reborn database integration", () => {
         1,
         transaction,
       ),
-    )).rejects.toThrow(/宗主或长老/u);
+    )).rejects.toMatchObject({ code: "SECT_PERMISSION_DENIED" });
     await expect(database.transaction(transaction =>
       organizations.warehouse(
         owner.character.id,
@@ -4298,6 +4365,935 @@ describe.skipIf(!enabled)("reborn database integration", () => {
     expect((await ContentPackInstallation.findByPk(candidate.packId))?.activeChecksum)
       .toBe(first.checksum);
     expect(catalog.loadedPacks.map(pack => pack.id)).toContain(candidate.packId);
+  });
+
+  it("宗门申请、成长、队列、任务、外交、审计和管理冻结形成持久化闭环", async () => {
+    const owner = await authentication.register("v13_sect_owner", "新宗主");
+    const peer = await authentication.register("v13_sect_peer", "盟宗宗主");
+    const member = await authentication.register("v13_sect_member", "申请弟子");
+    const rejected = await authentication.register("v13_sect_rejected", "落选弟子");
+    const grant = async (
+      characterId: string,
+      currency: "MUNDANE" | "SPIRIT_STONE",
+      amount: bigint,
+      requestId: string,
+    ) => database.transaction(async transaction => {
+      const system = await ledger.getSystemWallet(currency, transaction);
+      const wallet = await ledger.getCharacterWallet(characterId, currency, transaction);
+      await ledger.transfer({
+        fromAccountId: system.id,
+        toAccountId: wallet!.id,
+        currency,
+        amount,
+        reason: "V13_TEST_FUND",
+        requestId,
+      }, transaction);
+    });
+    await grant(owner.character.id, "MUNDANE", 1_100_000n, "v13-sect-owner-fund");
+    await grant(peer.character.id, "MUNDANE", 1_100_000n, "v13-sect-peer-fund");
+    await grant(member.character.id, "MUNDANE", 10_000n, "v13-sect-member-fund");
+    expect(await organizations.directory()).toEqual(["当前没有开放宗门。"]);
+
+    const created = await database.transaction(transaction => organizations.create(
+      owner.character.id,
+      "同道验收宗",
+      "v13-sect-create",
+      transaction,
+    ));
+    expect(created).toContain("创建成功");
+    expect(await database.transaction(transaction => organizations.create(
+      owner.character.id,
+      "同道验收宗",
+      "v13-sect-create",
+      transaction,
+    ))).toBe(created);
+    await database.transaction(transaction => organizations.create(
+      peer.character.id,
+      "盟约验收宗",
+      "v13-peer-sect-create",
+      transaction,
+    ));
+    const [sect, peerSect] = await Promise.all([
+      Organization.findOne({ where: { ownerCharacterId: owner.character.id } }),
+      Organization.findOne({ where: { ownerCharacterId: peer.character.id } }),
+    ]);
+    expect((await organizations.directory()).join(" ")).toContain("同道验收宗");
+
+    expect(await database.transaction(transaction => organizations.apply(
+      member.character.id,
+      sect!.id,
+      "愿参与长期共建",
+      transaction,
+    ))).toContain("申请已经提交");
+    expect(await database.transaction(transaction => organizations.apply(
+      member.character.id,
+      sect!.id,
+      "重复申请不会新增记录",
+      transaction,
+    ))).toContain("申请已经提交");
+    const application = await SectApplication.findOne({
+      where: { organizationId: sect!.id, characterId: member.character.id },
+    });
+    expect((await database.transaction(transaction =>
+      organizations.applications(owner.character.id, transaction))).join(" ")).toContain(application!.id);
+    expect(await database.transaction(transaction => organizations.reviewApplication(
+      owner.character.id,
+      application!.id,
+      true,
+      transaction,
+    ))).toContain("已批准");
+    await database.transaction(transaction => organizations.apply(
+      rejected.character.id,
+      sect!.id,
+      "",
+      transaction,
+    ));
+    const rejectedApplication = await SectApplication.findOne({
+      where: { organizationId: sect!.id, characterId: rejected.character.id },
+    });
+    expect(await database.transaction(transaction => organizations.reviewApplication(
+      owner.character.id,
+      rejectedApplication!.id,
+      false,
+      transaction,
+    ))).toContain("已拒绝");
+    expect(await database.transaction(transaction =>
+      organizations.applications(owner.character.id, transaction)))
+      .toEqual(["没有待审核的入门申请。"]);
+    await expect(database.transaction(transaction => organizations.leave(
+      owner.character.id,
+      transaction,
+    ))).rejects.toMatchObject({ code: "SECT_OWNER_CANNOT_LEAVE" });
+    expect(await database.transaction(transaction => organizations.appoint(
+      owner.character.id,
+      member.character.publicId,
+      "steward",
+      transaction,
+    ))).toContain("STEWARD");
+    expect(await database.transaction(transaction => organizations.announce(
+      member.character.id,
+      "执事公告验证",
+      transaction,
+    ))).toContain("公告已更新");
+
+    await database.transaction(transaction => organizations.startTask(
+      owner.character.id,
+      "sect_daily_contribution",
+      "v13-sect-task-start",
+      transaction,
+    ));
+    expect(await database.transaction(transaction => organizations.startTask(
+      owner.character.id,
+      "sect_daily_contribution",
+      "v13-sect-task-duplicate",
+      transaction,
+    ))).toContain("任务已经存在");
+    expect((await organizations.taskList(owner.character.id)).join(" ")).toContain("sect_daily_contribution");
+    const contribution = await database.transaction(transaction => organizations.contribute(
+      owner.character.id,
+      "MUNDANE",
+      5_000n,
+      "v13-sect-contribute",
+      transaction,
+    ));
+    expect(contribution).toContain("Lv.2");
+    expect(await database.transaction(transaction => organizations.contribute(
+      owner.character.id,
+      "MUNDANE",
+      5_000n,
+      "v13-sect-contribute",
+      transaction,
+    ))).toBe(contribution);
+    expect(await SectTaskProgress.findOne({ where: { organizationId: sect!.id } }))
+      .toMatchObject({ status: "COMPLETED", progress: 1000 });
+
+    const buildMessage = await database.transaction(transaction => organizations.startFacilityBuild(
+      owner.character.id,
+      "sect_mission_hall",
+      "v13-sect-build",
+      transaction,
+    ));
+    expect(buildMessage).toContain("已排队");
+    expect(await database.transaction(transaction => organizations.startFacilityBuild(
+      owner.character.id,
+      "sect_mission_hall",
+      "v13-sect-build",
+      transaction,
+    ))).toBe(buildMessage);
+    const build = await SectQueueJob.findOne({ where: { requestId: "v13-sect-build" } });
+    await expect(database.transaction(transaction => organizations.settleQueue(
+      owner.character.id,
+      build!.id,
+      transaction,
+    ))).rejects.toMatchObject({ code: "SECT_QUEUE_NOT_READY" });
+    expect((await organizations.queueStatus(owner.character.id)).join(" ")).toContain(build!.id);
+    build!.completesAt = new Date(Date.now() - 1_000);
+    await build!.save();
+    expect(await database.transaction(transaction => organizations.settleQueue(
+      owner.character.id,
+      build!.id,
+      transaction,
+    ))).toContain("Lv.1");
+
+    await expect(database.transaction(transaction => organizations.startResearch(
+      member.character.id,
+      "research_shared_ledger",
+      "v13-steward-research-denied",
+      transaction,
+    ))).rejects.toMatchObject({ code: "SECT_PERMISSION_DENIED" });
+    await database.transaction(transaction => organizations.startResearch(
+      owner.character.id,
+      "research_shared_ledger",
+      "v13-sect-research",
+      transaction,
+    ));
+    const research = await SectQueueJob.findOne({ where: { requestId: "v13-sect-research" } });
+    research!.completesAt = new Date(Date.now() - 1_000);
+    await research!.save();
+    expect(await database.transaction(transaction => organizations.settleQueue(
+      owner.character.id,
+      research!.id,
+      transaction,
+    ))).toContain("已经完成");
+    expect((await organizations.researchList(owner.character.id)).join(" ")).toContain("research_shared_ledger");
+
+    await expect(database.transaction(transaction => organizations.proposeDiplomacy(
+      owner.character.id,
+      sect!.id,
+      "friendly",
+      "v13-sect-diplomacy-self",
+      transaction,
+    ))).rejects.toMatchObject({ code: "SECT_DIPLOMACY_SELF" });
+    await expect(database.transaction(transaction => organizations.proposeDiplomacy(
+      owner.character.id,
+      peerSect!.id,
+      "invalid",
+      "v13-sect-diplomacy-invalid",
+      transaction,
+    ))).rejects.toMatchObject({ code: "SECT_DIPLOMACY_INVALID" });
+    const proposal = await database.transaction(transaction => organizations.proposeDiplomacy(
+      owner.character.id,
+      peerSect!.id,
+      "friendly",
+      "v13-sect-diplomacy",
+      transaction,
+    ));
+    expect(proposal).toContain("提交对方确认");
+    const diplomacy = await SectDiplomacy.findOne({ where: { requestId: "v13-sect-diplomacy" } });
+    expect(diplomacy?.initiatedBy).toBe(sect!.id);
+    await expect(database.transaction(transaction => organizations.respondDiplomacy(
+      owner.character.id,
+      diplomacy!.id,
+      true,
+      transaction,
+    ))).rejects.toMatchObject({ code: "SECT_DIPLOMACY_NOT_PENDING" });
+    expect(await database.transaction(transaction => organizations.respondDiplomacy(
+      peer.character.id,
+      diplomacy!.id,
+      true,
+      transaction,
+    ))).toContain("已生效");
+
+    await database.transaction(transaction => organizations.contribute(
+      owner.character.id,
+      "MUNDANE",
+      6_000n,
+      "v13-sect-research-fund",
+      transaction,
+    ));
+    await database.transaction(transaction => organizations.startResearch(
+      owner.character.id,
+      "research_role_drills",
+      "v13-sect-cancellable-research",
+      transaction,
+    ));
+    const operator = await AdminUser.create({
+      username: "v13_governor",
+      passwordHash: "test-only-hash",
+      role: "ADMIN",
+      active: true,
+      lastLoginAt: null,
+    });
+    await admin.governSect({
+      operator,
+      target: sect!.id,
+      action: "cancel_queue",
+      reason: "integration governance",
+      requestId: "v13-admin-cancel-queue",
+    });
+    expect(await SectQueueJob.count({ where: { organizationId: sect!.id, status: "ACTIVE" } })).toBe(0);
+    await admin.governSect({
+      operator,
+      target: sect!.id,
+      action: "freeze",
+      reason: "integration governance",
+      requestId: "v13-admin-freeze",
+    });
+    await admin.governSect({
+      operator,
+      target: sect!.id,
+      action: "freeze",
+      reason: "integration governance",
+      requestId: "v13-admin-freeze",
+    });
+    await expect(database.transaction(transaction => organizations.upgrade(
+      owner.character.id,
+      "scripture_hall",
+      "v13-frozen-upgrade",
+      transaction,
+    ))).rejects.toMatchObject({ code: "SECT_NOT_ACTIVE" });
+    const progressCount = await SectTaskProgress.count();
+    await database.transaction(transaction => organizations.recordTaskEvent(
+      owner.character.id,
+      "WORLD_EVENT",
+      "tide_dragon_world_boss",
+      1,
+      transaction,
+    ));
+    expect(await SectTaskProgress.count()).toBe(progressCount);
+    await admin.governSect({
+      operator,
+      target: sect!.id,
+      action: "unfreeze",
+      reason: "integration governance",
+      requestId: "v13-admin-unfreeze",
+    });
+    expect((await admin.sects()).find(item => item.id === sect!.id)).toMatchObject({
+      status: "ACTIVE",
+      members: 2,
+    });
+    expect(await SectAuditLog.count({ where: { organizationId: sect!.id } })).toBeGreaterThan(8);
+    expect((await organizations.logs(owner.character.id)).join(" ")).toContain("DIPLOMACY_PROPOSE");
+    expect(await database.transaction(transaction => organizations.leave(
+      member.character.id,
+      transaction,
+    ))).toContain("已退出宗门");
+    await expect(database.transaction(transaction => organizations.disband(
+      peer.character.id,
+      "wrong-confirmation",
+      "v13-peer-disband-wrong",
+      transaction,
+    ))).rejects.toMatchObject({ code: "SECT_DISBAND_CONFIRMATION" });
+    const disbanded = await database.transaction(transaction => organizations.disband(
+      peer.character.id,
+      peerSect!.id,
+      "v13-peer-disband",
+      transaction,
+    ));
+    expect(disbanded).toContain("已解散");
+    expect(await database.transaction(transaction => organizations.disband(
+      peer.character.id,
+      peerSect!.id,
+      "v13-peer-disband",
+      transaction,
+    ))).toBe(disbanded);
+  });
+
+  it("队伍邀请、申请、转让、定位、准备、匹配和离队保持一致", async () => {
+    const leader = await authentication.register("v13_party_leader", "队长甲");
+    const applicant = await authentication.register("v13_party_applicant", "申请乙");
+    const invited = await authentication.register("v13_party_invited", "受邀丙");
+    const matched = await authentication.register("v13_party_matched", "匹配丁");
+    const rejected = await authentication.register("v13_party_rejected", "驳回戊");
+    const declined = await authentication.register("v13_party_declined", "拒邀己");
+    const soloCreate = await authentication.register("v13_party_solo_create", "独队庚");
+    const soloMatch = await authentication.register("v13_party_solo_match", "独配辛");
+    expect(await parties.status(leader.character.id)).toEqual(["当前没有队伍。"]);
+    await expect(database.transaction(transaction => parties.create(
+      leader.character.id,
+      "missing-raid",
+      transaction,
+    ))).rejects.toMatchObject({ code: "TEAM_RAID_NOT_FOUND" });
+    await expect(database.transaction(transaction => parties.setReady(
+      leader.character.id,
+      true,
+      transaction,
+    ))).rejects.toMatchObject({ code: "PARTY_NOT_FOUND" });
+    await expect(database.transaction(transaction => parties.leave(
+      leader.character.id,
+      transaction,
+    ))).rejects.toMatchObject({ code: "PARTY_NOT_FOUND" });
+    expect(await database.transaction(transaction => parties.create(
+      soloCreate.character.id,
+      undefined,
+      transaction,
+    ))).toContain("队伍已创建");
+    expect((await parties.status(soloCreate.character.id))[0]).toContain("目标 未指定");
+    await database.transaction(transaction => parties.leave(soloCreate.character.id, transaction));
+    expect(await database.transaction(transaction => parties.match(
+      soloMatch.character.id,
+      "four_arts_crucible",
+      transaction,
+    ))).toContain("已创建匹配队伍");
+    await database.transaction(transaction => parties.leave(soloMatch.character.id, transaction));
+    expect(await database.transaction(transaction => parties.create(
+      leader.character.id,
+      "four_arts_crucible",
+      transaction,
+    ))).toContain("队伍已创建");
+    const party = await PartyInstance.findOne({ where: { leaderCharacterId: leader.character.id } });
+    await expect(database.transaction(transaction => parties.create(
+      leader.character.id,
+      undefined,
+      transaction,
+    ))).rejects.toMatchObject({ code: "PARTY_MEMBERSHIP_EXISTS" });
+    await expect(database.transaction(transaction => parties.apply(
+      applicant.character.id,
+      "missing-party",
+      transaction,
+    ))).rejects.toMatchObject({ code: "PARTY_NOT_OPEN" });
+    await database.transaction(transaction => parties.apply(
+      rejected.character.id,
+      party!.id,
+      transaction,
+    ));
+    expect(await database.transaction(transaction => parties.reviewApplication(
+      leader.character.id,
+      rejected.character.publicId,
+      false,
+      transaction,
+    ))).toContain("已拒绝");
+    expect(await database.transaction(transaction => parties.apply(
+      applicant.character.id,
+      party!.id,
+      transaction,
+    ))).toContain("已申请");
+    expect(await database.transaction(transaction => parties.reviewApplication(
+      leader.character.id,
+      applicant.character.publicId,
+      true,
+      transaction,
+    ))).toContain("已加入");
+    await database.transaction(transaction => parties.invite(
+      leader.character.id,
+      invited.character.publicId,
+      transaction,
+    ));
+    expect(await database.transaction(transaction => parties.respondInvite(
+      invited.character.id,
+      true,
+      transaction,
+    ))).toContain("已加入");
+    await database.transaction(transaction => parties.invite(
+      leader.character.id,
+      declined.character.publicId,
+      transaction,
+    ));
+    expect(await database.transaction(transaction => parties.respondInvite(
+      declined.character.id,
+      false,
+      transaction,
+    ))).toContain("已拒绝");
+    await expect(database.transaction(transaction => parties.transfer(
+      leader.character.id,
+      rejected.character.publicId,
+      transaction,
+    ))).rejects.toMatchObject({ code: "PARTY_MEMBER_NOT_FOUND" });
+    await database.transaction(transaction => parties.transfer(
+      leader.character.id,
+      applicant.character.publicId,
+      transaction,
+    ));
+    await database.transaction(transaction => parties.transfer(
+      applicant.character.id,
+      leader.character.publicId,
+      transaction,
+    ));
+    await database.transaction(transaction => parties.setRole(
+      applicant.character.id,
+      "support",
+      undefined,
+      transaction,
+    ));
+    await expect(database.transaction(transaction => parties.setRole(
+      applicant.character.id,
+      "healer",
+      undefined,
+      transaction,
+    ))).rejects.toMatchObject({ code: "PARTY_ROLE_INVALID" });
+    await expect(database.transaction(transaction => parties.setRole(
+      applicant.character.id,
+      "support",
+      invited.character.publicId,
+      transaction,
+    ))).rejects.toMatchObject({ code: "PARTY_LEADER_REQUIRED" });
+    await database.transaction(transaction => parties.setReady(
+      applicant.character.id,
+      true,
+      transaction,
+    ));
+    expect((await parties.status(applicant.character.id)).join(" ")).toContain("已准备");
+    expect(await database.transaction(transaction => parties.setReady(
+      applicant.character.id,
+      false,
+      transaction,
+    ))).toContain("已取消准备");
+    await database.transaction(transaction => parties.setReady(applicant.character.id, true, transaction));
+    expect(await database.transaction(transaction => parties.leave(
+      applicant.character.id,
+      transaction,
+    ))).toContain("已退出");
+    expect(await database.transaction(transaction => parties.match(
+      leader.character.id,
+      "four_arts_crucible",
+      transaction,
+    ))).toContain("已进入");
+    await expect(database.transaction(transaction => parties.match(
+      leader.character.id,
+      "missing-raid",
+      transaction,
+    ))).rejects.toMatchObject({ code: "TEAM_RAID_NOT_FOUND" });
+    expect(await database.transaction(transaction => parties.match(
+      matched.character.id,
+      "four_arts_crucible",
+      transaction,
+    ))).toContain("自动加入");
+    expect((await parties.status(matched.character.id)).join(" ")).toContain(party!.id);
+    expect(await PartyMemberV13.count({ where: { partyId: party!.id, status: "ACTIVE" } })).toBe(3);
+  });
+
+  it("团队秘境持久化超时、幂等重试、阶段推进、撤离和掉落证明", async () => {
+    const leader = await authentication.register("v13_raid_leader", "团本先锋");
+    const support = await authentication.register("v13_raid_support", "团本支援");
+    const outsider = await authentication.register("v13_raid_outsider", "团本外客");
+    expect(raids.list().join(" ")).toContain("four_arts_crucible");
+    expect(await raids.status(leader.character.id)).toEqual(["没有团队秘境记录。"]);
+    expect(await raids.replay(leader.character.id)).toEqual(["没有团队秘境重放记录。"]);
+    await expect(database.transaction(transaction => raids.start(
+      leader.character.id,
+      "missing-raid",
+      "v13-raid-missing",
+      transaction,
+    ))).rejects.toMatchObject({ code: "TEAM_RAID_NOT_FOUND" });
+    await expect(database.transaction(transaction => raids.start(
+      leader.character.id,
+      "four_arts_crucible",
+      "v13-raid-no-party",
+      transaction,
+    ))).rejects.toMatchObject({ code: "PARTY_NOT_FOUND" });
+    for (const characterId of [leader.character.id, support.character.id]) {
+      await CharacterProfile.update({ roomId: "fourcraft_ruins" }, { where: { characterId } });
+      await CharacterCultivation.update({ realmId: "meridian" }, { where: { characterId } });
+    }
+    await database.transaction(transaction => parties.create(
+      leader.character.id,
+      "four_arts_crucible",
+      transaction,
+    ));
+    await database.transaction(transaction => parties.invite(
+      leader.character.id,
+      support.character.publicId,
+      transaction,
+    ));
+    await database.transaction(transaction => parties.respondInvite(
+      support.character.id,
+      true,
+      transaction,
+    ));
+    await expect(database.transaction(transaction => raids.start(
+      support.character.id,
+      "four_arts_crucible",
+      "v13-raid-nonleader",
+      transaction,
+    ))).rejects.toMatchObject({ code: "PARTY_LEADER_REQUIRED" });
+    await expect(database.transaction(transaction => raids.start(
+      leader.character.id,
+      "four_arts_crucible",
+      "v13-raid-not-ready",
+      transaction,
+    ))).rejects.toMatchObject({ code: "TEAM_RAID_NOT_READY" });
+    await database.transaction(transaction => parties.setRole(
+      leader.character.id,
+      "vanguard",
+      undefined,
+      transaction,
+    ));
+    await database.transaction(transaction => parties.setReady(leader.character.id, true, transaction));
+    await database.transaction(transaction => parties.setReady(support.character.id, true, transaction));
+    await expect(database.transaction(transaction => raids.start(
+      leader.character.id,
+      "four_arts_crucible",
+      "v13-raid-role-missing",
+      transaction,
+    ))).rejects.toMatchObject({ code: "TEAM_RAID_ROLE_REQUIRED" });
+    await database.transaction(transaction => parties.setRole(
+      support.character.id,
+      "support",
+      undefined,
+      transaction,
+    ));
+    await database.transaction(transaction => parties.setReady(support.character.id, true, transaction));
+    const started = await database.transaction(transaction => raids.start(
+      leader.character.id,
+      "four_arts_crucible",
+      "v13-raid-start",
+      transaction,
+    ));
+    expect(started).toContain("已开始");
+    expect(await database.transaction(transaction => raids.start(
+      leader.character.id,
+      "four_arts_crucible",
+      "v13-raid-start",
+      transaction,
+    ))).toContain("已经开始");
+    await expect(database.transaction(transaction => raids.start(
+      support.character.id,
+      "four_arts_crucible",
+      "v13-raid-start",
+      transaction,
+    ))).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+    await expect(database.transaction(transaction => raids.start(
+      leader.character.id,
+      "four_arts_crucible",
+      "v13-raid-already-active",
+      transaction,
+    ))).rejects.toMatchObject({ code: "TEAM_RAID_ACTIVE" });
+    await expect(database.transaction(transaction => raids.retry(
+      leader.character.id,
+      "v13-raid-retry-active",
+      transaction,
+    ))).rejects.toMatchObject({ code: "TEAM_RAID_NOT_WIPED" });
+    await expect(database.transaction(transaction => raids.extract(
+      support.character.id,
+      "v13-raid-extract-nonleader",
+      transaction,
+    ))).rejects.toMatchObject({ code: "PARTY_LEADER_REQUIRED" });
+    await expect(database.transaction(transaction => raids.act(
+      outsider.character.id,
+      "attack",
+      "v13-raid-outsider-action",
+      transaction,
+    ))).rejects.toMatchObject({ code: "TEAM_RAID_NOT_ACTIVE" });
+    await expect(database.transaction(transaction => raids.act(
+      leader.character.id,
+      "dance",
+      "v13-raid-invalid-action",
+      transaction,
+    ))).rejects.toMatchObject({ code: "RAID_ACTION_INVALID" });
+    expect((await raids.status(leader.character.id))[0]).toContain("ACTIVE");
+    const run = await RaidRun.findOne({ where: { requestId: "v13-raid-start" } });
+    run!.deadlineAt = new Date(Date.now() - 1_000);
+    await run!.save();
+    const timedOut = await database.transaction(transaction => raids.act(
+      leader.character.id,
+      "defend",
+      "v13-raid-timeout-action",
+      transaction,
+    ));
+    expect(timedOut).toContain("超过时限");
+    expect(await database.transaction(transaction => raids.act(
+      leader.character.id,
+      "defend",
+      "v13-raid-timeout-action",
+      transaction,
+    ))).toBe(timedOut);
+    const retry = await database.transaction(transaction => raids.retry(
+      leader.character.id,
+      "v13-raid-retry",
+      transaction,
+    ));
+    expect(retry).toContain("重试");
+    expect(await database.transaction(transaction => raids.retry(
+      leader.character.id,
+      "v13-raid-retry",
+      transaction,
+    ))).toBe(retry);
+    await expect(database.transaction(transaction => parties.setReady(
+      support.character.id,
+      false,
+      transaction,
+    ))).rejects.toMatchObject({ code: "PARTY_IN_RAID" });
+
+    const firstAction = await database.transaction(transaction => raids.act(
+      leader.character.id,
+      "attack",
+      "v13-raid-action-first",
+      transaction,
+    ));
+    expect(firstAction).toContain("行动贡献");
+    await expect(database.transaction(transaction => raids.act(
+      leader.character.id,
+      "defend",
+      "v13-raid-action-first",
+      transaction,
+    ))).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+    await expect(database.transaction(transaction => raids.act(
+      leader.character.id,
+      "attack",
+      "v13-raid-action-first-again",
+      transaction,
+    ))).rejects.toMatchObject({ code: "TEAM_RAID_ALREADY_ACTED" });
+    await database.transaction(transaction => raids.act(
+      support.character.id,
+      "support",
+      "v13-raid-action-first-support",
+      transaction,
+    ));
+
+    for (let turn = 1; turn < 12; turn += 1) {
+      await run!.reload();
+      if (run!.status === "CLEARED") break;
+      await database.transaction(transaction => raids.act(
+        leader.character.id,
+        "defend",
+        `v13-raid-action-${turn}-leader`,
+        transaction,
+      ));
+      await database.transaction(transaction => raids.act(
+        support.character.id,
+        "support",
+        `v13-raid-action-${turn}-support`,
+        transaction,
+      ));
+    }
+    expect((await run!.reload()).status).toBe("CLEARED");
+    expect((await raids.status(leader.character.id))[1]).toMatch(/全部|阶段/u);
+    const extracted = await database.transaction(transaction => raids.extract(
+      leader.character.id,
+      "v13-raid-extract",
+      transaction,
+    ));
+    expect(extracted).toContain("撤离完成");
+    expect(await database.transaction(transaction => raids.extract(
+      leader.character.id,
+      "v13-raid-extract",
+      transaction,
+    ))).toBe(extracted);
+    const loot = JSON.parse((await run!.reload()).lootData!) as {
+      allocations: Array<{ proof: string }>;
+    };
+    expect(loot.allocations.length).toBeGreaterThanOrEqual(2);
+    expect(loot.allocations.every(item => /^[a-f0-9]{64}$/u.test(item.proof))).toBe(true);
+    expect(await RaidParticipant.count({ where: { raidRunId: run!.id, status: "EXTRACTED" } })).toBe(2);
+    expect(await RaidAction.count({ where: { raidRunId: run!.id } })).toBeGreaterThan(8);
+    expect(await MailMessage.count()).toBe(2);
+    expect((await raids.replay(support.character.id)).join(" ")).toContain("proof=");
+  });
+
+  it("世界多人事件校验区域、反挂机、多样行动、邮件奖励和重放", async () => {
+    const players = await Promise.all(Array.from({ length: 8 }, (_, index) =>
+      authentication.register(`v13_world_${index}`, `协作修士${index}`)));
+    const outsider = await authentication.register("v13_world_outsider", "协作外客");
+    expect((await multiplayerWorld.list()).join(" ")).toContain("harbor_tide_evacuation");
+    expect(await multiplayerWorld.status("missing-instance")).toEqual(["多人世界事件不存在。"]);
+    expect(await multiplayerWorld.replay("missing-instance")).toEqual(["该实例还没有行动记录。"]);
+    await expect(database.transaction(transaction => multiplayerWorld.start(
+      "missing-world-event",
+      "v13-world-missing",
+      transaction,
+    ))).rejects.toMatchObject({ code: "MULTIPLAYER_DEFINITION_NOT_FOUND" });
+    for (const player of players) {
+      await CharacterProfile.update(
+        { roomId: "harbor_square" },
+        { where: { characterId: player.character.id } },
+      );
+    }
+    const started = await database.transaction(transaction => multiplayerWorld.start(
+      "harbor_tide_evacuation",
+      "v13-world-start",
+      transaction,
+    ));
+    expect(started).toContain("已启动");
+    expect(await database.transaction(transaction => multiplayerWorld.start(
+      "harbor_tide_evacuation",
+      "v13-world-start",
+      transaction,
+    ))).toContain("已经启动");
+    await expect(database.transaction(transaction => multiplayerWorld.start(
+      "four_gate_emergency_repair",
+      "v13-world-start",
+      transaction,
+    ))).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+    const instance = await MultiplayerWorldInstance.findOne({ where: { requestId: "v13-world-start" } });
+    expect(await database.transaction(transaction => multiplayerWorld.start(
+      "harbor_tide_evacuation",
+      "v13-world-existing",
+      transaction,
+    ))).toContain("已经启动");
+    expect(await multiplayerWorld.replay(instance!.id)).toEqual(["该实例还没有行动记录。"]);
+    await expect(database.transaction(transaction => multiplayerWorld.settle(
+      instance!.id,
+      false,
+      transaction,
+    ))).rejects.toMatchObject({ code: "MULTIPLAYER_NOT_READY" });
+    await expect(database.transaction(transaction => multiplayerWorld.contribute(
+      outsider.character.id,
+      instance!.id,
+      "defend",
+      "v13-world-wrong-room",
+      transaction,
+    ))).rejects.toMatchObject({ code: "MULTIPLAYER_WRONG_ROOM" });
+    await expect(database.transaction(transaction => multiplayerWorld.contribute(
+      players[0]!.character.id,
+      instance!.id,
+      "dance",
+      "v13-world-invalid-action",
+      transaction,
+    ))).rejects.toMatchObject({ code: "MULTIPLAYER_ACTION_INVALID" });
+    await expect(database.transaction(transaction => multiplayerWorld.contribute(
+      players[0]!.character.id,
+      "missing-instance",
+      "defend",
+      "v13-world-missing-instance",
+      transaction,
+    ))).rejects.toMatchObject({ code: "MULTIPLAYER_INSTANCE_NOT_ACTIVE" });
+
+    const first = players[0]!;
+    const firstAction = await database.transaction(transaction => multiplayerWorld.contribute(
+      first.character.id,
+      instance!.id,
+      "defend",
+      "v13-world-first",
+      transaction,
+    ));
+    expect(await database.transaction(transaction => multiplayerWorld.contribute(
+      first.character.id,
+      instance!.id,
+      "defend",
+      "v13-world-first",
+      transaction,
+    ))).toBe(firstAction);
+    await expect(database.transaction(transaction => multiplayerWorld.contribute(
+      first.character.id,
+      instance!.id,
+      "support",
+      "v13-world-first",
+      transaction,
+    ))).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+    await database.transaction(transaction => multiplayerWorld.contribute(
+      first.character.id,
+      instance!.id,
+      "defend",
+      "v13-world-first-repeat",
+      transaction,
+    ));
+    expect(await MultiplayerWorldParticipant.findOne({
+      where: { instanceId: instance!.id, characterId: first.character.id },
+    })).toMatchObject({ eligible: false, actionCount: 2 });
+    expect((await multiplayerWorld.status(instance!.id)).join(" ")).toContain("未达标");
+    await database.transaction(transaction => multiplayerWorld.contribute(
+      first.character.id,
+      instance!.id,
+      "support",
+      "v13-world-first-diverse",
+      transaction,
+    ));
+    for (const [index, player] of players.slice(1).entries()) {
+      await database.transaction(transaction => multiplayerWorld.contribute(
+        player.character.id,
+        instance!.id,
+        "defend",
+        `v13-world-${index}-defend`,
+        transaction,
+      ));
+      await database.transaction(transaction => multiplayerWorld.contribute(
+        player.character.id,
+        instance!.id,
+        "support",
+        `v13-world-${index}-support`,
+        transaction,
+      ));
+    }
+    expect(await MultiplayerWorldParticipant.count({
+      where: { instanceId: instance!.id, eligible: true },
+    })).toBe(8);
+    const settled = await database.transaction(transaction => multiplayerWorld.settle(
+      instance!.id,
+      false,
+      transaction,
+    ));
+    expect(settled).toContain("完成");
+    expect(await database.transaction(transaction => multiplayerWorld.settle(
+      instance!.id,
+      false,
+      transaction,
+    ))).toBe(settled);
+    expect(await MailMessage.count()).toBe(8);
+    expect(await MultiplayerWorldAction.count({ where: { instanceId: instance!.id } })).toBe(17);
+    expect((await multiplayerWorld.replay(instance!.id)).join(" ")).toContain("proof=");
+    expect((await multiplayerWorld.status(instance!.id))[0]).toContain("COMPLETED");
+    await expect(database.transaction(transaction => multiplayerWorld.contribute(
+      first.character.id,
+      instance!.id,
+      "support",
+      "v13-world-after-settle",
+      transaction,
+    ))).rejects.toMatchObject({ code: "MULTIPLAYER_INSTANCE_NOT_ACTIVE" });
+
+    await CharacterProfile.update(
+      { roomId: "formation_yard" },
+      { where: { characterId: first.character.id } },
+    );
+    await database.transaction(transaction => multiplayerWorld.start(
+      "four_gate_emergency_repair",
+      "v13-world-failed-start",
+      transaction,
+    ));
+    const failedInstance = await MultiplayerWorldInstance.findOne({
+      where: { requestId: "v13-world-failed-start" },
+    });
+    failedInstance!.endsAt = new Date(Date.now() - 1_000);
+    await failedInstance!.save();
+    await expect(database.transaction(transaction => multiplayerWorld.contribute(
+      first.character.id,
+      failedInstance!.id,
+      "support",
+      "v13-world-expired-action",
+      transaction,
+    ))).rejects.toMatchObject({ code: "MULTIPLAYER_INSTANCE_EXPIRED" });
+    expect(await database.transaction(transaction => multiplayerWorld.settle(
+      failedInstance!.id,
+      true,
+      transaction,
+    ))).toContain("失败");
+    expect(await database.transaction(transaction => multiplayerWorld.settle(
+      failedInstance!.id,
+      true,
+      transaction,
+    ))).toContain("失败");
+
+    for (const player of players) {
+      await CharacterProfile.update(
+        { roomId: "breakwater" },
+        { where: { characterId: player.character.id } },
+      );
+    }
+    await database.transaction(transaction => multiplayerWorld.start(
+      "tide_dragon_world_boss",
+      "v13-world-boss-start",
+      transaction,
+    ));
+    const boss = await MultiplayerWorldInstance.findOne({ where: { requestId: "v13-world-boss-start" } });
+    expect((await multiplayerWorld.list()).join(" ")).toContain(boss!.id);
+    for (const [index, player] of players.entries()) {
+      for (const action of ["attack", "support"] as const) {
+        await database.transaction(transaction => multiplayerWorld.contribute(
+          player.character.id,
+          boss!.id,
+          action,
+          `v13-world-boss-${index}-${action}`,
+          transaction,
+        ));
+      }
+    }
+    for (let extra = 0; extra < 20; extra += 1) {
+      await boss!.reload();
+      const state = JSON.parse(boss!.stateData) as { totalContribution: string; definition: { targetContribution: string } };
+      if (BigInt(state.totalContribution) >= BigInt(state.definition.targetContribution)) break;
+      await database.transaction(transaction => multiplayerWorld.contribute(
+        players[extra % players.length]!.character.id,
+        boss!.id,
+        "defend",
+        `v13-world-boss-extra-${extra}`,
+        transaction,
+      ));
+    }
+    expect(await database.transaction(transaction => multiplayerWorld.settle(
+      boss!.id,
+      false,
+      transaction,
+    ))).toContain("完成");
+    expect(await MailMessage.count()).toBe(16);
   });
 
   it("Discord 绑定码只存哈希且内部命令按 requestId 幂等", async () => {

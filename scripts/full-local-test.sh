@@ -34,6 +34,7 @@ fi
 node -e 'const major=Number(process.versions.node.split(".")[0]); if(major!==22){throw new Error(`需要 Node.js 22，当前为 ${process.versions.node}`)}'
 docker rm -f "$DB_CONTAINER" >/dev/null 2>&1 || true
 docker run -d --name "$DB_CONTAINER" \
+  --tmpfs /var/lib/mysql:rw,size=1g \
   -e MARIADB_DATABASE=cultivation_chat_room_test \
   -e MARIADB_ROOT_PASSWORD="$DB_PASSWORD" \
   -p "127.0.0.1:${DB_PORT}:3306" \

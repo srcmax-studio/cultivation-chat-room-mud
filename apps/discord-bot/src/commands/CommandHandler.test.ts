@@ -39,6 +39,26 @@ describe("DiscordCommandHandler", () => {
     expect(backend.command).toHaveBeenCalledTimes(1);
   });
 
+  it("通过通用入口访问队伍、团本、多人世界和持久邮件通知", async () => {
+    const backend = fakeBackend();
+    const handler = new DiscordCommandHandler(backend, config, silentLogger);
+    const interactions = [
+      new FakeInteraction("命令", "100000000000000023", undefined, { 内容: "party status" }),
+      new FakeInteraction("命令", "100000000000000024", undefined, { 内容: "raid replay" }),
+      new FakeInteraction("命令", "100000000000000025", undefined, { 内容: "mp list" }),
+      new FakeInteraction("命令", "100000000000000026", undefined, { 内容: "mail" }),
+    ];
+
+    for (const interaction of interactions) await handler.handle(interaction);
+
+    expect(backend.command.mock.calls.map(call => call[1])).toEqual([
+      "party status",
+      "raid replay",
+      "mp list",
+      "mail",
+    ]);
+  });
+
   it("按用户限流并保持不同用户相互独立", async () => {
     const backend = fakeBackend();
     const handler = new DiscordCommandHandler(backend, {
