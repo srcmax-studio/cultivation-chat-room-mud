@@ -11,6 +11,7 @@ FROM dependencies AS build
 COPY tsconfig.json vitest.config.ts eslint.config.js ./
 COPY apps ./apps
 COPY packages ./packages
+COPY scripts ./scripts
 COPY src ./src
 COPY cultivation-chat-room-promo.png ./cultivation-chat-room-promo.png
 RUN npm run build

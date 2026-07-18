@@ -1,0 +1,45 @@
+groups:
+  - name: cultivation-mud-release-and-economy
+    rules:
+      - alert: CultivationMudNotReady
+        expr: mud_ready == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Cultivation MUD is not ready"
+      - alert: CultivationMudLedgerImbalance
+        expr: mud_ledger_unbalanced_transactions > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Ledger transactions no longer balance"
+      - alert: CultivationMudNegativeWallet
+        expr: mud_ledger_negative_wallets > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "A non-system wallet has a negative balance"
+      - alert: CultivationMudCriticalRiskSignal
+        expr: mud_risk_signals_open{severity="CRITICAL"} > 0
+        for: 5m
+        labels:
+          severity: high
+        annotations:
+          summary: "Critical governance signals require review"
+      - alert: CultivationMudInflationSpike
+        expr: abs(mud_economy_inflation_bps) > 1000
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Daily net issuance moved by more than 10 percent"
+      - alert: CultivationMudRolloutErrorRate
+        expr: mud_content_rollout_error_ratio_bps > 500
+        for: 5m
+        labels:
+          severity: high
+        annotations:
+          summary: "A content rollout exceeds the generic 5 percent error budget"

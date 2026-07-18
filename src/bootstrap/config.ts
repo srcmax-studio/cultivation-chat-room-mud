@@ -64,11 +64,15 @@ export interface SecurityConfig {
   authenticationWindowMs: number
   registrationsPerIpPerDay: number
   playerSessionDays?: number
+  riskHashSalt?: string
 }
 
 export interface OperationsConfig {
   host: string
   port: number
+  serverId?: string
+  stagingDatabase?: string
+  schedulerIntervalMs?: number
 }
 
 export interface AppConfig {
@@ -157,6 +161,20 @@ export function loadConfig(): AppConfig {
     throw new Error('生产环境必须配置至少一个精确的 WS_ALLOWED_ORIGINS。')
   }
 
+  const configuredRiskHashSalt = process.env.RISK_HASH_SALT
+  const riskHashSalt = configuredRiskHashSalt ?? 'local-risk-hash-salt-change-me'
+  if (currentEnvironment === 'production' && (!configuredRiskHashSalt || configuredRiskHashSalt.length < 16)) {
+    throw new Error('生产环境必须通过 RISK_HASH_SALT 配置至少 16 个字符的风险证据哈希盐。')
+  }
+  const serverId = process.env.GAME_SERVER_ID ?? 'local'
+  if (!/^[A-Za-z0-9_-]{1,64}$/u.test(serverId)) {
+    throw new Error('GAME_SERVER_ID 只能包含 ASCII 字母、数字、下划线和连字符。')
+  }
+  const stagingDatabase = process.env.CONTENT_STAGING_DATABASE ?? `${database}_staging`
+  if (!/^[A-Za-z0-9_]{1,96}$/u.test(stagingDatabase)) {
+    throw new Error('CONTENT_STAGING_DATABASE 只能包含 ASCII 字母、数字和下划线。')
+  }
+
   return {
     environment: currentEnvironment,
     timeZone,
@@ -219,10 +237,14 @@ export function loadConfig(): AppConfig {
       authenticationWindowMs: integer('AUTH_RATE_LIMIT_WINDOW_MS', 15 * 60 * 1000),
       registrationsPerIpPerDay: integer('REGISTRATIONS_PER_IP_PER_DAY', 5),
       playerSessionDays: integer('PLAYER_SESSION_DAYS', 30),
+      riskHashSalt,
     },
     operations: {
       host: process.env.OPS_HOST ?? '127.0.0.1',
       port: integer('OPS_PORT', 3002),
+      serverId,
+      stagingDatabase,
+      schedulerIntervalMs: integer('OPERATIONS_SCHEDULER_INTERVAL_MS', 15_000, 1_000),
     },
   }
 }

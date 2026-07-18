@@ -113,7 +113,7 @@ export class ContentTooling {
       schemaVersion: 2,
       packId,
       packVersion: "0.1.0",
-      gameVersion: ">=1.3.0 <2.0.0",
+      gameVersion: ">=1.4.0 <2.0.0",
       name: "新内容包",
       description: "请描述内容包提供的玩法和兼容边界。",
       dependencies: [],

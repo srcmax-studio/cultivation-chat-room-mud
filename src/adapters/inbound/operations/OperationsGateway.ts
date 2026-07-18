@@ -7,6 +7,7 @@ export interface OperationsState {
   databaseReady(): Promise<boolean>;
   connectionCounts(): Readonly<Record<string, number>>;
   commandMetrics(): readonly string[];
+  operationalMetrics(): Promise<readonly string[]>;
 }
 
 /** 仅暴露协议无关的健康与 Prometheus 文本指标，不承载游戏业务。 */
@@ -21,7 +22,11 @@ export class OperationsGateway {
 
   async listen(): Promise<void> {
     this.server = createServer((request, response) => {
-      void this.handle(request.url ?? "/", response);
+      void this.handle(request.url ?? "/", response).catch(error => {
+        this.logger.error("运维端点请求失败。", error, { path: request.url ?? "/" });
+        if (!response.headersSent) this.json(response, 503, { error: "operations_unavailable" });
+        else response.end();
+      });
     });
     await new Promise<void>((resolve, reject) => {
       const server = this.server!;
@@ -66,7 +71,7 @@ export class OperationsGateway {
     }
     if (path === "/metrics") {
       const memory = process.memoryUsage();
-      const version = process.env.APP_VERSION ?? "1.3.0";
+      const version = process.env.APP_VERSION ?? "1.4.0";
       const counts = this.state.connectionCounts();
       const totalConnections = Object.values(counts).reduce(
         (total, count) => total + count,
@@ -76,6 +81,7 @@ export class OperationsGateway {
         ([gateway, count]) =>
           `mud_gateway_connections{gateway="${this.metricLabel(gateway)}"} ${count}`,
       );
+      const operationalMetrics = await this.state.operationalMetrics();
       const metrics = [
         "# HELP mud_app_info Application build information.",
         "# TYPE mud_app_info gauge",
@@ -96,6 +102,7 @@ export class OperationsGateway {
         "# TYPE process_resident_memory_bytes gauge",
         `process_resident_memory_bytes ${memory.rss}`,
         ...this.state.commandMetrics(),
+        ...operationalMetrics,
         "",
       ].join("\n");
       response.writeHead(200, { "content-type": "text/plain; version=0.0.4" });

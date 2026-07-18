@@ -1,9 +1,10 @@
-import type { Transaction } from "sequelize";
+import { Op, type Transaction } from "sequelize";
 import { CommandError } from "../../command/CommandError.js";
 import { Account } from "../../infrastructure/database/models/Account.js";
 import { ModerationAction } from "../../infrastructure/database/models/ModerationAction.js";
 import { ModerationAppeal } from "../../infrastructure/database/models/ModerationAppeal.js";
 import { PlayerReport } from "../../infrastructure/database/models/PlayerReport.js";
+import { RiskGovernanceCase } from "../../infrastructure/database/models/V14Models.js";
 import type { TargetResolver } from "./TargetResolver.js";
 export class ModerationService {
   constructor(private readonly targets: TargetResolver) {}
@@ -45,6 +46,20 @@ export class ModerationService {
       },
       { transaction },
     );
+    const governance = await RiskGovernanceCase.findOne({
+      where: {
+        targetAccountId: accountId,
+        status: { [Op.in]: ["APPLIED", "UPHELD"] },
+      },
+      order: [["createdAt", "DESC"]],
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    if (governance) {
+      governance.status = "APPEALED";
+      governance.appealId = row.id;
+      await governance.save({ transaction });
+    }
     return `申诉已提交，编号 ${row.id}。`;
   }
   async moderate(

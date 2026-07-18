@@ -101,11 +101,11 @@ export class ContentLoader {
     const validatedPacks = packs.map((pack) => this.validatePackShape(pack));
     const orderedPacks = new ContentPackResolver().resolve(
       validatedPacks,
-      options.gameVersion ?? "1.3.0",
+      options.gameVersion ?? "1.4.0",
     );
     const composed = new ContentComposer().compose(base, orderedPacks);
     const validated = this.validateShape(composed.data);
-    const gameVersion = options.gameVersion ?? "1.3.0";
+    const gameVersion = options.gameVersion ?? "1.4.0";
     this.validateReferences(
       validated,
       options.enforceReleaseQuotas ?? false,

@@ -37,6 +37,7 @@ import { V1_MODELS } from "./V1Models.js";
 import { PlayerSession } from "./PlayerSession.js";
 import { V12_MODELS } from "./V12Models.js";
 import { V13_MODELS } from "./V13Models.js";
+import { V14_MODELS } from "./V14Models.js";
 
 export function initializeModels(sequelize: Sequelize): void {
   Account.initialize(sequelize);
@@ -77,4 +78,5 @@ export function initializeModels(sequelize: Sequelize): void {
   for (const model of V1_MODELS) model.initialize(sequelize);
   for (const model of V12_MODELS) model.initialize(sequelize);
   for (const model of V13_MODELS) model.initialize(sequelize);
+  for (const model of V14_MODELS) model.initialize(sequelize);
 }

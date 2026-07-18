@@ -15,6 +15,7 @@ import { CommandParser, CommandSyntaxError } from './CommandParser.js'
 import type { CommandRegistry } from './CommandRegistry.js'
 import { hasRole } from './Permission.js'
 import type { CommandMetrics } from '../infrastructure/operations/CommandMetrics.js'
+import type { CommandRolloutContext } from '../application/ports/CommandRolloutContext.js'
 
 export class CommandExecutor {
   private readonly parser = new CommandParser()
@@ -25,6 +26,7 @@ export class CommandExecutor {
     private readonly database: Database,
     private readonly logger: AppLogger,
     private readonly metrics?: CommandMetrics,
+    private readonly rollouts?: CommandRolloutContext,
   ) {}
 
   async execute(
@@ -32,6 +34,12 @@ export class CommandExecutor {
     line: string,
     suppliedRequestId?: string,
   ): Promise<CommandResult | null> {
+    if (this.rollouts && !this.rollouts.hasContext()) {
+      return this.rollouts.run(
+        session.accountId,
+        () => this.execute(session, line, suppliedRequestId),
+      )
+    }
     const requestId = suppliedRequestId ?? randomUUID()
     const startedAt = Date.now()
     let commandName = 'unknown'
@@ -92,6 +100,14 @@ export class CommandExecutor {
           durationMs,
           errorCode,
         })
+        try {
+          await this.rollouts?.observe(status)
+        } catch (error) {
+          this.logger.error('写入内容灰度观测失败。', error, {
+            requestId,
+            commandName,
+          })
+        }
       }
     }
   }

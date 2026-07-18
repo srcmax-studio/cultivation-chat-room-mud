@@ -11,6 +11,7 @@ import { Character } from "../../infrastructure/database/models/Character.js";
 import { CharacterCultivation } from "../../infrastructure/database/models/CharacterCultivation.js";
 import { CharacterProfile } from "../../infrastructure/database/models/CharacterProfile.js";
 import { ServerHistory } from "../../infrastructure/database/models/ServerHistory.js";
+import { GroupMember } from "../../infrastructure/database/models/GroupMember.js";
 import {
   CharacterProgress,
   MailMessage,
@@ -46,10 +47,17 @@ export class EventService {
   ) {}
 
   async list(characterId: string): Promise<string[]> {
-    const active = await WorldEventInstance.findAll({
-      where: { status: "ACTIVE" },
-      order: [["startsAt", "DESC"]],
-    });
+    const [active, memberships] = await Promise.all([
+      WorldEventInstance.findAll({
+        where: { status: "ACTIVE" },
+        order: [["startsAt", "DESC"]],
+      }),
+      GroupMember.findAll({
+        where: { characterId, status: "ACTIVE" },
+        attributes: ["groupId"],
+      }),
+    ]);
+    const groupIds = new Set(memberships.map(member => member.groupId));
     return [
       ...this.catalog.dynamicEvents.map(event =>
         `动态 ${event.id} / ${event.name} / ${event.durationMinutes} 分钟`,
@@ -58,7 +66,11 @@ export class EventService {
         `世界 ${event.id} / ${event.name} / ${event.durationMinutes} 分钟`,
       ),
       ...active
-        .filter(instance => instance.scope === "WORLD" || instance.scopeId === characterId)
+        .filter(instance =>
+          instance.scope === "WORLD"
+          || instance.scopeId === characterId
+          || (instance.scope === "GROUP" && groupIds.has(instance.scopeId)),
+        )
         .map(instance =>
           `进行中 ${instance.id} / ${instance.definitionId} / ${instance.phase} / 截止 ${instance.endsAt.toLocaleString()}`,
         ),
@@ -138,10 +150,15 @@ export class EventService {
     return `${definition.name}：你选择了「${choice.text}」，结果已持久化。`;
   }
 
-  async startWorld(query: string, transaction: Transaction): Promise<WorldEventInstance> {
+  async startWorld(
+    query: string,
+    transaction: Transaction,
+    scope: "WORLD" | "GROUP" = "WORLD",
+    scopeId = "GLOBAL",
+  ): Promise<WorldEventInstance> {
     const definition = this.findWorld(query);
     const existing = await WorldEventInstance.findOne({
-      where: { definitionId: definition.id, scope: "WORLD", status: "ACTIVE" },
+      where: { definitionId: definition.id, scope, scopeId, status: "ACTIVE" },
       transaction,
       lock: transaction.LOCK.UPDATE,
     });
@@ -149,8 +166,8 @@ export class EventService {
     const startsAt = new Date();
     return WorldEventInstance.create({
       definitionId: definition.id,
-      scope: "WORLD",
-      scopeId: "GLOBAL",
+      scope,
+      scopeId,
       seed: randomUUID(),
       phase: definition.phases[0]!.id,
       status: "ACTIVE",
@@ -163,11 +180,22 @@ export class EventService {
 
   async contribute(characterId: string, instanceId: string, transaction: Transaction): Promise<string> {
     const instance = await WorldEventInstance.findOne({
-      where: { id: instanceId, scope: "WORLD", status: "ACTIVE" },
+      where: { id: instanceId, status: "ACTIVE" },
       transaction,
       lock: transaction.LOCK.UPDATE,
     });
     if (!instance) throw new CommandError("世界事件不存在或已经结束。", "WORLD_EVENT_NOT_FOUND");
+    if (instance.scope === "GROUP") {
+      const membership = await GroupMember.findOne({
+        where: { groupId: instance.scopeId, characterId, status: "ACTIVE" },
+        transaction,
+      });
+      if (!membership) {
+        throw new CommandError("该事件仅对目标玩家分组开放。", "WORLD_EVENT_AUDIENCE_DENIED");
+      }
+    } else if (instance.scope !== "WORLD") {
+      throw new CommandError("该事件不接受世界贡献。", "WORLD_EVENT_AUDIENCE_DENIED");
+    }
     const state = parseState(instance.stateData);
     const participants = state.participants ?? {};
     if (participants[characterId]) return "你已经为本次世界事件贡献过行动。";
@@ -182,7 +210,9 @@ export class EventService {
       transaction,
       lock: transaction.LOCK.UPDATE,
     });
-    if (!instance || instance.scope !== "WORLD") throw new CommandError("世界事件不存在。", "WORLD_EVENT_NOT_FOUND");
+    if (!instance || !["WORLD", "GROUP"].includes(instance.scope)) {
+      throw new CommandError("世界事件不存在。", "WORLD_EVENT_NOT_FOUND");
+    }
     if (instance.status !== "ACTIVE") return "世界事件已经结算。";
     if (!force && instance.endsAt > new Date()) throw new CommandError("世界事件尚未到结算时间。", "WORLD_EVENT_NOT_READY");
     const definition = this.findWorld(instance.definitionId);

@@ -53,6 +53,11 @@ import { ShopEconomyService } from "../application/economy/ShopEconomyService.js
 import { PartyService } from "../application/party/PartyService.js";
 import { RaidService } from "../application/raid/RaidService.js";
 import { MultiplayerWorldService } from "../application/multiplayer/MultiplayerWorldService.js";
+import { ContentRolloutRuntime } from "../application/operations/ContentRolloutRuntime.js";
+import { ContentReleaseService } from "../application/operations/ContentReleaseService.js";
+import { OperationsCalendarService } from "../application/operations/OperationsCalendarService.js";
+import { RiskControlService } from "../application/operations/RiskControlService.js";
+import { createContentCatalogRouter } from "../content/runtime/ContentCatalogRouter.js";
 
 export class Application {
   private readonly logger = new AppLogger({
@@ -71,16 +76,32 @@ export class Application {
   );
   private readonly gateways: GatewayHost;
   private readonly operations: OperationsGateway;
+  private readonly operationsCalendar: OperationsCalendarService;
+  private readonly contentRelease: ContentReleaseService;
+  private readonly riskControl: RiskControlService;
+  private operationsTimer: ReturnType<typeof setInterval> | undefined;
+  private operationsReconcileRunning = false;
   private started = false;
 
   constructor() {
+    const serverId = this.config.operations.serverId ?? "local";
+    const rolloutRuntime = new ContentRolloutRuntime(
+      this.database,
+      this.contentManager,
+      serverId,
+      this.logger,
+    );
+    const gameplayCatalog = createContentCatalogRouter(
+      this.catalog,
+      () => rolloutRuntime.currentCatalog(),
+    );
     const ledger = new LedgerService();
-    const inventory = new InventoryService(this.catalog);
-    const equipment = new EquipmentService(this.catalog, inventory);
+    const inventory = new InventoryService(gameplayCatalog);
+    const equipment = new EquipmentService(gameplayCatalog, inventory);
     const authentication = new AuthenticationService(
       this.database,
       ledger,
-      this.catalog,
+      gameplayCatalog,
     );
     const playerSessions = new PlayerSessionService(
       this.database,
@@ -88,48 +109,48 @@ export class Application {
     );
     const registry = new CommandRegistry();
     const commandMetrics = new CommandMetrics();
-    const quests = new QuestService(this.catalog, ledger, inventory);
-    const world = new WorldService(this.catalog, quests, inventory, this.config.timeZone);
-    const caves = new CaveService(this.catalog, ledger);
+    const quests = new QuestService(gameplayCatalog, ledger, inventory);
+    const world = new WorldService(gameplayCatalog, quests, inventory, this.config.timeZone);
+    const caves = new CaveService(gameplayCatalog, ledger);
     const cultivation = new CultivationService(
-      this.catalog,
+      gameplayCatalog,
       world,
       quests,
       equipment,
       caves,
     );
-    const academy = new AcademyService(this.catalog);
+    const academy = new AcademyService(gameplayCatalog);
     const connections = new ConnectionRegistry();
     const targets = new TargetResolver();
     const discordBindings = new DiscordBindingService();
-    const progression = new ProgressionService(this.catalog, ledger, inventory);
-    const abilities = new AbilityService(this.catalog, progression);
-    const crafting = new CraftingService(this.catalog, inventory, quests);
-    const loot = new LootService(this.catalog, inventory);
-    const gathering = new GatheringService(this.catalog, inventory, loot, quests);
-    const professions = new ProfessionService(this.catalog);
+    const progression = new ProgressionService(gameplayCatalog, ledger, inventory);
+    const abilities = new AbilityService(gameplayCatalog, progression);
+    const crafting = new CraftingService(gameplayCatalog, inventory, quests);
+    const loot = new LootService(gameplayCatalog, inventory);
+    const gathering = new GatheringService(gameplayCatalog, inventory, loot, quests);
+    const professions = new ProfessionService(gameplayCatalog);
     const productionOrders = new ProductionOrderService(
-      this.catalog,
+      gameplayCatalog,
       inventory,
       ledger,
       this.config.timeZone,
       quests,
     );
-    const shop = new ShopEconomyService(this.catalog);
-    const events = new EventService(this.catalog, ledger, inventory, this.config.timeZone);
-    const organizations = new OrganizationService(this.catalog, ledger, inventory, targets);
-    const parties = new PartyService(this.catalog, targets);
-    const raids = new RaidService(this.catalog, inventory, parties, organizations);
-    const multiplayerWorld = new MultiplayerWorldService(this.catalog, organizations);
-    const trade = new TradeService(this.catalog, inventory, ledger, targets);
-    const tribulation = new TribulationService(this.catalog, inventory);
-    const combat = new CombatService(this.catalog, targets, equipment);
+    const shop = new ShopEconomyService(gameplayCatalog);
+    const events = new EventService(gameplayCatalog, ledger, inventory, this.config.timeZone);
+    const organizations = new OrganizationService(gameplayCatalog, ledger, inventory, targets);
+    const parties = new PartyService(gameplayCatalog, targets);
+    const raids = new RaidService(gameplayCatalog, inventory, parties, organizations);
+    const multiplayerWorld = new MultiplayerWorldService(gameplayCatalog, organizations);
+    const trade = new TradeService(gameplayCatalog, inventory, ledger, targets);
+    const tribulation = new TribulationService(gameplayCatalog, inventory);
+    const combat = new CombatService(gameplayCatalog, targets, equipment);
     registerAllCommands(registry, {
       core: {
         config: this.config,
         ledger,
         inventory,
-        catalog: this.catalog,
+        catalog: gameplayCatalog,
         shop,
       },
       m2: {
@@ -137,23 +158,23 @@ export class Application {
         cultivation,
         quests,
         academy,
-        catalog: this.catalog,
+        catalog: gameplayCatalog,
         equipment,
         inventory,
       },
       m3: {
-        chat: new ChatService(this.catalog, connections, targets),
+        chat: new ChatService(gameplayCatalog, connections, targets),
         social: new SocialService(targets),
         transfer: new PlayerTransferService(ledger, targets),
         moderation: new ModerationService(targets),
         targets,
-        groupResources: new GroupResourceService(this.catalog, inventory, ledger),
+        groupResources: new GroupResourceService(gameplayCatalog, inventory, ledger),
       },
       m4: {
         combat,
-        expedition: new ExpeditionService(this.catalog, inventory, combat),
-        leaderboard: new LeaderboardService(this.catalog),
-        company: new CompanyService(this.catalog, ledger, targets),
+        expedition: new ExpeditionService(gameplayCatalog, inventory, combat),
+        leaderboard: new LeaderboardService(gameplayCatalog),
+        company: new CompanyService(gameplayCatalog, ledger, targets),
       },
       v1: {
         progression,
@@ -177,9 +198,39 @@ export class Application {
         multiplayerWorld,
       },
     });
-    const executor = new CommandExecutor(registry, this.database, this.logger, commandMetrics);
+    const executor = new CommandExecutor(
+      registry,
+      this.database,
+      this.logger,
+      commandMetrics,
+      rolloutRuntime,
+    );
     const adminAuth = new AdminAuthService(this.config.api);
     const admin = new AdminService(this.database, ledger, targets);
+    this.operationsCalendar = new OperationsCalendarService(
+      this.database,
+      gameplayCatalog,
+      this.contentManager,
+      events,
+      admin,
+      serverId,
+      this.logger,
+    );
+    this.contentRelease = new ContentReleaseService(
+      this.database,
+      this.contentManager,
+      rolloutRuntime,
+      admin,
+      serverId,
+      this.config.operations.stagingDatabase ?? `${this.config.database.database}_staging`,
+      this.logger,
+    );
+    this.riskControl = new RiskControlService(
+      this.database,
+      targets,
+      admin,
+      this.config.security.riskHashSalt ?? "local-risk-hash-salt-change-me",
+    );
     const internal = new InternalGameService(this.database, executor, discordBindings);
     const sessions = new SessionManager(
       authentication,
@@ -199,6 +250,9 @@ export class Application {
         this.contentManager,
         internal,
         events,
+        this.operationsCalendar,
+        this.contentRelease,
+        this.riskControl,
         this.database,
         () => this.gateways.connectionCounts(),
         this.logger,
@@ -211,6 +265,10 @@ export class Application {
         databaseReady: () => this.database.ping(),
         connectionCounts: () => this.gateways.connectionCounts(),
         commandMetrics: () => commandMetrics.prometheusLines(),
+        operationalMetrics: async () => [
+          ...await this.contentRelease.prometheusLines(),
+          ...await this.riskControl.prometheusLines(),
+        ],
       },
       this.logger,
     );
@@ -223,11 +281,15 @@ export class Application {
     this.logger.info("正在连接数据库。");
     await this.database.connect();
     await this.contentManager.initialize();
+    await this.contentRelease.reconcile();
+    await this.operationsCalendar.reconcile();
+    await this.riskControl.expireCases();
     this.logger.info("数据库连接和迁移完成。");
     try {
       await this.gateways.listen();
       this.started = true;
       await this.operations.listen();
+      this.startOperationsScheduler();
     } catch (error) {
       this.started = false;
       await this.operations.close();
@@ -243,9 +305,30 @@ export class Application {
     }
     this.logger.info("正在停止服务。");
     this.started = false;
+    if (this.operationsTimer) clearInterval(this.operationsTimer);
+    this.operationsTimer = undefined;
     await this.operations.close();
     await this.gateways.close();
     await this.database.close();
     this.logger.info("服务已停止。");
+  }
+
+  private startOperationsScheduler(): void {
+    if (this.operationsTimer) return;
+    const interval = this.config.operations.schedulerIntervalMs ?? 15_000;
+    this.operationsTimer = setInterval(() => {
+      if (this.operationsReconcileRunning) return;
+      this.operationsReconcileRunning = true;
+      void Promise.all([
+        this.contentRelease.reconcile(),
+        this.operationsCalendar.reconcile(),
+        this.riskControl.expireCases(),
+      ]).catch(error => {
+        this.logger.error("运营状态协调失败。", error);
+      }).finally(() => {
+        this.operationsReconcileRunning = false;
+      });
+    }, interval);
+    this.operationsTimer.unref();
   }
 }

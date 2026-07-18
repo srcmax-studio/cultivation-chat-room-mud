@@ -18,6 +18,7 @@ export class Database {
       database: config.database.database,
       username: config.database.username,
       password: config.database.password,
+      timezone: '+00:00',
       dialectOptions: {
         // 货币与修为使用 DECIMAL(65, 0)，必须以字符串读取以避免 IEEE-754 精度损失。
         bigNumberStrings: true,

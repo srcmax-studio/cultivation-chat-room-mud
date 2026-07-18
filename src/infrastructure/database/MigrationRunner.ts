@@ -11,6 +11,7 @@ import { createCavesMigration } from "./migrations/009-create-caves.js";
 import { createPlayerSessionsMigration } from "./migrations/010-create-player-sessions.js";
 import { createV12ProfessionsMigration } from "./migrations/011-create-v12-professions.js";
 import { createV13MultiplayerMigration } from "./migrations/012-create-v13-multiplayer.js";
+import { createV14OperationsMigration } from "./migrations/013-create-v14-operations.js";
 import type { Migration } from "./migrations/Migration.js";
 import type { AppLogger } from "../logging/AppLogger.js";
 
@@ -32,6 +33,7 @@ export class MigrationRunner {
     createPlayerSessionsMigration,
     createV12ProfessionsMigration,
     createV13MultiplayerMigration,
+    createV14OperationsMigration,
   ];
 
   constructor(

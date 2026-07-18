@@ -20,6 +20,9 @@ import { CURRENCIES, type Currency } from "../../../infrastructure/database/mode
 import { RateLimiter } from "../shared/RateLimiter.js";
 import type { Database } from "../../../infrastructure/database/Database.js";
 import { ClientIpResolver } from "../shared/ClientIpResolver.js";
+import type { OperationsCalendarService } from "../../../application/operations/OperationsCalendarService.js";
+import type { ContentReleaseService } from "../../../application/operations/ContentReleaseService.js";
+import type { RiskControlService } from "../../../application/operations/RiskControlService.js";
 
 type Json = Record<string, unknown>;
 
@@ -37,6 +40,9 @@ export class ApiGateway implements AccessGateway {
     private readonly content: ContentManager,
     private readonly internal: InternalGameService,
     private readonly events: EventService,
+    private readonly operationsCalendar: OperationsCalendarService,
+    private readonly contentRelease: ContentReleaseService,
+    private readonly riskControl: RiskControlService,
     private readonly database: Database,
     private readonly connectionCounts: () => Readonly<Record<string, number>>,
     private readonly logger: AppLogger,
@@ -385,6 +391,223 @@ export class ApiGateway implements AccessGateway {
       this.json(response, 200, { reloaded: true, requestId });
       return;
     }
+    if (request.method === "GET" && url.pathname === "/v1/admin/operations/calendar") {
+      this.adminAuth.requireRole(user, "OPERATOR");
+      this.json(response, 200, { items: await this.operationsCalendar.list(), requestId });
+      return;
+    }
+    if (request.method === "POST" && url.pathname === "/v1/admin/operations/calendar/events") {
+      this.adminAuth.requireRole(user, "OPERATOR");
+      const body = await this.body(request);
+      const target = this.record(body.target);
+      const dependencies = Array.isArray(body.contentDependencies)
+        ? body.contentDependencies.map(value => {
+            const item = this.record(value);
+            return {
+              packId: this.string(item.packId),
+              ...(typeof item.checksum === "string" ? { checksum: item.checksum.trim() } : {}),
+            };
+          })
+        : [];
+      const event = await this.operationsCalendar.create({
+        operator: user,
+        definitionId: this.string(body.definitionId),
+        startsAt: new Date(this.string(body.startsAt)),
+        endsAt: new Date(this.string(body.endsAt)),
+        timeZone: this.string(body.timeZone),
+        target: {
+          type: this.string(target.type) as "SERVERS" | "PLAYER_GROUPS",
+          serverIds: this.strings(target.serverIds),
+          groupIds: this.strings(target.groupIds, []),
+        },
+        contentDependencies: dependencies,
+        requestId: this.string(body.requestId, requestId),
+      });
+      this.json(response, 200, { event: event.toJSON(), requestId });
+      return;
+    }
+    const calendarAction = url.pathname.match(
+      /^\/v1\/admin\/operations\/calendar\/events\/([^/]+)\/(submit|approve|cancel)$/u,
+    );
+    if (request.method === "POST" && calendarAction) {
+      const eventId = decodeURIComponent(calendarAction[1]!);
+      const action = calendarAction[2]!;
+      const body = await this.body(request);
+      if (action === "submit") {
+        this.adminAuth.requireRole(user, "OPERATOR");
+        await this.operationsCalendar.submit(eventId, user, this.string(body.requestId, requestId));
+      } else {
+        this.adminAuth.requireRole(user, "ADMIN");
+        this.confirm(body, eventId);
+        if (action === "approve") {
+          await this.operationsCalendar.approve(
+            eventId,
+            user,
+            this.string(body.reason),
+            this.string(body.requestId, requestId),
+          );
+        } else {
+          await this.operationsCalendar.cancel(
+            eventId,
+            user,
+            this.string(body.reason),
+            this.string(body.requestId, requestId),
+          );
+        }
+      }
+      this.json(response, 200, { updated: true, requestId });
+      return;
+    }
+    if (request.method === "GET" && url.pathname === "/v1/admin/operations/rollouts") {
+      this.adminAuth.requireRole(user, "OPERATOR");
+      this.json(response, 200, { items: await this.contentRelease.list(), requestId });
+      return;
+    }
+    if (request.method === "POST" && url.pathname === "/v1/admin/operations/rollouts") {
+      this.adminAuth.requireRole(user, "OPERATOR");
+      const body = await this.body(request);
+      const rollout = await this.contentRelease.create({
+        operator: user,
+        packId: this.string(body.packId),
+        checksum: this.string(body.checksum),
+        serverIds: this.strings(body.serverIds),
+        testAccountIds: this.strings(body.testAccountIds, []),
+        percentageBps: this.integer(body.percentageBps, 0, 10_000),
+        stagingDatabase: typeof body.stagingDatabase === "string" ? body.stagingDatabase.trim() : undefined,
+        rollbackStrategy: this.string(body.rollbackStrategy) as
+          | "QUARANTINE_NEW_STATE"
+          | "RETAIN_COMPATIBLE_STATE"
+          | "COMPENSATE_LEDGER_ONLY",
+        errorThresholdBps: this.integer(body.errorThresholdBps, 1, 10_000),
+        minimumSampleSize: this.integer(body.minimumSampleSize, 10, 1_000_000),
+        requestId: this.string(body.requestId, requestId),
+      });
+      this.json(response, 200, { rollout: rollout.toJSON(), requestId });
+      return;
+    }
+    const assignment = url.pathname.match(/^\/v1\/admin\/operations\/rollouts\/([^/]+)\/assignment$/u);
+    if (request.method === "GET" && assignment) {
+      this.adminAuth.requireRole(user, "OPERATOR");
+      this.json(response, 200, await this.contentRelease.assignment(
+        decodeURIComponent(assignment[1]!),
+        this.string(url.searchParams.get("accountId")),
+      ));
+      return;
+    }
+    const rolloutAction = url.pathname.match(
+      /^\/v1\/admin\/operations\/rollouts\/([^/]+)\/(dry-run|submit|approve|promote|rollback|disable)$/u,
+    );
+    if (request.method === "POST" && rolloutAction) {
+      const rolloutId = decodeURIComponent(rolloutAction[1]!);
+      const action = rolloutAction[2]!;
+      const body = await this.body(request);
+      if (action === "dry-run") {
+        this.adminAuth.requireRole(user, "OPERATOR");
+        this.json(response, 200, await this.contentRelease.dryRun(
+          rolloutId,
+          user,
+          this.string(body.requestId, requestId),
+        ) as unknown as Json);
+        return;
+      }
+      if (action === "submit") {
+        this.adminAuth.requireRole(user, "OPERATOR");
+        await this.contentRelease.submit(rolloutId, user, this.string(body.requestId, requestId));
+      } else {
+        this.adminAuth.requireRole(user, "ADMIN");
+        this.confirm(body, rolloutId);
+        const reason = this.string(body.reason);
+        const actionRequestId = this.string(body.requestId, requestId);
+        if (action === "approve") {
+          await this.contentRelease.approve(rolloutId, user, reason, actionRequestId);
+        }
+        if (action === "promote") {
+          const targetStage = this.string(body.targetStage);
+          if (targetStage !== "CANARY" && targetStage !== "LIVE") {
+            throw new CommandError("发布目标阶段无效。", "ROLLOUT_STAGE_INVALID");
+          }
+          await this.contentRelease.promote(rolloutId, targetStage, user, reason, actionRequestId);
+        }
+        if (action === "rollback") {
+          await this.contentRelease.rollback(rolloutId, user, reason, actionRequestId);
+        }
+        if (action === "disable") {
+          await this.contentRelease.disable(rolloutId, user, reason, actionRequestId);
+        }
+      }
+      this.json(response, 200, { updated: true, requestId });
+      return;
+    }
+    if (request.method === "GET" && url.pathname === "/v1/admin/risk/dashboard") {
+      this.adminAuth.requireRole(user, "OPERATOR");
+      const days = Number(url.searchParams.get("days") ?? 14);
+      this.json(response, 200, await this.riskControl.dashboard(days));
+      return;
+    }
+    if (request.method === "POST" && url.pathname === "/v1/admin/risk/scan") {
+      this.adminAuth.requireRole(user, "OPERATOR");
+      const body = await this.body(request);
+      this.json(response, 200, {
+        ...await this.riskControl.scan(user, this.string(body.requestId, requestId)),
+        requestId,
+      });
+      return;
+    }
+    if (request.method === "POST" && url.pathname === "/v1/admin/risk/cases") {
+      this.adminAuth.requireRole(user, "MODERATOR");
+      const body = await this.body(request);
+      const target = this.string(body.target);
+      this.confirm(body, target);
+      const governance = await this.riskControl.applyCase({
+        operator: user,
+        target,
+        riskSignalId: typeof body.riskSignalId === "string" ? body.riskSignalId.trim() : undefined,
+        action: this.string(body.action) as "WARNING" | "MUTE" | "TEMP_BAN",
+        ruleId: this.string(body.ruleId),
+        durationMinutes: body.durationMinutes === undefined
+          ? 0
+          : this.integer(body.durationMinutes, 0, 43_200),
+        reason: this.string(body.reason),
+        requestId: this.string(body.requestId, requestId),
+      });
+      this.json(response, 200, { governance: governance.toJSON(), requestId });
+      return;
+    }
+    const appealAction = url.pathname.match(/^\/v1\/admin\/risk\/appeals\/([^/]+)\/resolve$/u);
+    if (request.method === "POST" && appealAction) {
+      this.adminAuth.requireRole(user, "MODERATOR");
+      const appealId = decodeURIComponent(appealAction[1]!);
+      const body = await this.body(request);
+      this.confirm(body, appealId);
+      const decision = this.string(body.decision);
+      if (decision !== "UPHOLD" && decision !== "REVOKE") {
+        throw new CommandError("申诉处理动作无效。", "APPEAL_DECISION_INVALID");
+      }
+      await this.riskControl.resolveAppeal({
+        operator: user,
+        appealId,
+        decision,
+        resolution: this.string(body.resolution),
+        requestId: this.string(body.requestId, requestId),
+      });
+      this.json(response, 200, { resolved: true, requestId });
+      return;
+    }
+    const revokeCase = url.pathname.match(/^\/v1\/admin\/risk\/cases\/([^/]+)\/revoke$/u);
+    if (request.method === "POST" && revokeCase) {
+      this.adminAuth.requireRole(user, "MODERATOR");
+      const caseId = decodeURIComponent(revokeCase[1]!);
+      const body = await this.body(request);
+      this.confirm(body, caseId);
+      await this.riskControl.revokeCase(
+        caseId,
+        user,
+        this.string(body.reason),
+        this.string(body.requestId, requestId),
+      );
+      this.json(response, 200, { revoked: true, requestId });
+      return;
+    }
     if (request.method === "POST" && url.pathname === "/v1/admin/world-events/start") {
       this.adminAuth.requireRole(user, "OPERATOR");
       const body = await this.body(request);
@@ -495,6 +718,29 @@ export class ApiGateway implements AccessGateway {
     if (value === undefined && fallback !== undefined) return fallback;
     if (typeof value !== "string" || !value.trim()) throw new CommandError("请求字段缺失或格式错误。", "INVALID_INPUT");
     return value.trim();
+  }
+
+  private record(value: unknown): Json {
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      throw new CommandError("请求字段必须是 JSON 对象。", "INVALID_INPUT");
+    }
+    return value as Json;
+  }
+
+  private strings(value: unknown, fallback?: string[]): string[] {
+    if (value === undefined && fallback) return fallback;
+    if (!Array.isArray(value) || value.some(item => typeof item !== "string" || !item.trim())) {
+      throw new CommandError("请求字段必须是非空字符串数组。", "INVALID_INPUT");
+    }
+    return value.map(item => (item as string).trim());
+  }
+
+  private integer(value: unknown, minimum: number, maximum: number): number {
+    const parsed = Number(value);
+    if (!Number.isSafeInteger(parsed) || parsed < minimum || parsed > maximum) {
+      throw new CommandError(`请求字段必须是 ${minimum} 到 ${maximum} 的整数。`, "INVALID_INPUT");
+    }
+    return parsed;
   }
 
   private requestId(request: IncomingMessage): string {
