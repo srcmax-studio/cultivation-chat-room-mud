@@ -160,10 +160,25 @@ def admin_flow(browser) -> None:
     page.screenshot(path=str(ARTIFACT_DIR / "admin-dashboard-desktop.png"), full_page=True)
 
     page.get_by_role("button", name="内容包", exact=True).click()
-    page.get_by_role("heading", name="内容包生命周期").wait_for()
+    page.get_by_role("heading", name="内容包安装").wait_for()
     page.get_by_label("内容包 JSON").fill("not-json")
     page.get_by_role("button", name=re.compile("上传预检")).click()
     assert "有效的内容包 JSON 对象" in page.get_by_role("alert").inner_text()
+
+    page.get_by_role("button", name="运营日历", exact=True).click()
+    page.get_by_role("heading", name="运营日历").wait_for()
+    page.get_by_label("事件定义").wait_for()
+    page.screenshot(path=str(ARTIFACT_DIR / "admin-calendar-desktop.png"), full_page=True)
+
+    page.get_by_role("button", name="内容发布", exact=True).click()
+    page.get_by_role("heading", name="内容灰度发布").wait_for()
+    page.get_by_label("版本 checksum").wait_for()
+    page.screenshot(path=str(ARTIFACT_DIR / "admin-rollouts-desktop.png"), full_page=True)
+
+    page.get_by_role("button", name="风险治理", exact=True).click()
+    page.get_by_role("heading", name="运营风险治理").wait_for()
+    page.get_by_role("button", name="运行扫描").wait_for()
+    page.screenshot(path=str(ARTIFACT_DIR / "admin-risk-desktop.png"), full_page=True)
 
     page.get_by_role("button", name="宗门治理", exact=True).click()
     page.get_by_role("heading", name="宗门治理").wait_for()
@@ -200,6 +215,15 @@ def admin_flow(browser) -> None:
     page.get_by_role("button", name="审计日志", exact=True).click()
     page.get_by_role("heading", name="管理审计").wait_for()
     page.locator("tbody tr").first.wait_for()
+    viewport_width = page.evaluate("window.innerWidth")
+    scroll_width = page.evaluate("document.documentElement.scrollWidth")
+    offenders = page.evaluate(
+        """() => Array.from(document.querySelectorAll('*')).map(element => {
+          const rect = element.getBoundingClientRect();
+          return { tag: element.tagName, className: element.className, left: rect.left, right: rect.right, width: rect.width };
+        }).filter(item => item.right > window.innerWidth + 1 || item.left < -1).slice(0, 20)"""
+    )
+    assert scroll_width <= viewport_width, f"管理移动页横向溢出：viewport={viewport_width} scroll={scroll_width} offenders={offenders}"
     page.screenshot(path=str(ARTIFACT_DIR / "admin-audit-mobile.png"), full_page=True)
     assert not errors, "管理网页浏览器错误：" + " | ".join(errors)
     context.close()

@@ -188,6 +188,139 @@ assert.equal((preflight.body.pack as Record<string, unknown>).packId, "v12_four_
 assert.ok(Array.isArray(preflight.body.loadOrder));
 pass("内容包上传预检与组合校验");
 
+const calendarDefinition = JSON.parse(
+  await readFile("content/packs/040-v1-systems.json", "utf8"),
+) as { worldEvents: Array<{ id: string }> };
+const scheduledStart = new Date(Date.now() + 60 * 60_000);
+const scheduledEnd = new Date(Date.now() + 2 * 60 * 60_000);
+const calendarCreate = await request("/v1/admin/operations/calendar/events", {
+  method: "POST",
+  body: JSON.stringify({
+    definitionId: calendarDefinition.worldEvents[0]!.id,
+    startsAt: scheduledStart.toISOString(),
+    endsAt: scheduledEnd.toISOString(),
+    timeZone: "Asia/Shanghai",
+    target: { type: "SERVERS", serverIds: ["local"] },
+    contentDependencies: [],
+    requestId: `calendar-create-${Date.now()}`,
+  }),
+});
+const calendarId = String((calendarCreate.body.event as Record<string, unknown>).id);
+await request(`/v1/admin/operations/calendar/events/${calendarId}/submit`, {
+  method: "POST",
+  body: JSON.stringify({ requestId: `calendar-submit-${Date.now()}` }),
+});
+await request(`/v1/admin/operations/calendar/events/${calendarId}/approve`, {
+  method: "POST",
+  body: JSON.stringify({
+    confirmation: calendarId,
+    reason: "端到端运营排期审批",
+    requestId: `calendar-approve-${Date.now()}`,
+  }),
+});
+await request(`/v1/admin/operations/calendar/events/${calendarId}/cancel`, {
+  method: "POST",
+  body: JSON.stringify({
+    confirmation: calendarId,
+    reason: "端到端排期取消验证",
+    requestId: `calendar-cancel-${Date.now()}`,
+  }),
+});
+const calendarList = await request("/v1/admin/operations/calendar");
+assert.ok((calendarList.body.items as Array<Record<string, unknown>>)
+  .some(item => item.id === calendarId && item.status === "CANCELLED"));
+pass("运营日历草稿、审批、逐服务器运行记录与取消");
+
+const installedPacks = packs.body.items as Array<Record<string, unknown>>;
+const rolloutPack = installedPacks.find(item => item.packId === "v13_multiplayer_world")
+  ?? installedPacks.find(item => item.packId === "v12_four_arts");
+assert.ok(rolloutPack?.checksum);
+const rolloutCreate = await request("/v1/admin/operations/rollouts", {
+  method: "POST",
+  body: JSON.stringify({
+    packId: rolloutPack.packId,
+    checksum: rolloutPack.checksum,
+    serverIds: ["local"],
+    testAccountIds: [String(target.id)],
+    percentageBps: 0,
+    rollbackStrategy: "RETAIN_COMPATIBLE_STATE",
+    errorThresholdBps: 500,
+    minimumSampleSize: 10,
+    requestId: `rollout-create-${Date.now()}`,
+  }),
+});
+const rolloutId = String((rolloutCreate.body.rollout as Record<string, unknown>).id);
+const rolloutDryRun = await request(`/v1/admin/operations/rollouts/${rolloutId}/dry-run`, {
+  method: "POST",
+  body: JSON.stringify({ requestId: `rollout-dry-run-${Date.now()}` }),
+});
+assert.equal(rolloutDryRun.body.valid, true);
+assert.equal((rolloutDryRun.body.migrationCompatibility as Record<string, unknown>).compatible, true);
+await request(`/v1/admin/operations/rollouts/${rolloutId}/submit`, {
+  method: "POST",
+  body: JSON.stringify({ requestId: `rollout-submit-${Date.now()}` }),
+});
+await request(`/v1/admin/operations/rollouts/${rolloutId}/approve`, {
+  method: "POST",
+  body: JSON.stringify({
+    confirmation: rolloutId,
+    reason: "端到端预演结果审批",
+    requestId: `rollout-approve-${Date.now()}`,
+  }),
+});
+await request(`/v1/admin/operations/rollouts/${rolloutId}/promote`, {
+  method: "POST",
+  body: JSON.stringify({
+    confirmation: rolloutId,
+    targetStage: "CANARY",
+    reason: "端到端测试账号灰度",
+    requestId: `rollout-canary-${Date.now()}`,
+  }),
+});
+const assignment = await request(
+  `/v1/admin/operations/rollouts/${rolloutId}/assignment?accountId=${encodeURIComponent(String(target.id))}`,
+);
+assert.equal(assignment.body.assigned, true);
+assert.equal(assignment.body.reason, "TEST_ACCOUNT");
+await request(`/v1/admin/operations/rollouts/${rolloutId}/rollback`, {
+  method: "POST",
+  body: JSON.stringify({
+    confirmation: rolloutId,
+    reason: "端到端灰度回滚验证",
+    requestId: `rollout-rollback-${Date.now()}`,
+  }),
+});
+pass("内容预演库、稳定账号灰度、观测配置与回滚");
+
+const riskDashboard = await request("/v1/admin/risk/dashboard");
+assert.ok(Array.isArray((riskDashboard.body.economy as Record<string, unknown>).currencies));
+await request("/v1/admin/risk/scan", {
+  method: "POST",
+  body: JSON.stringify({ requestId: `risk-scan-${Date.now()}` }),
+});
+const riskCase = await request("/v1/admin/risk/cases", {
+  method: "POST",
+  body: JSON.stringify({
+    target: publicId,
+    confirmation: publicId,
+    action: "WARNING",
+    ruleId: "RISK.E2E_REVIEW.V1",
+    durationMinutes: 0,
+    reason: "端到端人工复核治理信号",
+    requestId: `risk-case-${Date.now()}`,
+  }),
+});
+const riskCaseId = String((riskCase.body.governance as Record<string, unknown>).id);
+await request(`/v1/admin/risk/cases/${riskCaseId}/revoke`, {
+  method: "POST",
+  body: JSON.stringify({
+    confirmation: riskCaseId,
+    reason: "端到端解除治理案件",
+    requestId: `risk-revoke-${Date.now()}`,
+  }),
+});
+pass("经济风险趋势、信号扫描与人工治理工作流");
+
 const reports = await request("/v1/admin/reports");
 assert.ok(Array.isArray(reports.body.items));
 pass("举报列表权限路由");

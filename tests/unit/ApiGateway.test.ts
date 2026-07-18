@@ -13,6 +13,9 @@ import { ContentValidationError } from "../../src/content/catalog/ContentValidat
 import type { Database } from "../../src/infrastructure/database/Database.js";
 import type { AppLogger } from "../../src/infrastructure/logging/AppLogger.js";
 import type { AdminUser } from "../../src/infrastructure/database/models/V1Models.js";
+import type { OperationsCalendarService } from "../../src/application/operations/OperationsCalendarService.js";
+import type { ContentReleaseService } from "../../src/application/operations/ContentReleaseService.js";
+import type { RiskControlService } from "../../src/application/operations/RiskControlService.js";
 
 interface RequestOptions {
   method?: string;
@@ -35,6 +38,9 @@ interface Harness {
     content: Record<string, ReturnType<typeof vi.fn>>;
     internal: Record<string, ReturnType<typeof vi.fn>>;
     events: Record<string, ReturnType<typeof vi.fn>>;
+    operationsCalendar: Record<string, ReturnType<typeof vi.fn>>;
+    contentRelease: Record<string, ReturnType<typeof vi.fn>>;
+    riskControl: Record<string, ReturnType<typeof vi.fn>>;
     database: Record<string, ReturnType<typeof vi.fn>>;
     logger: Record<string, ReturnType<typeof vi.fn>>;
   };
@@ -121,6 +127,31 @@ function harness(enabled = true, overrides: Partial<ApiConfig> = {}): Harness {
     startWorld: vi.fn().mockResolvedValue({ id: "world-event-1", toJSON: () => ({ id: "world-event-1" }) }),
     settleWorld: vi.fn().mockResolvedValue("settled"),
   };
+  const operationsCalendar = {
+    list: vi.fn().mockResolvedValue([]),
+    create: vi.fn().mockResolvedValue(jsonRecord({ id: "event-1" })),
+    submit: vi.fn().mockResolvedValue(undefined),
+    approve: vi.fn().mockResolvedValue(undefined),
+    cancel: vi.fn().mockResolvedValue(undefined),
+  };
+  const contentRelease = {
+    list: vi.fn().mockResolvedValue([]),
+    create: vi.fn().mockResolvedValue(jsonRecord({ id: "rollout-1" })),
+    dryRun: vi.fn().mockResolvedValue({ valid: true }),
+    submit: vi.fn().mockResolvedValue(undefined),
+    approve: vi.fn().mockResolvedValue(undefined),
+    promote: vi.fn().mockResolvedValue(undefined),
+    rollback: vi.fn().mockResolvedValue(undefined),
+    disable: vi.fn().mockResolvedValue(undefined),
+    assignment: vi.fn().mockResolvedValue({ assigned: true }),
+  };
+  const riskControl = {
+    dashboard: vi.fn().mockResolvedValue({ signals: [] }),
+    scan: vi.fn().mockResolvedValue({ created: 0, refreshed: 0 }),
+    applyCase: vi.fn().mockResolvedValue(jsonRecord({ id: "case-1" })),
+    resolveAppeal: vi.fn().mockResolvedValue(undefined),
+    revokeCase: vi.fn().mockResolvedValue(undefined),
+  };
   const database = {
     transaction: vi.fn(async (work: (transaction: unknown) => Promise<unknown>) => work({ id: "tx" })),
   };
@@ -134,6 +165,9 @@ function harness(enabled = true, overrides: Partial<ApiConfig> = {}): Harness {
     content as unknown as ContentManager,
     internal as unknown as InternalGameService,
     events as unknown as EventService,
+    operationsCalendar as unknown as OperationsCalendarService,
+    contentRelease as unknown as ContentReleaseService,
+    riskControl as unknown as RiskControlService,
     database as unknown as Database,
     () => ({ websocket: 2, telnet: 1 }),
     logger as unknown as AppLogger,
@@ -175,7 +209,18 @@ function harness(enabled = true, overrides: Partial<ApiConfig> = {}): Harness {
     config,
     base,
     request,
-    mocks: { adminAuth, admin, content, internal, events, database, logger },
+    mocks: {
+      adminAuth,
+      admin,
+      content,
+      internal,
+      events,
+      operationsCalendar,
+      contentRelease,
+      riskControl,
+      database,
+      logger,
+    },
   };
 }
 
@@ -325,6 +370,105 @@ describe("ApiGateway", () => {
         body: { reason: "reload", requestId: "reload-request" },
       })).body).toMatchObject({ reloaded: true });
 
+      expect((await test.request("/v1/admin/operations/calendar", { token })).body).toHaveProperty("items");
+      expect((await test.request("/v1/admin/operations/calendar/events", {
+        method: "POST", token,
+        body: {
+          definitionId: "event-1",
+          startsAt: "2030-01-01T00:00:00.000Z",
+          endsAt: "2030-01-02T00:00:00.000Z",
+          timeZone: "Asia/Shanghai",
+          target: { type: "SERVERS", serverIds: ["local"] },
+          contentDependencies: [{ packId: "pack-one", checksum: "sha256:1234" }],
+          requestId: "calendar-create",
+        },
+      })).body).toHaveProperty("event");
+      expect((await test.request("/v1/admin/operations/calendar/events/event-1/submit", {
+        method: "POST", token, body: { requestId: "calendar-submit" },
+      })).body).toMatchObject({ updated: true });
+      for (const action of ["approve", "cancel"] as const) {
+        expect((await test.request(`/v1/admin/operations/calendar/events/event-1/${action}`, {
+          method: "POST", token,
+          body: { confirmation: "event-1", reason: "scheduled operation", requestId: `calendar-${action}` },
+        })).body).toMatchObject({ updated: true });
+      }
+
+      expect((await test.request("/v1/admin/operations/rollouts", { token })).body).toHaveProperty("items");
+      expect((await test.request("/v1/admin/operations/rollouts", {
+        method: "POST", token,
+        body: {
+          packId: "pack-one",
+          checksum: `sha256:${"a".repeat(64)}`,
+          serverIds: ["local"],
+          testAccountIds: ["account-1"],
+          percentageBps: 500,
+          stagingDatabase: "stage_db",
+          rollbackStrategy: "QUARANTINE_NEW_STATE",
+          errorThresholdBps: 500,
+          minimumSampleSize: 100,
+          requestId: "rollout-create",
+        },
+      })).body).toHaveProperty("rollout");
+      expect((await test.request("/v1/admin/operations/rollouts/rollout-1/assignment?accountId=account-1", {
+        token,
+      })).body).toMatchObject({ assigned: true });
+      expect((await test.request("/v1/admin/operations/rollouts/rollout-1/dry-run", {
+        method: "POST", token, body: { requestId: "rollout-dry-run" },
+      })).body).toMatchObject({ valid: true });
+      expect((await test.request("/v1/admin/operations/rollouts/rollout-1/submit", {
+        method: "POST", token, body: { requestId: "rollout-submit" },
+      })).body).toMatchObject({ updated: true });
+      for (const [action, extra] of [
+        ["approve", {}],
+        ["promote", { targetStage: "CANARY" }],
+        ["rollback", {}],
+        ["disable", {}],
+      ] as const) {
+        expect((await test.request(`/v1/admin/operations/rollouts/rollout-1/${action}`, {
+          method: "POST", token,
+          body: {
+            confirmation: "rollout-1",
+            reason: "release operation",
+            requestId: `rollout-${action}`,
+            ...extra,
+          },
+        })).body).toMatchObject({ updated: true });
+      }
+
+      expect((await test.request("/v1/admin/risk/dashboard", { token })).body).toHaveProperty("signals");
+      expect((await test.request("/v1/admin/risk/scan", {
+        method: "POST", token, body: { requestId: "risk-scan-request" },
+      })).body).toMatchObject({ created: 0, refreshed: 0 });
+      expect((await test.request("/v1/admin/risk/cases", {
+        method: "POST", token,
+        body: {
+          target: "player-1",
+          confirmation: "player-1",
+          action: "WARNING",
+          ruleId: "RULE.TEST",
+          durationMinutes: 0,
+          reason: "reviewed governance signal",
+          requestId: "risk-case-request",
+        },
+      })).body).toHaveProperty("governance");
+      expect((await test.request("/v1/admin/risk/appeals/appeal-1/resolve", {
+        method: "POST", token,
+        body: {
+          confirmation: "appeal-1",
+          decision: "REVOKE",
+          resolution: "appeal evidence accepted",
+          requestId: "appeal-resolve-request",
+        },
+      })).body).toMatchObject({ resolved: true });
+      expect((await test.request("/v1/admin/risk/cases/case-1/revoke", {
+        method: "POST", token,
+        body: {
+          confirmation: "case-1",
+          reason: "manual review completed",
+          requestId: "case-revoke-request",
+        },
+      })).body).toMatchObject({ revoked: true });
+
       expect((await test.request("/v1/admin/world-events/start", {
         method: "POST", token,
         body: { definitionId: "event-1", reason: "schedule", requestId: "event-start" },
@@ -350,6 +494,15 @@ describe("ApiGateway", () => {
       expect(test.mocks.content.enable).toHaveBeenCalledWith("pack one", "sha256:next");
       expect(test.mocks.content.disable).toHaveBeenCalledWith("pack one");
       expect(test.mocks.content.rollback).toHaveBeenCalledWith("pack one");
+      expect(test.mocks.operationsCalendar.approve).toHaveBeenCalledOnce();
+      expect(test.mocks.contentRelease.promote).toHaveBeenCalledWith(
+        "rollout-1",
+        "CANARY",
+        user,
+        "release operation",
+        "rollout-promote",
+      );
+      expect(test.mocks.riskControl.applyCase).toHaveBeenCalledOnce();
       expect(test.mocks.database.transaction).toHaveBeenCalledTimes(2);
     } finally {
       await test.gateway.close();

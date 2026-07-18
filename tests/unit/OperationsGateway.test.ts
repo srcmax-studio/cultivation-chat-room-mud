@@ -30,6 +30,7 @@ describe("OperationsGateway", () => {
         databaseReady: async () => database,
         connectionCounts: () => ({ websocket: 2, 'telnet"bad': 1 }),
         commandMetrics: () => ["mud_commands_total 7"],
+        operationalMetrics: async () => ["mud_risk_signals_open 2"],
       },
       logger,
     );
@@ -47,6 +48,7 @@ describe("OperationsGateway", () => {
       expect(metrics).toContain('mud_gateway_connections{gateway="telnet_bad"} 1');
       expect(metrics).toContain("mud_connections 3");
       expect(metrics).toContain("mud_commands_total 7");
+      expect(metrics).toContain("mud_risk_signals_open 2");
 
       ready = false;
       database = false;
@@ -68,6 +70,7 @@ describe("OperationsGateway", () => {
         databaseReady: async () => false,
         connectionCounts: () => ({}),
         commandMetrics: () => [],
+        operationalMetrics: async () => [],
       },
       logger,
     );

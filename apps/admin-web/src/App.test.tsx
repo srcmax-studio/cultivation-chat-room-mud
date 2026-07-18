@@ -1,6 +1,12 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { ConfirmDialog, ContentPacks } from "./App.js";
+import {
+  CalendarWorkspace,
+  ConfirmDialog,
+  ContentPacks,
+  RiskWorkspace,
+  RolloutWorkspace,
+} from "./App.js";
 
 describe("admin high-risk confirmation", () => {
   it("requires exact target and a meaningful reason", () => {
@@ -29,5 +35,64 @@ describe("admin high-risk confirmation", () => {
     fireEvent.click(screen.getByRole("button", { name: /上传预检/u }));
     expect(screen.getByRole("alert")).toHaveTextContent("有效的内容包 JSON 对象");
     expect(upload).not.toHaveBeenCalled();
+  });
+
+  it("creates calendar drafts with an explicit server target", () => {
+    const create = vi.fn();
+    render(<CalendarWorkspace items={[]} create={create} action={() => undefined} />);
+    fireEvent.change(screen.getByLabelText("事件定义"), { target: { value: "opening_world_event" } });
+    fireEvent.click(screen.getByRole("button", { name: /创建草稿/u }));
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      definitionId: "opening_world_event",
+      timeZone: "Asia/Shanghai",
+      target: { type: "SERVERS", serverIds: ["local"] },
+    }));
+  });
+
+  it("exposes rollout dry-run and risk governance controls", () => {
+    const rolloutAction = vi.fn();
+    const { unmount } = render(<RolloutWorkspace
+      items={[{
+        id: "rollout-1",
+        packId: "pack-one",
+        checksum: "sha256:test",
+        stage: "DEVELOPMENT",
+        approvalStatus: "DRAFT",
+        percentageBps: 500,
+        stagingDatabase: "stage_db",
+        serverIds: ["local"],
+        observations: { requests: "0", errors: "0", errorRateBps: 0 },
+      }]}
+      create={() => undefined}
+      action={rolloutAction}
+    />);
+    fireEvent.click(screen.getByRole("button", { name: /预演/u }));
+    expect(rolloutAction).toHaveBeenCalledWith("rollout-1", "dry-run");
+    unmount();
+
+    const scan = vi.fn();
+    const apply = vi.fn();
+    render(<RiskWorkspace
+      data={{
+        anomalies: { negativeWallets: 0, unbalancedTransactions: 0 },
+        economy: { currencies: [] },
+        commandTrend: [],
+        signals: [],
+        cases: [],
+        appeals: [],
+      }}
+      scan={scan}
+      apply={apply}
+      action={() => undefined}
+    />);
+    fireEvent.click(screen.getByRole("button", { name: /运行扫描/u }));
+    expect(scan).toHaveBeenCalledOnce();
+    fireEvent.change(screen.getByLabelText("角色编号"), { target: { value: "ABC123" } });
+    fireEvent.click(screen.getByRole("button", { name: /创建案件/u }));
+    expect(apply).toHaveBeenCalledWith(expect.objectContaining({
+      target: "ABC123",
+      action: "WARNING",
+      durationMinutes: 0,
+    }));
   });
 });

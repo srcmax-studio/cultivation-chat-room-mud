@@ -18,8 +18,9 @@ const keys = [
   "API_ALLOWED_ORIGINS", "API_TRUSTED_PROXIES", "API_MAX_BODY_BYTES", "INTERNAL_SERVICE_TOKEN",
   "ADMIN_BOOTSTRAP_USERNAME", "ADMIN_BOOTSTRAP_PASSWORD", "ADMIN_SESSION_HOURS",
   "AUTH_ATTEMPTS_PER_WINDOW", "AUTH_RATE_LIMIT_WINDOW_MS", "REGISTRATIONS_PER_IP_PER_DAY",
-  "PLAYER_SESSION_DAYS",
-  "OPS_HOST", "OPS_PORT",
+  "PLAYER_SESSION_DAYS", "RISK_HASH_SALT",
+  "OPS_HOST", "OPS_PORT", "GAME_SERVER_ID", "CONTENT_STAGING_DATABASE",
+  "OPERATIONS_SCHEDULER_INTERVAL_MS",
 ] as const;
 const original = new Map(keys.map(key => [key, process.env[key]]));
 
@@ -55,7 +56,9 @@ describe("loadConfig", () => {
       TELNET_ENABLED: "false", TELNET_ANSI: "true", API_ENABLED: "false",
       API_ALLOWED_ORIGINS: "https://admin.example", INTERNAL_SERVICE_TOKEN: "service-token",
       API_TRUSTED_PROXIES: "10.1.0.0/16",
-      ADMIN_SESSION_HOURS: "6", OPS_PORT: "4102",
+      ADMIN_SESSION_HOURS: "6", RISK_HASH_SALT: "integration-risk-hash-salt",
+      OPS_PORT: "4102", GAME_SERVER_ID: "realm-2", CONTENT_STAGING_DATABASE: "mud_stage",
+      OPERATIONS_SCHEDULER_INTERVAL_MS: "2500",
     });
     const config = loadConfig();
     expect(config.database).toMatchObject({ host: "db", port: 3307, logging: true, connectAttempts: 4 });
@@ -68,7 +71,13 @@ describe("loadConfig", () => {
       trustedProxies: ["10.1.0.0/16"],
       adminSessionHours: 6,
     });
-    expect(config.operations.port).toBe(4102);
+    expect(config.security.riskHashSalt).toBe("integration-risk-hash-salt");
+    expect(config.operations).toMatchObject({
+      port: 4102,
+      serverId: "realm-2",
+      stagingDatabase: "mud_stage",
+      schedulerIntervalMs: 2500,
+    });
   });
 
   it.each([
@@ -85,12 +94,16 @@ describe("loadConfig", () => {
     expect(() => loadConfig()).toThrow(expected);
   });
 
-  it("生产环境要求数据库密码和精确 WebSocket Origin", () => {
+  it("生产环境要求数据库密码、精确 WebSocket Origin 和显式风险哈希盐", () => {
     process.env.NODE_ENV = "production";
     expect(() => loadConfig()).toThrow(/DB_PASSWORD/u);
     process.env.DB_PASSWORD = "configured";
     expect(() => loadConfig()).toThrow(/WS_ALLOWED_ORIGINS/u);
     process.env.WS_ALLOWED_ORIGINS = "https://game.example";
+    expect(() => loadConfig()).toThrow(/RISK_HASH_SALT/u);
+    process.env.RISK_HASH_SALT = "too-short";
+    expect(() => loadConfig()).toThrow(/RISK_HASH_SALT/u);
+    process.env.RISK_HASH_SALT = "production-risk-hash-salt";
     expect(loadConfig().environment).toBe("production");
   });
 

@@ -45,7 +45,7 @@ negative_wallets=$(query "SELECT COUNT(*) FROM wallet_accounts WHERE owner_type 
 orphan_entries=$(query "SELECT COUNT(*) FROM ledger_entries e LEFT JOIN wallet_accounts w ON w.id=e.account_id WHERE w.id IS NULL;")
 active_states=$(query "SELECT (SELECT COUNT(*) FROM retreat_instances WHERE status='ACTIVE') + (SELECT COUNT(*) FROM expedition_instances WHERE status='ACTIVE') + (SELECT COUNT(*) FROM company_orders WHERE status='ACTIVE');")
 
-[ "$migrations" -ge 9 ]
+[ "$migrations" -ge 13 ]
 [ "$imbalance" = "0" ]
 [ "$negative_wallets" = "0" ]
 [ "$orphan_entries" = "0" ]

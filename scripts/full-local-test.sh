@@ -11,6 +11,7 @@ OPS_PORT=${LOCAL_TEST_OPS_PORT:-3014}
 TELNET_PORT=${LOCAL_TEST_TELNET_PORT:-3015}
 API_PORT=${LOCAL_TEST_API_PORT:-3016}
 DB_PASSWORD=${LOCAL_TEST_DB_PASSWORD:-local-test-password}
+STAGING_DB_NAME=${LOCAL_TEST_STAGING_DB_NAME:-cultivation_chat_room_stage_test}
 INTERNAL_SERVICE_TOKEN=${LOCAL_TEST_SERVICE_TOKEN:-local-test-service-token-change-me}
 ADMIN_USERNAME=${LOCAL_TEST_ADMIN_USERNAME:-release-admin}
 ADMIN_PASSWORD=${LOCAL_TEST_ADMIN_PASSWORD:-local-admin-password}
@@ -62,6 +63,16 @@ npm run test:coverage
 npm run test --workspaces --if-present
 npm audit --registry=https://registry.npmjs.org --audit-level=high
 
+docker exec -e MYSQL_PWD="$DB_PASSWORD" "$DB_CONTAINER" \
+  mariadb -uroot -e "CREATE DATABASE IF NOT EXISTS \`$STAGING_DB_NAME\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+NODE_ENV=test \
+DB_HOST=127.0.0.1 \
+DB_PORT="$DB_PORT" \
+DB_NAME="$STAGING_DB_NAME" \
+DB_USER=root \
+DB_PASSWORD="$DB_PASSWORD" \
+npm run db:migrate
+
 NODE_ENV=test \
 APP_VERSION="$APP_VERSION" \
 DB_HOST=127.0.0.1 \
@@ -86,8 +97,11 @@ ADMIN_BOOTSTRAP_USERNAME="$ADMIN_USERNAME" \
 ADMIN_BOOTSTRAP_PASSWORD="$ADMIN_PASSWORD" \
 AUTH_ATTEMPTS_PER_WINDOW=1000 \
 REGISTRATIONS_PER_IP_PER_DAY=1000 \
+RISK_HASH_SALT=local-test-risk-hash-salt \
 OPS_HOST=127.0.0.1 \
 OPS_PORT="$OPS_PORT" \
+GAME_SERVER_ID=local \
+CONTENT_STAGING_DATABASE="$STAGING_DB_NAME" \
 node dist/src/Main.js > local-e2e-app.log 2>&1 &
 APP_PID=$!
 
