@@ -12,7 +12,7 @@
   "schemaVersion": 2,
   "packId": "my_first_pack",
   "packVersion": "0.1.0",
-  "gameVersion": ">=1.3.0 <2.0.0",
+  "gameVersion": ">=1.4.0 <2.0.0",
   "name": "我的第一个内容包",
   "description": "可选的内容包说明。",
   "items": [],
@@ -105,10 +105,10 @@ npm run content:validate
 ```bash
 npm run content -- scaffold ./my-pack my_first_pack
 npm run content -- inspect ./my-pack/manifest.json
-npm run content -- graph content 1.3.0
+npm run content -- graph content 1.4.0
 npm run content -- diff old.json new.json
-npm run content -- preview candidate.json content 1.3.0
-npm run content -- compat candidate.json content 1.3.0
+npm run content -- preview candidate.json content 1.4.0
+npm run content -- compat candidate.json content 1.4.0
 npm run content -- upgrade legacy-v1.json upgraded-v2.json
 npm run content -- seed stable-seed 8
 ```
