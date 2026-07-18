@@ -33,7 +33,7 @@
     },
     "items": { "$ref": "#/$defs/definitions" },
     "itemExtensions": { "$ref": "#/$defs/itemExtensions" },
-    "rooms": { "$ref": "#/$defs/definitions" },
+    "rooms": { "$ref": "#/$defs/rooms" },
     "roomExtensions": { "$ref": "#/$defs/roomExtensions" },
     "realms": { "$ref": "#/$defs/definitions" },
     "realmExtensions": { "$ref": "#/$defs/realmExtensions" },
@@ -128,9 +128,85 @@
       "items": {
         "type": "object",
         "required": ["roomId"],
-        "properties": { "roomId": { "$ref": "#/$defs/id" } },
-        "additionalProperties": true
+        "properties": {
+          "roomId": { "$ref": "#/$defs/id" },
+          "exits": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/roomExit" }
+          },
+          "npcs": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/roomActor" }
+          },
+          "objects": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/roomActor" }
+          },
+          "entryConditions": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/roomEntryCondition" },
+            "minItems": 1,
+            "maxItems": 8,
+            "uniqueItems": true
+          }
+        },
+        "additionalProperties": false
       }
+    },
+    "rooms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "areaId", "name", "description", "aura", "danger", "exits", "npcs", "objects"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "areaId": { "$ref": "#/$defs/id" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "description": { "type": "string", "minLength": 1, "maxLength": 2000 },
+          "aura": { "type": "number" },
+          "danger": { "type": "number" },
+          "exits": { "type": "array", "items": { "$ref": "#/$defs/roomExit" } },
+          "npcs": { "type": "array", "items": { "$ref": "#/$defs/roomActor" } },
+          "objects": { "type": "array", "items": { "$ref": "#/$defs/roomActor" } },
+          "entryConditions": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/roomEntryCondition" },
+            "maxItems": 8,
+            "uniqueItems": true
+          },
+          "activeTime": { "enum": ["ANY", "DAY", "NIGHT"] }
+        },
+        "additionalProperties": false
+      }
+    },
+    "roomExit": {
+      "type": "object",
+      "required": ["direction", "target"],
+      "properties": {
+        "direction": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "target": { "$ref": "#/$defs/id" }
+      },
+      "additionalProperties": false
+    },
+    "roomActor": {
+      "type": "object",
+      "required": ["id", "name", "description"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "dialogue": { "type": "string", "minLength": 1, "maxLength": 2000 }
+      },
+      "additionalProperties": false
+    },
+    "roomEntryCondition": {
+      "type": "object",
+      "required": ["type", "value"],
+      "properties": {
+        "type": { "enum": ["REALM", "ITEM", "QUEST"] },
+        "value": { "$ref": "#/$defs/id" }
+      },
+      "additionalProperties": false
     },
     "realmExtensions": {
       "type": "array",

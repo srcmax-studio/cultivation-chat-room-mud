@@ -52,6 +52,24 @@ try {
   verify("单 CR 行结束符", await alice.command("status", "\r"), /世俗货币[\s\S]*灵石[\s\S]*灵感/u);
   verify("单 LF 行结束符", await alice.command("inventory", "\n"), /背包/u);
   verify("CRLF 行结束符", await alice.command("look", "\r\n"), /长宁城·中心广场/u);
+  await database.query(
+    "UPDATE character_profiles SET room_id = 'ascension_terrace' WHERE character_id = (SELECT id FROM characters WHERE public_id = ?)",
+    [aliceIdentity.publicId],
+  );
+  verify(
+    "Telnet 终局地图境界门禁",
+    await alice.command("go up"),
+    /需要达到「炼虚」才能进入「天门换乘台」/u,
+  );
+  const gatedRoom = await database.query<{ room_id: string }[]>(
+    "SELECT room_id FROM character_profiles WHERE character_id = (SELECT id FROM characters WHERE public_id = ?)",
+    [aliceIdentity.publicId],
+  );
+  assert.equal(gatedRoom[0]?.room_id, "ascension_terrace", "门禁失败后不应移动角色");
+  await database.query(
+    "UPDATE character_profiles SET room_id = 'city_square' WHERE character_id = (SELECT id FROM characters WHERE public_id = ?)",
+    [aliceIdentity.publicId],
+  );
   verify(
     "常见 IAC 子协商被过滤",
     await alice.fragments([

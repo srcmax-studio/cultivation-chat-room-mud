@@ -2,10 +2,10 @@
   "$schema": "../schema/content-pack-v2.schema.json",
   "schemaVersion": 2,
   "packId": "v16_gameplay_closure",
-  "packVersion": "1.6.1",
+  "packVersion": "1.6.2",
   "gameVersion": ">=1.6.0 <2.0.0",
   "name": "玩法闭环与任务指引",
-  "description": "通过显式任务与秘境扩展连接玩法事件、统一撤离失败率基点，并补充可执行命令指引。",
+  "description": "通过显式任务、秘境与房间扩展连接玩法事件，统一撤离失败率，并按境界和已完成任务开放四艺及终局地图。",
   "dependencies": [
     { "packId": "v15_endgame", "version": "^1.5.0" }
   ],
@@ -60,6 +60,64 @@
     }
   ],
   "roomExtensions": [
+    {
+      "roomId": "artisan_crossroads",
+      "entryConditions": [
+        { "type": "REALM", "value": "meridian" },
+        { "type": "QUEST", "value": "equipment_orientation" }
+      ]
+    },
+    {
+      "roomId": "heaven_gate_transit",
+      "entryConditions": [
+        { "type": "REALM", "value": "void_refining" }
+      ]
+    },
+    {
+      "roomId": "star_sea_beacon",
+      "entryConditions": [
+        { "type": "QUEST", "value": "heaven_gate_registration" }
+      ]
+    },
+    {
+      "roomId": "dao_ruins_gate",
+      "entryConditions": [
+        { "type": "REALM", "value": "dao_integration" },
+        { "type": "QUEST", "value": "starsea_navigation" }
+      ]
+    },
+    {
+      "roomId": "causality_bridge",
+      "entryConditions": [
+        { "type": "QUEST", "value": "dao_ruins_entry" }
+      ]
+    },
+    {
+      "roomId": "myriad_mirror_hall",
+      "entryConditions": [
+        { "type": "QUEST", "value": "dao_ruins_entry" }
+      ]
+    },
+    {
+      "roomId": "origin_furnace",
+      "entryConditions": [
+        { "type": "REALM", "value": "mahayana" }
+      ]
+    },
+    {
+      "roomId": "final_tribulation_field",
+      "entryConditions": [
+        { "type": "REALM", "value": "tribulation_crossing" },
+        { "type": "QUEST", "value": "origin_furnace_vigil" }
+      ]
+    },
+    {
+      "roomId": "ascendant_platform",
+      "entryConditions": [
+        { "type": "REALM", "value": "true_immortal" },
+        { "type": "QUEST", "value": "season_heaven_trial" }
+      ]
+    },
     {
       "roomId": "comet_mine",
       "objects": [

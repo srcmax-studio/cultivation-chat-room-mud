@@ -84,6 +84,57 @@ describe("ContentLoader", () => {
     expect(catalog.getRoom("boundary_watch")?.objects).toContainEqual(
       expect.objectContaining({ id: "boundary_reading" }),
     );
+    for (const [roomId, conditions] of [
+      ["artisan_crossroads", [
+        { type: "REALM", value: "meridian" },
+        { type: "QUEST", value: "equipment_orientation" },
+      ]],
+      ["heaven_gate_transit", [{ type: "REALM", value: "void_refining" }]],
+      ["star_sea_beacon", [{ type: "QUEST", value: "heaven_gate_registration" }]],
+      ["dao_ruins_gate", [
+        { type: "REALM", value: "dao_integration" },
+        { type: "QUEST", value: "starsea_navigation" },
+      ]],
+      ["causality_bridge", [{ type: "QUEST", value: "dao_ruins_entry" }]],
+      ["myriad_mirror_hall", [{ type: "QUEST", value: "dao_ruins_entry" }]],
+      ["origin_furnace", [{ type: "REALM", value: "mahayana" }]],
+      ["final_tribulation_field", [
+        { type: "REALM", value: "tribulation_crossing" },
+        { type: "QUEST", value: "origin_furnace_vigil" },
+      ]],
+      ["ascendant_platform", [
+        { type: "REALM", value: "true_immortal" },
+        { type: "QUEST", value: "season_heaven_trial" },
+      ]],
+    ] as const) {
+      expect(catalog.getRoom(roomId)?.entryConditions).toEqual(conditions);
+    }
+    const reachableWithoutKeys = (realmId: string): Set<string> => {
+      const reached = new Set([catalog.defaultRoomId]);
+      const pending = [catalog.defaultRoomId];
+      while (pending.length) {
+        const room = catalog.getRoom(pending.shift()!);
+        for (const exit of room?.exits ?? []) {
+          const destination = catalog.getRoom(exit.target);
+          const canEnter = (destination?.entryConditions ?? []).every(
+            (condition) => condition.type === "REALM" &&
+              catalog.getRealm(realmId)!.order >=
+                (catalog.getRealm(condition.value)?.order ?? Number.MAX_SAFE_INTEGER),
+          );
+          if (destination && canEnter && !reached.has(destination.id)) {
+            reached.add(destination.id);
+            pending.push(destination.id);
+          }
+        }
+      }
+      return reached;
+    };
+    const earlyReachable = reachableWithoutKeys("breath");
+    expect(earlyReachable.has("artisan_crossroads")).toBe(false);
+    expect(earlyReachable.has("heaven_gate_transit")).toBe(false);
+    expect(Math.max(...[...earlyReachable].map(
+      (roomId) => catalog.getRoom(roomId)!.aura,
+    ))).toBeLessThanOrEqual(10);
     expect(
       catalog.expeditions.flatMap((expedition) => expedition.stages).every(
         (stage) =>
@@ -686,6 +737,251 @@ describe("ContentLoader", () => {
     )).toThrow(
       /秘境扩展字段重复：tide_ruins:stage:shore:extractionFailureBps/u,
     );
+  });
+
+  it("组合房间准入扩展并拒绝非法引用、重复字段和未支持条件", () => {
+    const loader = new ContentLoader();
+    const base = loader.readBase("content");
+    const packs = loader.readPacks("content");
+    const closure = packs.find(
+      (pack) => pack.packId === "v16_gameplay_closure",
+    )!;
+    const legacyPacks = packs.filter((pack) => pack.packId !== closure.packId);
+    const loadClosure = (candidate: ContentPackData) => loader.loadData(
+      base,
+      [...legacyPacks, candidate],
+      { gameVersion: "1.6.0" },
+    );
+    const replaceHeavenCondition = (
+      type: "REALM" | "ITEM" | "QUEST",
+      value: string,
+    ): ContentPackData => ({
+      ...closure,
+      roomExtensions: closure.roomExtensions!.map((extension) =>
+        extension.roomId === "heaven_gate_transit"
+          ? { ...extension, entryConditions: [{ type, value }] }
+          : extension,
+      ),
+    });
+
+    for (const [type, value] of [
+      ["REALM", "missing_realm"],
+      ["ITEM", "missing_item"],
+      ["QUEST", "missing_quest"],
+    ] as const) {
+      expect(() => loadClosure(replaceHeavenCondition(type, value))).toThrow(
+        new RegExp(`房间 heaven_gate_transit 的 ${type} 准入目标不存在：${value}`, "u"),
+      );
+    }
+
+    const malformedPack = (condition: Record<string, unknown>): ContentPackData => ({
+      schemaVersion: 1,
+      packId: `invalid_room_condition_${String(condition.type).toLowerCase()}`,
+      name: "非法房间准入夹具",
+      roomExtensions: [{
+        roomId: "spirit_office",
+        entryConditions: [condition] as never,
+      }],
+    });
+    expect(() => loader.loadData(
+      base,
+      [...legacyPacks, closure, malformedPack({ type: "TIME", value: "DAY" })],
+      { gameVersion: "1.6.0" },
+    )).toThrow(/LEGACY_ROOM_CONDITION_UNSUPPORTED/u);
+    const legacyCatalog = loader.loadData(
+      base,
+      [...legacyPacks, closure, malformedPack({
+        type: "REALM",
+        value: 7,
+        key: "realmOrder",
+        operator: "GTE",
+      })],
+      { gameVersion: "1.6.0" },
+    );
+    expect(legacyCatalog.getRoom("spirit_office")?.entryConditions).toContainEqual({
+      type: "REALM",
+      value: "void_refining",
+    });
+    expect(legacyCatalog.diagnostics).toContainEqual(expect.objectContaining({
+      code: "LEGACY_ROOM_ENTRY_CONDITION",
+      packId: "invalid_room_condition_realm",
+    }));
+    expect(() => loader.loadData(
+      base,
+      [...legacyPacks, closure, malformedPack({
+        type: "REALM",
+        value: 99,
+        operator: "GTE",
+      })],
+      { gameVersion: "1.6.0" },
+    )).toThrow(/旧境界顺序：99/u);
+    expect(() => loader.loadData(
+      base,
+      [...legacyPacks, closure, malformedPack({
+        type: "REALM",
+        value: true,
+        operator: "GTE",
+      })],
+      { gameVersion: "1.6.0" },
+    )).toThrow(/roomExtensions 准入条件字段不完整/u);
+
+    const strictV2 = {
+      ...malformedPack({
+        type: "REALM",
+        value: "void_refining",
+        operator: "GTE",
+      }),
+      schemaVersion: 2,
+      packId: "strict_v2_room_condition",
+      packVersion: "1.0.0",
+      gameVersion: ">=1.6.0 <2.0.0",
+    } satisfies ContentPackData;
+    expect(() => loader.loadData(
+      base,
+      [...legacyPacks, closure, strictV2],
+      { gameVersion: "1.6.0" },
+    )).toThrow(/roomExtensions 准入条件字段不完整/u);
+
+    const duplicate: ContentPackData = {
+      schemaVersion: 1,
+      packId: "duplicate_room_condition",
+      name: "重复房间准入夹具",
+      roomExtensions: [{
+        roomId: "city_square",
+        entryConditions: [
+          { type: "REALM", value: "void_refining" },
+          { type: "REALM", value: "void_refining" },
+        ],
+      }],
+    };
+    expect(() => loader.loadData(
+      base,
+      [...legacyPacks, closure, duplicate],
+      { gameVersion: "1.6.0" },
+    )).toThrow(/房间 city_square 重复声明准入条件/u);
+
+    const directDuplicate: ContentPackData = {
+      schemaVersion: 1,
+      packId: "direct_duplicate_room_condition",
+      name: "直接房间重复门禁夹具",
+      rooms: [{
+        id: "duplicate_gate_room",
+        areaId: "integration",
+        name: "重复门禁室",
+        description: "用于验证最终目录重复校验。",
+        aura: 0,
+        danger: 0,
+        exits: [],
+        npcs: [],
+        objects: [],
+        entryConditions: [
+          { type: "REALM", value: "void_refining" },
+          { type: "REALM", value: "void_refining" },
+        ],
+      }],
+    };
+    expect(() => loader.loadData(
+      base,
+      [...legacyPacks, closure, directDuplicate],
+      { gameVersion: "1.6.0" },
+    )).toThrow(/房间 duplicate_gate_room 重复声明准入条件/u);
+
+    const unsafeDefault: ContentPackData = {
+      schemaVersion: 1,
+      packId: "unsafe_default_room_condition",
+      name: "默认房间门禁夹具",
+      roomExtensions: [{
+        roomId: "city_square",
+        entryConditions: [{ type: "QUEST", value: "newcomer_path" }],
+      }],
+    };
+    expect(() => loader.loadData(
+      base,
+      [...legacyPacks, closure, unsafeDefault],
+      { gameVersion: "1.6.0" },
+    )).toThrow(/默认房间必须始终可进入：city_square/u);
+
+    const additionalCondition: ContentPackData = {
+      schemaVersion: 2,
+      packId: "room_condition_addition",
+      packVersion: "1.0.0",
+      gameVersion: ">=1.6.0 <2.0.0",
+      name: "房间准入追加夹具",
+      dependencies: [{ packId: closure.packId, version: "^1.6.0" }],
+      roomExtensions: [{
+        roomId: "heaven_gate_transit",
+        entryConditions: [{ type: "ITEM", value: "starsea_pass" }],
+      }],
+    };
+    expect(loader.loadData(
+      base,
+      [...legacyPacks, closure, additionalCondition],
+      { gameVersion: "1.6.0" },
+    ).getRoom("heaven_gate_transit")?.entryConditions).toEqual([
+      { type: "REALM", value: "void_refining" },
+      { type: "ITEM", value: "starsea_pass" },
+    ]);
+
+    const duplicateAcrossPacks: ContentPackData = {
+      ...additionalCondition,
+      packId: "room_condition_duplicate",
+      name: "房间准入重复夹具",
+      roomExtensions: [{
+        roomId: "heaven_gate_transit",
+        entryConditions: [{ type: "REALM", value: "void_refining" }],
+      }],
+    };
+    expect(() => loader.loadData(
+      base,
+      [...legacyPacks, closure, duplicateAcrossPacks],
+      { gameVersion: "1.6.0" },
+    )).toThrow(/房间 heaven_gate_transit 重复声明准入条件/u);
+
+    const overQuota: ContentPackData = {
+      ...additionalCondition,
+      packId: "room_condition_over_quota",
+      name: "房间准入配额夹具",
+      roomExtensions: [{
+        roomId: "heaven_gate_transit",
+        entryConditions: [
+          "mortal",
+          "breath",
+          "meridian",
+          "foundation",
+          "golden_core",
+          "nascent_soul",
+          "spirit_transformation",
+          "dao_integration",
+        ].map(value => ({ type: "REALM" as const, value })),
+      }],
+    };
+    expect(() => loader.loadData(
+      base,
+      [...legacyPacks, closure, overQuota],
+      { gameVersion: "1.6.0" },
+    )).toThrow(/房间 heaven_gate_transit 的准入条件超过上限 8/u);
+  });
+
+  it("归一化 Schema v1 基础内容中的旧房间门禁", () => {
+    const loader = new ContentLoader();
+    const base = structuredClone(loader.readBase("content"));
+    const room = base.rooms.find(candidate => candidate.id === "spirit_office")!;
+    room.entryConditions = [{
+      type: "REALM",
+      value: 1,
+      operator: "GTE",
+    } as never];
+    const catalog = loader.loadData(base, loader.readPacks("content"), {
+      gameVersion: "1.6.0",
+    });
+    expect(catalog.getRoom("spirit_office")?.entryConditions).toEqual([{
+      type: "REALM",
+      value: "breath",
+    }]);
+    expect(catalog.diagnostics).toContainEqual(expect.objectContaining({
+      code: "LEGACY_ROOM_ENTRY_CONDITION",
+      packId: "game-content",
+    }));
   });
 
   it("加载声明 contentFiles 的目录内容包", () => {

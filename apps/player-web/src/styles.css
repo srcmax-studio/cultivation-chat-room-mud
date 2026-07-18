@@ -98,6 +98,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); out
 .exit-list button { display: grid; grid-template-columns: 58px minmax(0, 1fr) 18px; align-items: center; min-height: 42px; border: 1px solid var(--line); border-radius: 4px; padding: 0 9px; background: #111713; color: #cdd8d0; text-align: left; cursor: pointer; }
 .exit-list button span { color: var(--jade); font: 10px ui-monospace, monospace; text-transform: uppercase; }
 .exit-list button strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.exit-list button .entry-requirements { grid-column: 2 / 4; color: var(--gold); font-size: 10px; line-height: 1.45; white-space: normal; }
 .scene-actors { display: flex; flex-wrap: wrap; gap: 5px; }
 .scene-actors button { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; border: 1px solid var(--line); border-radius: 4px; padding: 0 8px; background: transparent; color: var(--muted); font-size: 11px; cursor: pointer; }
 .quick-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
@@ -154,12 +155,14 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); out
 .map-room-list > button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; min-height: 52px; border: 1px solid var(--line); border-radius: 4px; padding: 7px 9px; background: var(--input); color: var(--text); text-align: left; cursor: pointer; }
 .map-room-list > button span { grid-column: 1 / -1; color: var(--muted); font-size: 9px; }
 .map-room-list > button strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-.map-room-list > button small { color: var(--danger); }
+.map-room-list > button .danger { color: var(--danger); }
+.map-room-list > button .gate-count { grid-column: 1 / -1; color: var(--gold); font-size: 9px; }
 .map-room-list > button.current { border-color: var(--gold); }
 .map-room-list > button.selected { background: var(--jade-dark); }
 .map-explorer footer { border-top: 1px solid var(--line); }
 .map-explorer footer div { display: grid; gap: 2px; }
 .map-explorer footer span { color: var(--muted); font-size: 10px; }
+.map-explorer footer ul { display: grid; gap: 2px; margin: 5px 0 0; padding-left: 16px; color: var(--gold); font-size: 10px; }
 .map-explorer footer > button { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; border: 1px solid #4c9f72; border-radius: 4px; background: #2f7c54; color: white; cursor: pointer; }
 
 .character-dashboard { display: grid; gap: 14px; }

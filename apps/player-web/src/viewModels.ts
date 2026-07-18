@@ -1,5 +1,11 @@
 import type { CommandResultPayload } from "@cultivation-mud/access-protocol";
 
+export interface EntryRequirementView {
+  type: "REALM" | "ITEM" | "QUEST";
+  value: string;
+  label: string;
+}
+
 export interface SceneView {
   id: string;
   areaId: string;
@@ -8,7 +14,13 @@ export interface SceneView {
   aura: number;
   danger: number;
   activeTime: "ANY" | "DAY" | "NIGHT";
-  exits: Array<{ direction: string; targetId: string; targetName: string }>;
+  entryConditions?: EntryRequirementView[];
+  exits: Array<{
+    direction: string;
+    targetId: string;
+    targetName: string;
+    requirements?: EntryRequirementView[];
+  }>;
   npcs: Array<{ id: string; name: string; description: string }>;
   objects: Array<{ id: string; name: string; description: string }>;
 }
@@ -22,7 +34,12 @@ export interface MapView {
     aura: number;
     danger: number;
     current: boolean;
-    exits: Array<{ direction: string; targetId: string }>;
+    entryConditions?: EntryRequirementView[];
+    exits: Array<{
+      direction: string;
+      targetId: string;
+      requirements?: EntryRequirementView[];
+    }>;
   }>;
 }
 

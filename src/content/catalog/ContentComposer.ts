@@ -1,10 +1,12 @@
 import { ContentValidationError } from "./ContentValidationError.js";
+import { MAX_ROOM_ENTRY_CONDITIONS } from "./ContentTypes.js";
 import type {
   ContentPackData,
   GameContentData,
   LoadedContentPack,
   RoomActorDefinition,
   RoomDefinition,
+  RoomEntryCondition,
   RoomExitDefinition,
   ItemDefinitionData,
   ExpeditionDefinition,
@@ -59,6 +61,7 @@ function extendRoom(
     npcs: RoomActorDefinition[];
     objects: RoomActorDefinition[];
   },
+  entryConditions: RoomEntryCondition[],
 ): void {
   appendUnique(
     `room:${room.id}:exits`,
@@ -72,6 +75,27 @@ function extendRoom(
     actors.npcs,
     (actor) => actor.id,
   );
+  const existingConditions = new Set(
+    (room.entryConditions ?? []).map(
+      (condition) =>
+        `${condition.type}:${normalizedId(condition.value)}`,
+    ),
+  );
+  for (const condition of entryConditions) {
+    const key = `${condition.type}:${normalizedId(condition.value)}`;
+    if (existingConditions.has(key)) {
+      throw new ContentValidationError([
+        `房间 ${room.id} 重复声明准入条件：${key}`,
+      ]);
+    }
+    existingConditions.add(key);
+    (room.entryConditions ??= []).push(clone(condition));
+  }
+  if ((room.entryConditions?.length ?? 0) > MAX_ROOM_ENTRY_CONDITIONS) {
+    throw new ContentValidationError([
+      `房间 ${room.id} 的准入条件超过上限 ${MAX_ROOM_ENTRY_CONDITIONS}。`,
+    ]);
+  }
   appendUnique(
     `room:${room.id}:objects`,
     room.objects,
@@ -413,8 +437,9 @@ export class ContentComposer {
       }
 
       for (const extension of pack.roomExtensions ?? []) {
+        const normalizedRoomId = normalizedId(extension.roomId);
         const room = data.rooms.find(
-          (candidate) => candidate.id === extension.roomId,
+          (candidate) => normalizedId(candidate.id) === normalizedRoomId,
         );
         if (!room) {
           throw new ContentValidationError([
@@ -424,7 +449,7 @@ export class ContentComposer {
         extendRoom(room, extension.exits ?? [], {
           npcs: extension.npcs ?? [],
           objects: extension.objects ?? [],
-        });
+        }, extension.entryConditions ?? []);
       }
       for (const extension of pack.craftingProfessionExtensions ?? []) {
         const normalizedProfessionId = normalizedId(extension.professionId);

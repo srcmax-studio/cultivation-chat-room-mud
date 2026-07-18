@@ -1,12 +1,16 @@
 import type { Transaction } from "sequelize";
 import type { ContentCatalog } from "../../content/catalog/ContentCatalog.js";
-import type { RoomDefinition } from "../../content/catalog/ContentTypes.js";
+import type {
+  RoomDefinition,
+  RoomEntryCondition,
+} from "../../content/catalog/ContentTypes.js";
 import { CommandError } from "../../command/CommandError.js";
 import { Character } from "../../infrastructure/database/models/Character.js";
 import { CharacterProfile } from "../../infrastructure/database/models/CharacterProfile.js";
 import type { QuestService } from "../quest/QuestService.js";
 import type { InventoryService } from "../inventory/InventoryService.js";
-import { CharacterCultivation } from "../../infrastructure/database/models/CharacterCultivation.js";
+import { RoomEntryPolicy } from "../../domain/world/RoomEntryPolicy.js";
+import { RoomEntryStateRepository } from "./RoomEntryStateRepository.js";
 
 const DIRECTIONS: Record<string, string> = {
   n: "north",
@@ -32,12 +36,17 @@ const DIRECTIONS: Record<string, string> = {
 };
 
 export class WorldService {
+  private readonly entryPolicy = new RoomEntryPolicy();
+  private readonly entryStates: RoomEntryStateRepository;
+
   constructor(
     private readonly catalog: ContentCatalog,
     private readonly quests: QuestService,
-    private readonly inventory?: InventoryService,
+    inventory: InventoryService,
     private readonly timeZone = "Asia/Shanghai",
-  ) {}
+  ) {
+    this.entryStates = new RoomEntryStateRepository(inventory);
+  }
 
   async ensureProfile(
     characterId: string,
@@ -73,7 +82,11 @@ export class WorldService {
       `【${room.name}】灵气 ${room.aura.toFixed(1)} / 危险 ${room.danger}`,
       room.description,
       ...actors,
-      `出口：${room.exits.map((exit) => `${exit.direction}→${this.catalog.getRoom(exit.target)?.name ?? exit.target}`).join("、") || "无"}`,
+      `出口：${room.exits.map((exit) => {
+        const destination = this.catalog.getRoom(exit.target);
+        const requirements = this.entryRequirements(destination);
+        return `${exit.direction}→${destination?.name ?? exit.target}${requirements.length ? `（${requirements.map((item) => item.label).join("、")}）` : ""}`;
+      }).join("、") || "无"}`,
     ];
   }
 
@@ -86,10 +99,12 @@ export class WorldService {
       aura: room.aura,
       danger: room.danger,
       activeTime: room.activeTime ?? "ANY",
+      entryConditions: this.entryRequirements(room),
       exits: room.exits.map(exit => ({
         direction: exit.direction,
         targetId: exit.target,
         targetName: this.catalog.getRoom(exit.target)?.name ?? exit.target,
+        requirements: this.entryRequirements(this.catalog.getRoom(exit.target)),
       })),
       npcs: room.npcs.map(npc => ({ ...npc })),
       objects: room.objects.map(object => ({ ...object })),
@@ -106,9 +121,11 @@ export class WorldService {
         aura: room.aura,
         danger: room.danger,
         current: room.id === currentRoomId,
+        entryConditions: this.entryRequirements(room),
         exits: room.exits.map(exit => ({
           direction: exit.direction,
           targetId: exit.target,
+          requirements: this.entryRequirements(this.catalog.getRoom(exit.target)),
         })),
       })),
     };
@@ -206,8 +223,35 @@ export class WorldService {
   mapLines(): string[] {
     return this.catalog.rooms.map(
       (room) =>
-        `${room.name.padEnd(8)}：${room.exits.map((exit) => `${exit.direction}→${this.catalog.getRoom(exit.target)?.name}`).join("、")}`,
+        `${room.name.padEnd(8)}：${room.exits.map((exit) => {
+          const destination = this.catalog.getRoom(exit.target);
+          const requirements = this.entryRequirements(destination);
+          return `${exit.direction}→${destination?.name ?? exit.target}${requirements.length ? `[${requirements.map((item) => item.label).join("、")}]` : ""}`;
+        }).join("、")}`,
     );
+  }
+
+  private entryRequirements(room: RoomDefinition | undefined): Array<
+    RoomEntryCondition & { label: string }
+  > {
+    return (room?.entryConditions ?? []).map((condition) => {
+      if (condition.type === "REALM") {
+        return {
+          ...condition,
+          label: `需境界：${this.catalog.getRealm(condition.value)?.name ?? condition.value}`,
+        };
+      }
+      if (condition.type === "ITEM") {
+        return {
+          ...condition,
+          label: `需物品：${this.catalog.findItem(condition.value)?.name ?? condition.value}`,
+        };
+      }
+      return {
+        ...condition,
+        label: `需完成：${this.catalog.findQuest(condition.value)?.title ?? condition.value}`,
+      };
+    });
   }
 
   private async checkEntry(
@@ -229,27 +273,36 @@ export class WorldService {
         );
       }
     }
-    for (const condition of room.entryConditions ?? []) {
-      if (condition.type === "REALM") {
-        const cultivation = await CharacterCultivation.findByPk(characterId, { transaction });
-        const actual = this.catalog.getRealm(cultivation?.realmId ?? "")?.order ?? -1;
-        const required = this.catalog.getRealm(String(condition.value))?.order ?? Number(condition.value);
-        if (actual < required) {
-          throw new CommandError("境界不足，无法进入该区域。", "ROOM_REALM_REQUIRED");
-        }
-      }
-      if (condition.type === "ITEM") {
-        const character = await Character.findByPk(characterId, { transaction });
-        const item = this.catalog.findItem(String(condition.value));
-        const hasItem = Boolean(
-          character &&
-            item &&
-            this.inventory?.parse(character.inventoryData).stacks.some(stack => stack.itemId === item.id),
-        );
-        if (!hasItem) {
-          throw new CommandError("缺少进入该区域所需物品。", "ROOM_ITEM_REQUIRED");
-        }
-      }
+    if (!room.entryConditions?.length) return;
+    const state = await this.entryStates.load(
+      characterId,
+      this.catalog,
+      transaction,
+    );
+    const failure = this.entryPolicy.failures(this.catalog, room, state)[0];
+    if (!failure) return;
+    const condition = failure.condition;
+    if (failure.code === "ROOM_REALM_REQUIRED") {
+      throw new CommandError(
+        `需要达到「${this.catalog.getRealm(condition.value)?.name ?? condition.value}」才能进入「${room.name}」。`,
+        failure.code,
+      );
     }
+    if (failure.code === "ROOM_ITEM_REQUIRED") {
+      throw new CommandError(
+        `需要携带「${this.catalog.findItem(condition.value)?.name ?? condition.value}」才能进入「${room.name}」。`,
+        failure.code,
+      );
+    }
+    if (failure.code === "ROOM_QUEST_REQUIRED") {
+      throw new CommandError(
+        `需先完成任务「${this.catalog.findQuest(condition.value)?.title ?? condition.value}」才能进入「${room.name}」。`,
+        failure.code,
+      );
+    }
+    throw new CommandError(
+      "该区域包含当前版本不支持的准入条件。",
+      failure.code,
+    );
   }
 }

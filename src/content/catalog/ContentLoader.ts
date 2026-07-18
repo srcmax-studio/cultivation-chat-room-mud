@@ -5,6 +5,7 @@ import semver from "semver";
 import { ContentCatalog } from "./ContentCatalog.js";
 import { ContentComposer } from "./ContentComposer.js";
 import { ContentValidationError } from "./ContentValidationError.js";
+import { normalizeLegacyRoomEntryConditions } from "./LegacyContentNormalizer.js";
 import type {
   ContentPackData,
   ContentDiagnostic,
@@ -14,6 +15,7 @@ import type {
 } from "./ContentTypes.js";
 import { ContentPackResolver } from "./ContentPackResolver.js";
 import { FormalContentSchema } from "./FormalContentSchema.js";
+import { MAX_ROOM_ENTRY_CONDITIONS } from "./ContentTypes.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -21,6 +23,43 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
+}
+
+function isRoomEntryCondition(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const keys = Object.keys(value);
+  return (
+    keys.length === 2 &&
+    keys.includes("type") &&
+    keys.includes("value") &&
+    ["REALM", "ITEM", "QUEST"].includes(String(value.type)) &&
+    isNonEmptyString(value.value)
+  );
+}
+
+function isLegacyRoomEntryCondition(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const keys = Object.keys(value);
+  if (
+    !keys.includes("type") ||
+    !keys.includes("value") ||
+    keys.some(key => !["type", "value", "key", "operator"].includes(key)) ||
+    !isNonEmptyString(value.type) ||
+    (value.key !== undefined && typeof value.key !== "string") ||
+    (value.operator !== undefined &&
+      !["EQ", "NE", "GTE", "LTE", "HAS"].includes(String(value.operator)))
+  ) {
+    return false;
+  }
+  if (!["REALM", "ITEM", "QUEST"].includes(value.type)) {
+    // 让归一化器给旧版未知类型返回可定位的兼容错误，避免在此处退化成泛化字段错误。
+    return true;
+  }
+  if (value.type !== "REALM") return isNonEmptyString(value.value);
+  return isNonEmptyString(value.value) ||
+    (typeof value.value === "number" &&
+      Number.isSafeInteger(value.value) &&
+      value.value >= 0);
 }
 
 function uniqueIds(
@@ -147,7 +186,11 @@ export class ContentLoader {
   }
 
   readBase(directory: string): GameContentData {
-    return this.validateShape(this.readJson(join(directory, "game-content.json")));
+    const raw = this.readJson(join(directory, "game-content.json"));
+    return this.validateShape(raw, {
+      allowLegacyRoomEntryConditions:
+        isRecord(raw) && Number(raw.schemaVersion) === 1,
+    });
   }
 
   readPacks(directory: string): ContentPackData[] {
@@ -167,13 +210,23 @@ export class ContentLoader {
     } = {},
   ): ContentCatalog {
     const startedAt = performance.now();
-    const base = this.validateShape(data);
+    const shapedBase = this.validateShape(data, {
+      allowLegacyRoomEntryConditions: data.schemaVersion === 1,
+    });
     const validatedPacks = packs.map((pack) => this.validatePackShape(pack));
     const orderedPacks = new ContentPackResolver().resolve(
       validatedPacks,
       options.gameVersion ?? "1.6.0",
     );
-    const composed = new ContentComposer().compose(base, orderedPacks);
+    const legacyNormalization = normalizeLegacyRoomEntryConditions(
+      shapedBase,
+      orderedPacks,
+    );
+    const base = this.validateShape(legacyNormalization.base ?? shapedBase);
+    const composed = new ContentComposer().compose(
+      base,
+      legacyNormalization.packs,
+    );
     const validated = this.validateShape(composed.data);
     const gameVersion = options.gameVersion ?? "1.6.0";
     const allowLegacyQuestEventTargets =
@@ -192,7 +245,16 @@ export class ContentLoader {
     const definitionCount = Object.values(validated)
       .filter(Array.isArray)
       .reduce((total, entries) => total + entries.length, 0);
-    const diagnostics = validatedPacks.flatMap(pack => this.packDiagnostics(pack));
+    const diagnostics = [
+      ...validatedPacks.flatMap(pack => this.packDiagnostics(pack)),
+      ...legacyNormalization.conversions.map(conversion => ({
+        severity: "warning" as const,
+        code: "LEGACY_ROOM_ENTRY_CONDITION",
+        packId: conversion.packId,
+        path: `room:${conversion.roomId}:entryConditions`,
+        message: `内容包 ${conversion.packId} 的房间 ${conversion.roomId} 已将旧准入值 ${conversion.originalValue} 归一化为 ${conversion.normalizedValue}。`,
+      })),
+    ];
     if (
       allowLegacyQuestEventTargets &&
       validated.quests.some((quest) => quest.steps.some((step) =>
@@ -400,6 +462,39 @@ export class ContentLoader {
         `Schema v2 内容包 ${raw.packId} 必须声明 packVersion 和 gameVersion。`,
       ]);
     }
+    const legacyRoomConditions = raw.schemaVersion === 1;
+    for (const extension of (raw.roomExtensions ?? []) as unknown[]) {
+      if (
+        !isRecord(extension) ||
+        !isNonEmptyString(extension.roomId) ||
+        (extension.entryConditions !== undefined &&
+          (!Array.isArray(extension.entryConditions) ||
+            extension.entryConditions.length === 0 ||
+            !extension.entryConditions.every(condition =>
+              legacyRoomConditions
+                ? isLegacyRoomEntryCondition(condition)
+                : isRoomEntryCondition(condition))))
+      ) {
+        throw new ContentValidationError([
+          `内容包 ${raw.packId} 的 roomExtensions 准入条件字段不完整。`,
+        ]);
+      }
+    }
+    for (const room of (raw.rooms ?? []) as unknown[]) {
+      if (
+        isRecord(room) &&
+        room.entryConditions !== undefined &&
+        (!Array.isArray(room.entryConditions) ||
+          !room.entryConditions.every(condition =>
+            legacyRoomConditions
+              ? isLegacyRoomEntryCondition(condition)
+              : isRoomEntryCondition(condition)))
+      ) {
+        throw new ContentValidationError([
+          `内容包 ${raw.packId} 的 rooms 准入条件字段不完整。`,
+        ]);
+      }
+    }
     for (const extension of (raw.questExtensions ?? []) as unknown[]) {
       if (
         !isRecord(extension) ||
@@ -456,7 +551,10 @@ export class ContentLoader {
     return raw as unknown as ContentPackData;
   }
 
-  private validateShape(raw: unknown): GameContentData {
+  private validateShape(
+    raw: unknown,
+    options: { allowLegacyRoomEntryConditions?: boolean } = {},
+  ): GameContentData {
     const problems: string[] = [];
     if (!isRecord(raw) || ![1, 2].includes(Number(raw.schemaVersion))) {
       throw new ContentValidationError(["schemaVersion 必须为 1 或 2。"]);
@@ -563,6 +661,12 @@ export class ContentLoader {
         !Array.isArray(room.exits) ||
         !Array.isArray(room.npcs) ||
         !Array.isArray(room.objects) ||
+        (room.entryConditions !== undefined &&
+          (!Array.isArray(room.entryConditions) ||
+            !room.entryConditions.every(condition =>
+              options.allowLegacyRoomEntryConditions
+                ? isLegacyRoomEntryCondition(condition)
+                : isRoomEntryCondition(condition)))) ||
         !room.exits.every(
           (exit) =>
             isRecord(exit) &&
@@ -1078,7 +1182,7 @@ export class ContentLoader {
     const enemyIds = uniqueIds("enemies", data.enemies, problems);
     const expeditionIds = uniqueIds("expeditions", data.expeditions, problems);
     uniqueIds("companyIndustries", data.companyIndustries, problems);
-    uniqueIds("quests", data.quests, problems);
+    const questIds = uniqueIds("quests", data.quests, problems);
     uniqueIds("academyCourses", data.academyCourses, problems);
     uniqueIds("breakthroughEvents", data.breakthroughEvents, problems);
     uniqueIds("glossary", data.glossary, problems);
@@ -1192,8 +1296,19 @@ export class ContentLoader {
       combatIds,
       eventIds,
     };
-    if (!roomIds.has(data.defaultRoomId)) {
+    const normalizedDefaultRoomId = data.defaultRoomId
+      .trim()
+      .toLocaleLowerCase("en-US");
+    const defaultRoom = data.rooms.find(room =>
+      room.id.trim().toLocaleLowerCase("en-US") === normalizedDefaultRoomId,
+    );
+    if (!roomIds.has(normalizedDefaultRoomId)) {
       problems.push(`默认房间不存在：${data.defaultRoomId}`);
+    } else if (
+      (defaultRoom?.entryConditions?.length ?? 0) > 0 ||
+      (defaultRoom?.activeTime !== undefined && defaultRoom.activeTime !== "ANY")
+    ) {
+      problems.push(`默认房间必须始终可进入：${data.defaultRoomId}`);
     }
     for (const item of data.items) {
       if (!/^\d+$/u.test(item.price) || BigInt(item.price) < 0n) {
@@ -1250,8 +1365,33 @@ export class ContentLoader {
         problems.push(`房间 ${room.id} 存在重复出口方向或场景对象 ID。`);
       }
       for (const exit of room.exits) {
-        if (!roomIds.has(exit.target)) {
+        if (!roomIds.has(exit.target.trim().toLocaleLowerCase("en-US"))) {
           problems.push(`房间 ${room.id} 的出口目标不存在：${exit.target}`);
+        }
+      }
+      const conditionKeys = new Set<string>();
+      if ((room.entryConditions?.length ?? 0) > MAX_ROOM_ENTRY_CONDITIONS) {
+        problems.push(
+          `房间 ${room.id} 的准入条件超过上限 ${MAX_ROOM_ENTRY_CONDITIONS}。`,
+        );
+      }
+      for (const condition of room.entryConditions ?? []) {
+        const normalizedValue = condition.value
+          .trim()
+          .toLocaleLowerCase("en-US");
+        const key = `${condition.type}:${normalizedValue}`;
+        if (conditionKeys.has(key)) {
+          problems.push(`房间 ${room.id} 重复声明准入条件：${key}`);
+        }
+        conditionKeys.add(key);
+        const referenceExists =
+          (condition.type === "REALM" && realmIds.has(normalizedValue)) ||
+          (condition.type === "ITEM" && itemIds.has(normalizedValue)) ||
+          (condition.type === "QUEST" && questIds.has(normalizedValue));
+        if (!referenceExists) {
+          problems.push(
+            `房间 ${room.id} 的 ${condition.type} 准入目标不存在：${condition.value}`,
+          );
         }
       }
     }

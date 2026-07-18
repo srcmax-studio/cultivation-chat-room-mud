@@ -174,6 +174,26 @@ try {
   await run(alice, "多人世界目录", "mp list", /tide_dragon_world_boss[\s\S]*harbor_tide_evacuation/u);
   await run(alice, "世界观词表", "lore", /九州灵网/u);
 
+  await database.query(
+    "UPDATE character_profiles SET room_id = 'ascension_terrace' WHERE character_id = (SELECT id FROM characters WHERE public_id = ?)",
+    [aliceIdentity.publicId],
+  );
+  await run(
+    alice,
+    "终局地图境界门禁",
+    "go up",
+    /需要达到「炼虚」才能进入「天门换乘台」/u,
+  );
+  const gatedRoom = await database.query<{ room_id: string }[]>(
+    "SELECT room_id FROM character_profiles WHERE character_id = (SELECT id FROM characters WHERE public_id = ?)",
+    [aliceIdentity.publicId],
+  );
+  assert.equal(gatedRoom[0]?.room_id, "ascension_terrace", "门禁失败后不应移动角色");
+  await database.query(
+    "UPDATE character_profiles SET room_id = 'city_square' WHERE character_id = (SELECT id FROM characters WHERE public_id = ?)",
+    [aliceIdentity.publicId],
+  );
+
   await run(alice, "观察房间", "look", /长宁城·中心广场/u);
   await run(alice, "当前位置", "where", /city_square/u);
   await run(alice, "地图目录", "map", /九州灵网地图/u);

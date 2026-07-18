@@ -1,6 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { CommandComposer, ConnectionBadge, RecoveryModal } from "./App.js";
+import { CommandComposer, ConnectionBadge, RecoveryModal, WorldPane } from "./App.js";
 import { CombatLogPanel } from "./CombatLogPanel.js";
 import type { CommandResultPayload } from "@cultivation-mud/access-protocol";
 
@@ -31,6 +31,72 @@ describe("player web controls", () => {
   it("announces connection state", () => {
     render(<ConnectionBadge state="reconnecting" />);
     expect(screen.getByRole("status")).toHaveTextContent("重连中");
+  });
+
+  it("shows room entry requirements without disabling server-authoritative movement", () => {
+    const send = vi.fn();
+    const latest = new Map<string, CommandResultPayload>([
+      ["look", {
+        type: "info",
+        lines: [],
+        view: "scene",
+        data: {
+          id: "artifact_street",
+          areaId: "changning_city",
+          name: "百工器街",
+          description: "工坊林立。",
+          aura: 9,
+          danger: 1,
+          activeTime: "ANY",
+          exits: [{
+            direction: "east",
+            targetId: "artisan_crossroads",
+            targetName: "青萝工坊·四艺街口",
+            requirements: [
+              { type: "REALM", value: "meridian", label: "需境界：开脉" },
+              { type: "QUEST", value: "equipment_orientation", label: "需完成：装备与鉴定" },
+            ],
+          }],
+          npcs: [],
+          objects: [],
+        },
+      }],
+      ["map", {
+        type: "info",
+        lines: [],
+        view: "map",
+        data: {
+          currentRoomId: "artifact_street",
+          rooms: [{
+            id: "artisan_crossroads",
+            areaId: "qingluo_workshops",
+            name: "青萝工坊·四艺街口",
+            aura: 22,
+            danger: 2,
+            current: false,
+            entryConditions: [{
+              type: "ITEM",
+              value: "starsea_pass",
+              label: "需物品：星海航行证",
+            }],
+            exits: [],
+          }],
+        },
+      }],
+    ]);
+    render(<WorldPane latest={latest} send={send} />);
+    expect(screen.getByText(/需境界：开脉/u)).toBeVisible();
+    expect(screen.getByText(/需完成：装备与鉴定/u)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /east.*青萝工坊/u }));
+    expect(send).toHaveBeenCalledWith("go east");
+    fireEvent.click(screen.getByRole("button", { name: "地图" }));
+    expect(send).toHaveBeenLastCalledWith("map");
+    fireEvent.click(within(
+      screen.getByRole("region", { name: "交互地图" }),
+    ).getByRole("button", { name: /青萝工坊·四艺街口/u }));
+    expect(screen.getByRole("list", { name: "准入要求" })).toHaveTextContent(
+      "需物品：星海航行证",
+    );
   });
 
   it("filters, collapses, copies and selects structured combat logs", () => {

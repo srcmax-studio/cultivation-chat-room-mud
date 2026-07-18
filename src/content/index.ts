@@ -18,6 +18,7 @@ export type {
   QuestStepExtensionDefinition,
   RealmDefinition,
   RoomDefinition,
+  RoomEntryCondition,
   RoomExtensionDefinition,
   TechniqueDefinition,
   TechniqueCombatBonuses,

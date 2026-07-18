@@ -44,6 +44,25 @@ export interface ContentInstallationSnapshot {
   version: string | null;
 }
 
+export interface ContentInstallationChange {
+  packId: string;
+  beforeChecksum: string | null;
+  afterChecksum: string | null;
+  beforeEnabled: boolean;
+  afterEnabled: boolean;
+}
+
+export interface ContentActivationContext {
+  changes: readonly ContentInstallationChange[];
+  databaseNow: Date;
+}
+
+export type ContentStateReconciler = (
+  candidate: ContentCatalog,
+  context: ContentActivationContext,
+  transaction: Transaction,
+) => Promise<void>;
+
 export interface ContentRolloutPreflightReport extends ContentPreflightReport {
   stagingDatabase: string;
   diff: PackDiff[];
@@ -82,6 +101,7 @@ function normalize(pack: ContentPackData): ContentPackData {
 export class ContentManager {
   private readonly loader = new ContentLoader();
   private readonly tooling = new ContentTooling();
+  private stateReconciler: ContentStateReconciler | undefined;
 
   constructor(
     private readonly directory: string,
@@ -91,9 +111,19 @@ export class ContentManager {
     private readonly gameVersion = "1.6.0",
   ) {}
 
+  setStateReconciler(reconciler: ContentStateReconciler): void {
+    this.stateReconciler = reconciler;
+  }
+
   async initialize(): Promise<void> {
-    for (const pack of this.loader.readPacks(this.directory).map(normalize)) {
-      await this.database.transaction(async transaction => {
+    const packs = this.loader
+      .readPacks(this.directory)
+      .map(normalize)
+      .sort((left, right) => left.packId.localeCompare(right.packId, "en-US"));
+    let candidate: ContentCatalog | undefined;
+    await this.database.transaction(async transaction => {
+      const changes: ContentInstallationChange[] = [];
+      for (const pack of packs) {
         const [version] = await ContentPackVersion.findOrCreate({
           where: {
             packId: pack.packId,
@@ -122,8 +152,17 @@ export class ContentManager {
             activeChecksum: pack.checksum!,
             lastError: null,
           }, { transaction });
-          return;
+          changes.push({
+            packId: pack.packId,
+            beforeChecksum: null,
+            afterChecksum: version.checksum,
+            beforeEnabled: false,
+            afterEnabled: true,
+          });
+          continue;
         }
+        const beforeChecksum = installation.activeChecksum;
+        const beforeEnabled = installation.enabled;
         const active = installation.activeChecksum
           ? await ContentPackVersion.findOne({
               where: { packId: pack.packId, checksum: installation.activeChecksum },
@@ -136,9 +175,24 @@ export class ContentManager {
           installation.lastError = null;
           await installation.save({ transaction });
         }
-      });
-    }
-    await this.reload();
+        if (
+          beforeChecksum !== installation.activeChecksum ||
+          beforeEnabled !== installation.enabled
+        ) {
+          changes.push({
+            packId: pack.packId,
+            beforeChecksum,
+            afterChecksum: installation.activeChecksum,
+            beforeEnabled,
+            afterEnabled: installation.enabled,
+          });
+        }
+      }
+      candidate = this.buildCandidate(await this.activePackData(transaction));
+      await this.reconcileCandidate(candidate, changes, transaction);
+    });
+    this.catalog.replaceWith(candidate!);
+    this.logActivation(candidate!);
     await this.backfillActiveExpeditionSnapshots();
   }
 
@@ -224,7 +278,12 @@ export class ContentManager {
           gameVersion: candidatePack.gameVersion ?? "*",
           name: `${packId} empty baseline`,
         } satisfies ContentPackData;
-    const diff = this.tooling.diff(currentPack, candidatePack);
+    const diff = this.tooling.diff(
+      currentPack,
+      candidatePack,
+      this.loader.readBase(this.directory),
+      await this.activePackData(),
+    );
     const migrationCompatibility = await this.stagingMigrationCompatibility(stagingDatabase);
     const checks = migrationCompatibility.compatible
       ? await this.referenceImpact(diff)
@@ -633,10 +692,24 @@ export class ContentManager {
           lock: transaction.LOCK.UPDATE,
         });
         if (!installation) throw new Error(`内容包未安装：${packId}`);
+        const beforeChecksum = installation.activeChecksum;
+        const beforeEnabled = installation.enabled;
         await change(installation, transaction);
         installation.lastError = null;
         await installation.save({ transaction });
         candidate = this.buildCandidate(await this.activePackData(transaction));
+        const changes =
+          beforeChecksum !== installation.activeChecksum ||
+          beforeEnabled !== installation.enabled
+            ? [{
+                packId,
+                beforeChecksum,
+                afterChecksum: installation.activeChecksum,
+                beforeEnabled,
+                afterEnabled: installation.enabled,
+              }]
+            : [];
+        await this.reconcileCandidate(candidate, changes, transaction);
       });
     } catch (error) {
       await ContentPackInstallation.update(
@@ -655,6 +728,37 @@ export class ContentManager {
       packs,
       { enforceReleaseQuotas: true, gameVersion: this.gameVersion },
     );
+  }
+
+  private async reconcileCandidate(
+    candidate: ContentCatalog,
+    changes: readonly ContentInstallationChange[],
+    transaction: Transaction,
+  ): Promise<void> {
+    if (!changes.length) return;
+    if (!this.stateReconciler) {
+      if (candidate.rooms.some(room => room.entryConditions?.length)) {
+        throw new ContentValidationError([
+          "内容目录包含房间准入条件，但未配置运行态状态协调器。",
+        ]);
+      }
+      return;
+    }
+    const row = await this.database.sequelize.query<{ databaseNowMs: string | number }>(
+      `SELECT CAST(
+         ROUND(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000)
+         AS UNSIGNED
+       ) AS databaseNowMs`,
+      { type: QueryTypes.SELECT, plain: true, transaction },
+    );
+    const databaseNowMs = Number(row?.databaseNowMs);
+    if (!Number.isSafeInteger(databaseNowMs) || databaseNowMs <= 0) {
+      throw new ContentValidationError(["无法读取可靠的数据库时间，内容状态迁移已中止。"]);
+    }
+    await this.stateReconciler(candidate, {
+      changes,
+      databaseNow: new Date(databaseNowMs),
+    }, transaction);
   }
 
   private logActivation(candidate: ContentCatalog): void {

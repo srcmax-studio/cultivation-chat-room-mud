@@ -17,6 +17,7 @@ import type { ContentCatalog } from "../../src/content/catalog/ContentCatalog.js
 import { ContentLoader } from "../../src/content/catalog/ContentLoader.js";
 import type { ContentPackData } from "../../src/content/catalog/ContentTypes.js";
 import { ContentManager } from "../../src/content/runtime/ContentManager.js";
+import { RoomGateActivationReconciler } from "../../src/application/world/RoomGateActivationReconciler.js";
 import { Database } from "../../src/infrastructure/database/Database.js";
 import { MigrationRunner } from "../../src/infrastructure/database/MigrationRunner.js";
 import { Account } from "../../src/infrastructure/database/models/Account.js";
@@ -179,7 +180,11 @@ describe.skipIf(!enabled)("v1.4 operations database integration", { timeout: 30_
     await staging.close();
 
     catalog = new ContentLoader().load("content");
+    const inventory = new InventoryService(catalog);
     content = new ContentManager("content", catalog, database, logger, "1.6.0");
+    const roomGates = new RoomGateActivationReconciler(inventory);
+    content.setStateReconciler((candidate, context, transaction) =>
+      roomGates.reconcile(candidate, context, transaction));
     await content.initialize();
     const targets = new TargetResolver();
     const ledger = new LedgerService();
@@ -194,7 +199,6 @@ describe.skipIf(!enabled)("v1.4 operations database integration", { timeout: 30_
       stagingDatabase,
       logger,
     );
-    const inventory = new InventoryService(catalog);
     eventService = new EventService(catalog, ledger, inventory, "Asia/Shanghai");
     calendar = new OperationsCalendarService(
       database,

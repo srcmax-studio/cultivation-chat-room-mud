@@ -9,6 +9,7 @@ import { ContentLoader } from "../../src/content/catalog/ContentLoader.js";
 import { InventoryService } from "../../src/application/inventory/InventoryService.js";
 import { QuestService } from "../../src/application/quest/QuestService.js";
 import { WorldService } from "../../src/application/world/WorldService.js";
+import { RoomGateActivationReconciler } from "../../src/application/world/RoomGateActivationReconciler.js";
 import { CultivationService } from "../../src/application/cultivation/CultivationService.js";
 import { AcademyService } from "../../src/application/academy/AcademyService.js";
 import { QuestInstance } from "../../src/infrastructure/database/models/QuestInstance.js";
@@ -247,7 +248,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     equipment = new EquipmentService(catalog, inventory);
     authentication = new AuthenticationService(database, ledger, catalog);
     quests = new QuestService(catalog, ledger, inventory);
-    world = new WorldService(catalog, quests);
+    world = new WorldService(catalog, quests, inventory, config.timeZone);
     caves = new CaveService(catalog, ledger);
     cultivation = new CultivationService(catalog, world, quests, equipment, caves);
     academy = new AcademyService(catalog);
@@ -3382,6 +3383,264 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     )).rejects.toThrow(/群组操作无效/u);
   });
 
+  it("正式四艺与终局地图按境界、凭证和已完成任务逐层开放", async () => {
+    const registered = await authentication.register("endgame_gate", "门禁试行者");
+    const characterId = registered.character.id;
+    await CharacterProfile.update(
+      { roomId: "artifact_street" },
+      { where: { characterId } },
+    );
+    await CharacterCultivation.update(
+      { realmId: "breath" },
+      { where: { characterId } },
+    );
+    await expect(database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_REALM_REQUIRED" });
+    await CharacterCultivation.update(
+      { realmId: "meridian" },
+      { where: { characterId } },
+    );
+    await expect(database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_QUEST_REQUIRED" });
+    await QuestInstance.create({
+      characterId,
+      questId: "equipment_orientation",
+      status: "COMPLETED",
+      progressData: "{}",
+      acceptedAt: new Date(),
+      completedAt: new Date(),
+    });
+    expect((await database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).id).toBe("artisan_crossroads");
+
+    await CharacterProfile.update(
+      { roomId: "ascension_terrace" },
+      { where: { characterId } },
+    );
+    await expect(database.transaction(transaction =>
+      world.move(characterId, "up", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_REALM_REQUIRED" });
+    expect((await CharacterProfile.findByPk(characterId))?.roomId).toBe(
+      "ascension_terrace",
+    );
+
+    await CharacterCultivation.update(
+      { realmId: "void_refining" },
+      { where: { characterId } },
+    );
+    expect((await database.transaction(transaction =>
+      world.move(characterId, "up", transaction),
+    )).id).toBe("heaven_gate_transit");
+
+    await CharacterProfile.update(
+      { roomId: "starship_dock" },
+      { where: { characterId } },
+    );
+    await expect(database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_QUEST_REQUIRED" });
+    await QuestInstance.create({
+      characterId,
+      questId: "heaven_gate_registration",
+      status: "COMPLETED",
+      progressData: "{}",
+      acceptedAt: new Date(),
+      completedAt: new Date(),
+    });
+    expect((await database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).id).toBe("star_sea_beacon");
+
+    await CharacterProfile.update(
+      { roomId: "boundary_watch" },
+      { where: { characterId } },
+    );
+    await CharacterCultivation.update(
+      { realmId: "dao_integration" },
+      { where: { characterId } },
+    );
+    await expect(database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_QUEST_REQUIRED" });
+    const prerequisite = await QuestInstance.create({
+      characterId,
+      questId: "starsea_navigation",
+      status: "READY",
+      progressData: "{}",
+      acceptedAt: new Date(),
+      completedAt: null,
+    });
+    await expect(database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_QUEST_REQUIRED" });
+    prerequisite.status = "COMPLETED";
+    prerequisite.completedAt = new Date();
+    await prerequisite.save();
+    expect((await database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).id).toBe("dao_ruins_gate");
+
+    await CharacterProfile.update(
+      { roomId: "law_fragment_court" },
+      { where: { characterId } },
+    );
+    await expect(database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_QUEST_REQUIRED" });
+    await expect(database.transaction(transaction =>
+      world.move(characterId, "north", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_QUEST_REQUIRED" });
+    await QuestInstance.create({
+      characterId,
+      questId: "dao_ruins_entry",
+      status: "COMPLETED",
+      progressData: "{}",
+      acceptedAt: new Date(),
+      completedAt: new Date(),
+    });
+    expect((await database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).id).toBe("causality_bridge");
+    await CharacterProfile.update(
+      { roomId: "law_fragment_court" },
+      { where: { characterId } },
+    );
+    expect((await database.transaction(transaction =>
+      world.move(characterId, "north", transaction),
+    )).id).toBe("myriad_mirror_hall");
+
+    await CharacterProfile.update(
+      { roomId: "heaven_measure_terrace" },
+      { where: { characterId } },
+    );
+    await expect(database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_REALM_REQUIRED" });
+    await CharacterCultivation.update(
+      { realmId: "mahayana" },
+      { where: { characterId } },
+    );
+    expect((await database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).id).toBe("origin_furnace");
+    await expect(database.transaction(transaction =>
+      world.move(characterId, "north", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_REALM_REQUIRED" });
+    await CharacterCultivation.update(
+      { realmId: "tribulation_crossing" },
+      { where: { characterId } },
+    );
+    await expect(database.transaction(transaction =>
+      world.move(characterId, "north", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_QUEST_REQUIRED" });
+    await QuestInstance.create({
+      characterId,
+      questId: "origin_furnace_vigil",
+      status: "COMPLETED",
+      progressData: "{}",
+      acceptedAt: new Date(),
+      completedAt: new Date(),
+    });
+    expect((await database.transaction(transaction =>
+      world.move(characterId, "north", transaction),
+    )).id).toBe("final_tribulation_field");
+    await expect(database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_REALM_REQUIRED" });
+    await CharacterCultivation.update(
+      { realmId: "true_immortal" },
+      { where: { characterId } },
+    );
+    await expect(database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_QUEST_REQUIRED" });
+    await QuestInstance.create({
+      characterId,
+      questId: "season_heaven_trial",
+      status: "COMPLETED",
+      progressData: "{}",
+      acceptedAt: new Date(),
+      completedAt: new Date(),
+    });
+    expect((await database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).id).toBe("ascendant_platform");
+  });
+
+  it("内容门禁激活会幂等迁出门后旧角色并保留满足条件者", async () => {
+    const low = await authentication.register("legacy_gate_low", "旧区滞留者");
+    const qualified = await authentication.register(
+      "legacy_gate_ready",
+      "合规守界者",
+    );
+    await CharacterProfile.update(
+      { roomId: "law_fragment_court" },
+      { where: { characterId: [low.character.id, qualified.character.id] } },
+    );
+    await CharacterCultivation.update(
+      { realmId: "dao_integration" },
+      { where: { characterId: qualified.character.id } },
+    );
+    await database.transaction(async transaction => {
+      await QuestInstance.create({
+        characterId: qualified.character.id,
+        questId: "heaven_gate_registration",
+        status: "COMPLETED",
+        progressData: "{}",
+        acceptedAt: new Date("2026-07-18T00:00:00.000Z"),
+        completedAt: new Date("2026-07-18T00:01:00.000Z"),
+      }, { transaction });
+      await QuestInstance.create({
+        characterId: qualified.character.id,
+        questId: "starsea_navigation",
+        status: "COMPLETED",
+        progressData: "{}",
+        acceptedAt: new Date("2026-07-18T00:00:00.000Z"),
+        completedAt: new Date("2026-07-18T00:01:00.000Z"),
+      }, { transaction });
+    });
+    const reconciler = new RoomGateActivationReconciler(inventory);
+    const context = {
+      changes: [{
+        packId: "v16_gameplay_closure",
+        beforeChecksum: "sha256:before",
+        afterChecksum: "sha256:after",
+        beforeEnabled: true,
+        afterEnabled: true,
+      }],
+      databaseNow: new Date("2026-07-19T02:00:00.000Z"),
+    } as const;
+    await database.transaction(transaction =>
+      reconciler.reconcile(catalog, context, transaction));
+    expect((await CharacterProfile.findByPk(low.character.id))?.roomId).toBe(
+      catalog.defaultRoomId,
+    );
+    expect(
+      (await CharacterProfile.findByPk(qualified.character.id))?.roomId,
+    ).toBe("law_fragment_court");
+    const history = await ServerHistory.findAll({
+      where: { eventType: "ROOM_GATE_RELOCATE" },
+    });
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({
+      actorCharacterId: low.character.id,
+      createdAt: context.databaseNow,
+    });
+    expect(JSON.parse(history[0]!.metadata!)).toMatchObject({
+      sourceRoomId: "law_fragment_court",
+      targetRoomId: catalog.defaultRoomId,
+      databaseNow: context.databaseNow.toISOString(),
+    });
+    await database.transaction(transaction =>
+      reconciler.reconcile(catalog, context, transaction));
+    expect(await ServerHistory.count({
+      where: { eventType: "ROOM_GATE_RELOCATE" },
+    })).toBe(1);
+  });
+
   it("世界移动、准入条件、对话、交互、附近玩家和地图完整执行", async () => {
     const traveler = await authentication.register("world_traveler", "世界行者");
     const neighbor = await authentication.register("world_neighbor", "附近道友");
@@ -3417,6 +3676,8 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
           exits: [
             { direction: "north", target: "realm_gate" },
             { direction: "east", target: "item_gate" },
+            { direction: "northeast", target: "quest_gate" },
+            { direction: "southeast", target: "unique_item_gate" },
             { direction: "south", target: "time_gate" },
             { direction: "west", target: "removed_room" },
           ],
@@ -3463,6 +3724,33 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
           npcs: [],
           objects: [],
           entryConditions: [{ type: "ITEM", value: "bamboo_dew" }],
+        },
+        {
+          id: "quest_gate",
+          areaId: "integration_city",
+          name: "任务门",
+          description: "需要完成新人任务。",
+          aura: 2,
+          danger: 1,
+          exits: [{ direction: "southwest", target: "integration_start" }],
+          npcs: [],
+          objects: [],
+          entryConditions: [{ type: "QUEST", value: "newcomer_path" }],
+        },
+        {
+          id: "unique_item_gate",
+          areaId: "integration_city",
+          name: "唯一物品门",
+          description: "需要持有有效的唯一物品实例。",
+          aura: 2,
+          danger: 1,
+          exits: [{ direction: "northwest", target: "integration_start" }],
+          npcs: [],
+          objects: [],
+          entryConditions: [{
+            type: "ITEM",
+            value: "prototype_spirit_terminal",
+          }],
         },
         {
           id: "time_gate",
@@ -3518,7 +3806,17 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       .toContain("测试向导");
     expect(worldService.describe(worldCatalog.getRoom("quiet_room")!).at(-1))
       .toBe("出口：无");
-    expect(worldService.mapLines()).toHaveLength(5);
+    expect(worldService.mapLines()).toHaveLength(7);
+    expect(worldService.mapLines().join("\n")).toContain(
+      "需完成：灵网新人登记",
+    );
+    expect(worldService.mapView("integration_start").rooms.find(
+      room => room.id === "quest_gate",
+    )?.entryConditions).toEqual([{
+      type: "QUEST",
+      value: "newcomer_path",
+      label: "需完成：灵网新人登记",
+    }]);
     expect((await worldService.players(traveler.character.id)).join(" "))
       .toContain("附近道友");
     await expect(database.transaction(transaction =>
@@ -3529,7 +3827,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     )).rejects.toThrow(/出口目标不存在/u);
     await expect(database.transaction(transaction =>
       worldService.move(traveler.character.id, "北", transaction),
-    )).rejects.toThrow(/境界不足/u);
+    )).rejects.toMatchObject({ code: "ROOM_REALM_REQUIRED" });
     await CharacterCultivation.update(
       { realmId: "breath" },
       { where: { characterId: traveler.character.id } },
@@ -3543,7 +3841,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     );
     await expect(database.transaction(transaction =>
       worldService.move(traveler.character.id, "east", transaction),
-    )).rejects.toThrow(/缺少进入/u);
+    )).rejects.toMatchObject({ code: "ROOM_ITEM_REQUIRED" });
     await database.transaction(async transaction => {
       const character = await Character.findByPk(traveler.character.id, {
         transaction,
@@ -3555,6 +3853,73 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     expect((await database.transaction(transaction =>
       worldService.move(traveler.character.id, "东", transaction),
     )).id).toBe("item_gate");
+    await CharacterProfile.update(
+      { roomId: "integration_start" },
+      { where: { characterId: traveler.character.id } },
+    );
+    await expect(database.transaction(transaction =>
+      worldService.move(traveler.character.id, "ne", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_QUEST_REQUIRED" });
+    expect(await quests.hasCompletedEver(
+      traveler.character.id,
+      "newcomer_path",
+    )).toBe(false);
+    const questGateInstance = await QuestInstance.create({
+      characterId: traveler.character.id,
+      questId: "newcomer_path",
+      status: "READY",
+      progressData: "{}",
+      acceptedAt: new Date(),
+      completedAt: null,
+    });
+    await expect(database.transaction(transaction =>
+      worldService.move(traveler.character.id, "northeast", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_QUEST_REQUIRED" });
+    questGateInstance.status = "COMPLETED";
+    questGateInstance.completedAt = new Date();
+    await questGateInstance.save();
+    expect(await database.transaction(transaction => quests.hasCompletedEver(
+      traveler.character.id,
+      "newcomer_path",
+      transaction,
+    ))).toBe(true);
+    expect((await database.transaction(transaction =>
+      worldService.move(traveler.character.id, "东北", transaction),
+    )).id).toBe("quest_gate");
+    await CharacterProfile.update(
+      { roomId: "integration_start" },
+      { where: { characterId: traveler.character.id } },
+    );
+    await expect(database.transaction(transaction =>
+      worldService.move(traveler.character.id, "southeast", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_ITEM_REQUIRED" });
+    await ItemInstance.create({
+      characterId: traveler.character.id,
+      itemId: "prototype_spirit_terminal",
+      bound: true,
+      expiresAt: new Date(Date.now() - 60_000),
+      state: "EQUIPPED",
+      propertiesData: "{}",
+    });
+    await CharacterEquipment.create({
+      characterId: traveler.character.id,
+      slot: "ACCESSORY",
+      itemId: "prototype_spirit_terminal",
+    });
+    await expect(database.transaction(transaction =>
+      worldService.move(traveler.character.id, "southeast", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_ITEM_REQUIRED" });
+    await ItemInstance.create({
+      characterId: traveler.character.id,
+      itemId: "prototype_spirit_terminal",
+      bound: true,
+      expiresAt: null,
+      state: "EQUIPPED",
+      propertiesData: "{}",
+    });
+    expect((await database.transaction(transaction =>
+      worldService.move(traveler.character.id, "东南", transaction),
+    )).id).toBe("unique_item_gate");
     await CharacterProfile.update(
       { roomId: "integration_start" },
       { where: { characterId: traveler.character.id } },
@@ -5425,6 +5790,19 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     ))).rejects.toMatchObject({ code: "COURSE_COMPLETED" });
   });
 
+  it("含运行态门禁的内容激活在未配置状态协调器时失败关闭", async () => {
+    const manager = new ContentManager(
+      config.contentDirectory,
+      catalog,
+      database,
+      new AppLogger({ test: "content-gate-reconciler-required" }),
+    );
+    await expect(manager.initialize()).rejects.toThrow(
+      /未配置运行态状态协调器/u,
+    );
+    expect(await ContentPackInstallation.count()).toBe(0);
+  });
+
   it("内容包启停失败时保留旧目录并回滚安装状态", async () => {
     const legacy = await authentication.register(
       "legacy_exped_snap",
@@ -5448,6 +5826,9 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       database,
       new AppLogger({ test: "content-manager" }),
     );
+    const roomGates = new RoomGateActivationReconciler(inventory);
+    manager.setStateReconciler((candidate, context, transaction) =>
+      roomGates.reconcile(candidate, context, transaction));
     await manager.initialize();
     await legacyInstance!.reload();
     expect(legacyInstance!.definitionData).toContain("extractionFailureBps");
@@ -5464,6 +5845,9 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       database,
       new AppLogger({ test: "content-preflight" }),
     );
+    const roomGates = new RoomGateActivationReconciler(inventory);
+    manager.setStateReconciler((candidateCatalog, context, transaction) =>
+      roomGates.reconcile(candidateCatalog, context, transaction));
     await manager.initialize();
     const candidate = {
       $schema: "../schema/content-pack-v2.schema.json",
@@ -5497,13 +5881,29 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     firstVersion.installedAt = new Date("2026-01-01T00:00:00.000Z");
     secondVersion.installedAt = new Date("2026-02-01T00:00:00.000Z");
     await Promise.all([firstVersion.save(), secondVersion.save()]);
+    const stateReconciler = vi.fn(async (
+      _candidate: ContentCatalog,
+      context: { databaseNow: Date },
+    ) => {
+      expect(context.databaseNow).toBeInstanceOf(Date);
+    });
+    manager.setStateReconciler(stateReconciler);
     await manager.enable(candidate.packId, second.checksum!);
+    expect(stateReconciler).toHaveBeenCalledTimes(1);
     expect((await ContentPackInstallation.findByPk(candidate.packId))?.activeChecksum)
       .toBe(second.checksum);
     await manager.rollback(candidate.packId);
+    expect(stateReconciler).toHaveBeenCalledTimes(2);
     expect((await ContentPackInstallation.findByPk(candidate.packId))?.activeChecksum)
       .toBe(first.checksum);
     expect(catalog.loadedPacks.map(pack => pack.id)).toContain(candidate.packId);
+    manager.setStateReconciler(async () => {
+      throw new Error("模拟门禁状态迁移失败");
+    });
+    await expect(manager.enable(candidate.packId, second.checksum!))
+      .rejects.toThrow(/模拟门禁状态迁移失败/u);
+    expect((await ContentPackInstallation.findByPk(candidate.packId))?.activeChecksum)
+      .toBe(first.checksum);
   });
 
   it("宗门申请、成长、队列、任务、外交、审计和管理冻结形成持久化闭环", async () => {

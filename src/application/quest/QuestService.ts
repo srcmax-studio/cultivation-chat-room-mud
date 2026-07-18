@@ -45,6 +45,19 @@ export class QuestService {
     return renderQuestList(await this.view(characterId))
   }
 
+  async hasCompletedEver(
+    characterId: string,
+    questId: string,
+    transaction?: Transaction,
+  ): Promise<boolean> {
+    const quest = this.catalog.findQuest(questId)
+    if (!quest) return false
+    return Boolean(await QuestInstance.findOne({
+      where: { characterId, questId: quest.id, status: 'COMPLETED' },
+      transaction,
+    }))
+  }
+
   async view(characterId: string): Promise<QuestView[]> {
     const instances = await QuestInstance.findAll({ where: { characterId } })
     const byQuest = new Map(instances.map(instance => [instance.questId, instance]))

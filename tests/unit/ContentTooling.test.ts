@@ -52,6 +52,35 @@ describe("Schema v2 content tooling", () => {
     expect(invalid.problems).toContainEqual(expect.objectContaining({
       keyword: "additionalProperties",
     }));
+    const invalidRoom = schema.validate({
+      ...v2Pack,
+      rooms: [{
+        id: "invalid_gate_room",
+        areaId: "schema_fixture",
+        name: "非法门禁房间",
+        description: "验证直接房间同样使用严格门禁结构。",
+        aura: 0,
+        danger: 0,
+        exits: [],
+        npcs: [],
+        objects: [],
+        entryConditions: [{ type: "TIME", value: "DAY", extra: true }],
+      }],
+    });
+    expect(invalidRoom.valid).toBe(false);
+    const excessiveConditions = schema.validate({
+      ...v2Pack,
+      roomExtensions: [{
+        roomId: "spirit_office",
+        entryConditions: Array.from({ length: 9 }, (_, index) => ({
+          type: "QUEST",
+          value: `quota_quest_${index}`,
+        })),
+      }],
+    });
+    expect(excessiveConditions.problems).toContainEqual(expect.objectContaining({
+      keyword: "maxItems",
+    }));
   });
 
   it("兼容 Schema v1、报告废弃字段并可升级为 v2", () => {
@@ -70,6 +99,46 @@ describe("Schema v2 content tooling", () => {
       code: "DEPRECATED_RECIPE_ROOM_TAGS",
     }));
     expect(new FormalContentSchema().validate(upgraded).valid).toBe(true);
+
+    const base = loader.readBase("content");
+    const installed = loader.readPacks("content");
+    const legacyGate: ContentPackData = {
+      schemaVersion: 1,
+      packId: "legacy_gate_fixture",
+      name: "旧版数字门禁夹具",
+      roomExtensions: [{
+        roomId: "spirit_office",
+        entryConditions: [{
+          type: "REALM",
+          value: 7,
+          operator: "GTE",
+        } as never, {
+          type: "ITEM",
+          value: " BAMBOO_DEW ",
+          operator: "HAS",
+        } as never],
+      }],
+    };
+    expect(tooling.inspect(legacyGate, base, installed).diagnostics)
+      .toContainEqual(expect.objectContaining({
+        code: "LEGACY_ROOM_ENTRY_CONDITION",
+      }));
+    expect(tooling.upgrade(legacyGate, base, installed)).toMatchObject({
+      schemaVersion: 2,
+      roomExtensions: [{
+        roomId: "spirit_office",
+        entryConditions: [
+          { type: "REALM", value: "void_refining" },
+          { type: "ITEM", value: "bamboo_dew" },
+        ],
+      }],
+    });
+    expect(tooling.diff(
+      legacyGate,
+      tooling.upgrade(legacyGate, base, installed),
+      base,
+      installed,
+    )).toEqual([]);
   });
 
   it("生成依赖图、差异、预览和稳定种子", () => {
@@ -100,6 +169,32 @@ describe("Schema v2 content tooling", () => {
       added: ["v2_fixture_item_extra"],
       removed: [],
       changed: ["v2_fixture_item"],
+    });
+    const duplicatedRoomExtension = {
+      ...v2Pack,
+      roomExtensions: [{
+        roomId: "spirit_office",
+        entryConditions: [{ type: "REALM" as const, value: "breath" }],
+      }, {
+        roomId: "spirit_office",
+        objects: [{
+          id: "diff_fixture_object",
+          name: "差异夹具",
+          description: "验证相同扩展目标不会被静默覆盖。",
+        }],
+      }],
+    };
+    expect(tooling.diff(duplicatedRoomExtension, {
+      ...duplicatedRoomExtension,
+      roomExtensions: [{
+        ...duplicatedRoomExtension.roomExtensions[0],
+        entryConditions: [{ type: "REALM", value: "foundation" }],
+      }, duplicatedRoomExtension.roomExtensions[1]],
+    })).toContainEqual({
+      section: "roomExtensions",
+      added: [],
+      removed: [],
+      changed: ["spirit_office"],
     });
     expect(tooling.preview(base, installed, v2Pack, "1.6.0").impact.items.delta).toBe(1);
     const v12 = installed.find(pack => pack.packId === "v12_four_arts")!;

@@ -97,6 +97,13 @@ export interface RoomActorDefinition {
   dialogue?: string;
 }
 
+export const MAX_ROOM_ENTRY_CONDITIONS = 8;
+
+export interface RoomEntryCondition {
+  type: "REALM" | "ITEM" | "QUEST";
+  value: string;
+}
+
 export interface RoomDefinition {
   id: string;
   areaId: string;
@@ -107,7 +114,7 @@ export interface RoomDefinition {
   exits: RoomExitDefinition[];
   npcs: RoomActorDefinition[];
   objects: RoomActorDefinition[];
-  entryConditions?: RuleCondition[];
+  entryConditions?: RoomEntryCondition[];
   activeTime?: "ANY" | "DAY" | "NIGHT";
 }
 
@@ -369,6 +376,7 @@ export interface RoomExtensionDefinition {
   exits?: RoomExitDefinition[];
   npcs?: RoomActorDefinition[];
   objects?: RoomActorDefinition[];
+  entryConditions?: RoomEntryCondition[];
 }
 
 /** 可由 TypeScript 对象或 JSON 文件直接导入的增量内容包。 */

@@ -294,7 +294,7 @@ export function CommandComposer({ onSend }: { onSend(command: string): void }) {
   );
 }
 
-function WorldPane({ latest, send }: { latest: ReadonlyMap<string, CommandResultPayload>; send(command: string): void }) {
+export function WorldPane({ latest, send }: { latest: ReadonlyMap<string, CommandResultPayload>; send(command: string): void }) {
   const scene = resultData<SceneView>(latest.get("look"), "scene");
   const map = resultData<MapView>(latest.get("map"), "map");
   const [mapOpen, setMapOpen] = useState(false);
@@ -318,6 +318,11 @@ function WorldPane({ latest, send }: { latest: ReadonlyMap<string, CommandResult
             {scene.exits.map(exit => (
               <button key={`${exit.direction}:${exit.targetId}`} type="button" onClick={() => send(`go ${exit.direction}`)}>
                 <span>{exit.direction}</span><strong>{exit.targetName}</strong><ChevronRight size={15} />
+                {(exit.requirements?.length ?? 0) > 0 && (
+                  <small className="entry-requirements">
+                    准入（同时满足）：{exit.requirements!.map(requirement => requirement.label).join("；")}
+                  </small>
+                )}
               </button>
             ))}
           </div>
@@ -330,7 +335,14 @@ function WorldPane({ latest, send }: { latest: ReadonlyMap<string, CommandResult
         </div>
       ) : <ResultBlock result={latest.get("look")} empty="正在读取场景…" />}
       <div className="quick-list">
-        <button type="button" onClick={() => { setMapOpen(value => !value); if (!map) send("map"); }}><Map size={16} />地图</button>
+        <button type="button" onClick={() => {
+          if (mapOpen) {
+            setMapOpen(false);
+            return;
+          }
+          setMapOpen(true);
+          send("map");
+        }}><Map size={16} />地图</button>
         <button type="button" onClick={() => send("players")}><Users size={16} />附近</button>
         <button type="button" onClick={() => send("events list")}><Sparkles size={16} />事件</button>
       </div>
@@ -345,13 +357,24 @@ function WorldPane({ latest, send }: { latest: ReadonlyMap<string, CommandResult
                 className={`${room.current ? "current" : ""} ${room.id === selected?.id ? "selected" : ""}`}
                 onClick={() => setSelectedRoom(room.id)}
               >
-                <span>{room.areaId}</span><strong>{room.name}</strong><small>险 {room.danger}</small>
+                <span>{room.areaId}</span><strong>{room.name}</strong><small className="danger">险 {room.danger}</small>
+                {(room.entryConditions?.length ?? 0) > 0 && <small className="gate-count">准入要求 {room.entryConditions!.length}</small>}
               </button>
             )) ?? <p className="empty-state">正在载入地图…</p>}
           </div>
           {selected && (
             <footer>
-              <div><strong>{selected.name}</strong><span>灵气 {selected.aura.toFixed(1)} · 危险 {selected.danger}</span></div>
+              <div>
+                <strong>{selected.name}</strong>
+                <span>灵气 {selected.aura.toFixed(1)} · 危险 {selected.danger}</span>
+                {(selected.entryConditions?.length ?? 0) > 0 && (
+                  <ul aria-label="准入要求">
+                    {selected.entryConditions!.map(requirement => (
+                      <li key={`${requirement.type}:${requirement.value}`}>{requirement.label}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
               {directExit && <button type="button" onClick={() => send(`go ${directExit.direction}`)}>前往<ChevronRight size={15} /></button>}
             </footer>
           )}

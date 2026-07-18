@@ -6,6 +6,7 @@ import { LedgerService } from "../application/economy/LedgerService.js";
 import { InventoryService } from "../application/inventory/InventoryService.js";
 import { QuestService } from "../application/quest/QuestService.js";
 import { WorldService } from "../application/world/WorldService.js";
+import { RoomGateActivationReconciler } from "../application/world/RoomGateActivationReconciler.js";
 import { CommandExecutor } from "../command/CommandExecutor.js";
 import { CommandRegistry } from "../command/CommandRegistry.js";
 import { Database } from "../infrastructure/database/Database.js";
@@ -113,6 +114,9 @@ export class Application {
     const commandMetrics = new CommandMetrics();
     const quests = new QuestService(gameplayCatalog, ledger, inventory);
     const world = new WorldService(gameplayCatalog, quests, inventory, this.config.timeZone);
+    const roomGateReconciler = new RoomGateActivationReconciler(inventory);
+    this.contentManager.setStateReconciler((candidate, context, transaction) =>
+      roomGateReconciler.reconcile(candidate, context, transaction));
     const caves = new CaveService(gameplayCatalog, ledger);
     const cultivation = new CultivationService(
       gameplayCatalog,
