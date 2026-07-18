@@ -9,6 +9,7 @@ import { createExpeditionParticipantsMigration } from "../../src/infrastructure/
 import { createV1PlatformMigration } from "../../src/infrastructure/database/migrations/007-create-v1-platform.js";
 import { createV1IntegrationAuditMigration } from "../../src/infrastructure/database/migrations/008-create-v1-integration-audit.js";
 import { createCavesMigration } from "../../src/infrastructure/database/migrations/009-create-caves.js";
+import { createPlayerSessionsMigration } from "../../src/infrastructure/database/migrations/010-create-player-sessions.js";
 
 const migrations = [
   createRebornCoreMigration,
@@ -20,6 +21,7 @@ const migrations = [
   createV1PlatformMigration,
   createV1IntegrationAuditMigration,
   createCavesMigration,
+  createPlayerSessionsMigration,
 ];
 
 function queryInterface(): {
@@ -53,10 +55,10 @@ describe("database migrations", () => {
       await migration.down(fake.query);
     }
 
-    expect(fake.methods.createTable).toHaveBeenCalledTimes(55);
+    expect(fake.methods.createTable).toHaveBeenCalledTimes(56);
     expect(fake.methods.addIndex).toHaveBeenCalled();
     expect(fake.methods.addColumn).toHaveBeenCalled();
-    expect(fake.methods.dropTable).toHaveBeenCalledTimes(55);
+    expect(fake.methods.dropTable).toHaveBeenCalledTimes(56);
     expect(fake.methods.removeColumn).toHaveBeenCalled();
     expect(fake.sql).toHaveBeenCalledTimes(10);
   });

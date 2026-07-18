@@ -5,7 +5,8 @@ import { loadConfig } from "../../src/bootstrap/config.js";
 const keys = [
   "NODE_ENV", "DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD",
   "DB_LOGGING", "DB_CONNECT_ATTEMPTS", "DB_CONNECT_RETRY_MS", "GAME_TIME_ZONE",
-  "CONTENT_DIR", "WS_HOST", "WS_PORT", "WS_PATH", "WS_ALLOWED_ORIGINS",
+      "CONTENT_DIR", "WS_HOST", "WS_PORT", "WS_PATH", "WS_ALLOWED_ORIGINS",
+      "WS_REQUIRE_ORIGIN",
   "WS_TRUSTED_PROXIES",
   "WS_MAX_MESSAGE_BYTES", "WS_MAX_COMMAND_BYTES", "WS_COMMANDS_PER_WINDOW",
   "WS_RATE_LIMIT_WINDOW_MS", "WS_IDLE_TIMEOUT_MS", "WS_LOGIN_TIMEOUT_MS",
@@ -17,6 +18,7 @@ const keys = [
   "API_ALLOWED_ORIGINS", "API_TRUSTED_PROXIES", "API_MAX_BODY_BYTES", "INTERNAL_SERVICE_TOKEN",
   "ADMIN_BOOTSTRAP_USERNAME", "ADMIN_BOOTSTRAP_PASSWORD", "ADMIN_SESSION_HOURS",
   "AUTH_ATTEMPTS_PER_WINDOW", "AUTH_RATE_LIMIT_WINDOW_MS", "REGISTRATIONS_PER_IP_PER_DAY",
+  "PLAYER_SESSION_DAYS",
   "OPS_HOST", "OPS_PORT",
 ] as const;
 const original = new Map(keys.map(key => [key, process.env[key]]));
@@ -83,10 +85,20 @@ describe("loadConfig", () => {
     expect(() => loadConfig()).toThrow(expected);
   });
 
-  it("生产环境要求数据库密码", () => {
+  it("生产环境要求数据库密码和精确 WebSocket Origin", () => {
     process.env.NODE_ENV = "production";
     expect(() => loadConfig()).toThrow(/DB_PASSWORD/u);
     process.env.DB_PASSWORD = "configured";
+    expect(() => loadConfig()).toThrow(/WS_ALLOWED_ORIGINS/u);
+    process.env.WS_ALLOWED_ORIGINS = "https://game.example";
     expect(loadConfig().environment).toBe("production");
   });
+
+  it.each(["*", "wss://game.example", "https://game.example/path"])(
+    "拒绝非精确 HTTP Origin %s",
+    origin => {
+      process.env.WS_ALLOWED_ORIGINS = origin;
+      expect(() => loadConfig()).toThrow(/WS_ALLOWED_ORIGINS/u);
+    },
+  );
 });

@@ -27,7 +27,14 @@ export function registerM2Commands(registry: CommandRegistry, dependencies: M2Co
   registry.register({
     name: 'look', aliases: ['查看', '观察', 'l'], description: '观察当前地点。', usage: 'look', mutates: false,
     async handler(context) {
-      return info(...dependencies.world.describe(await dependencies.world.currentRoom(context.session.characterId)))
+      const room = await dependencies.world.currentRoom(context.session.characterId)
+      return {
+        type: 'scene',
+        title: room.name,
+        lines: dependencies.world.describe(room),
+        view: 'scene',
+        data: dependencies.world.roomView(room),
+      }
     },
   })
   registry.register({
@@ -36,12 +43,27 @@ export function registerM2Commands(registry: CommandRegistry, dependencies: M2Co
       const direction = required(context.args[0])
       if (! direction) return failure('用法：go <方向>')
       const room = await dependencies.world.move(context.session.characterId, direction, context.transaction!)
-      return success(`你来到了「${room.name}」。`, ...dependencies.world.describe(room))
+      return {
+        type: 'success',
+        title: room.name,
+        lines: [`你来到了「${room.name}」。`, ...dependencies.world.describe(room)],
+        view: 'scene',
+        data: dependencies.world.roomView(room),
+      }
     },
   })
   registry.register({
     name: 'map', aliases: ['地图', 'm'], description: '查看已载入的世界地图。', usage: 'map', mutates: false,
-    async handler() { return info('【九州灵网地图】', ...dependencies.world.mapLines()) },
+    async handler(context) {
+      const room = await dependencies.world.currentRoom(context.session.characterId)
+      return {
+        type: 'info',
+        title: '九州灵网地图',
+        lines: ['【九州灵网地图】', ...dependencies.world.mapLines()],
+        view: 'map',
+        data: dependencies.world.mapView(room.id),
+      }
+    },
   })
   registry.register({
     name: 'scan', aliases: ['感知', '探查', 'sc'], description: '感知当前地点的灵气与危险。', usage: 'scan', mutates: false,
@@ -113,7 +135,16 @@ export function registerM2Commands(registry: CommandRegistry, dependencies: M2Co
     async handler(context) {
       const action = context.args[0]?.toLocaleLowerCase('en-US') ?? 'status'
       if (['status', '状态', 'st'].includes(action)) {
-        return info(...await dependencies.equipment.list(context.session.characterId))
+        const equipment = await dependencies.equipment.view(context.session.characterId)
+        return {
+          type: 'info',
+          title: '当前装备',
+          lines: equipment.length
+            ? equipment.map(row => `${row.slot.padEnd(10)} ${row.name} — ${row.effect}`)
+            : ['当前没有装备任何物品。'],
+          view: 'equipment',
+          data: { equipment },
+        }
       }
       if (['equip', '装备', '穿戴', 'e'].includes(action)) {
         const query = required(context.args.slice(1).join(' '))
@@ -209,7 +240,18 @@ export function registerM2Commands(registry: CommandRegistry, dependencies: M2Co
   })
   registry.register({
     name: 'quests', aliases: ['任务', '委托', 'qs'], description: '查看任务目录和状态。', usage: 'quests', mutates: false,
-    async handler(context) { return info(...await dependencies.quests.list(context.session.characterId)) },
+    async handler(context) {
+      const quests = await dependencies.quests.view(context.session.characterId)
+      return {
+        type: 'info',
+        title: '任务追踪',
+        lines: quests.map(quest =>
+          `${quest.id.padEnd(20)} [${quest.status}] ${quest.title} — ${quest.description}`,
+        ),
+        view: 'quests',
+        data: { quests },
+      }
+    },
   })
   registry.register({
     name: 'accept', aliases: ['接取', '接任务', 'ac'], description: '接取任务。', usage: 'accept <任务>', mutates: true,

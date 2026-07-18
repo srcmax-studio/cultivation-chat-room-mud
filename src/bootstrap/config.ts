@@ -18,6 +18,7 @@ export interface WebSocketConfig {
   port: number
   path: string
   allowedOrigins: string[]
+  requireOrigin?: boolean
   trustedProxies: string[]
   maxMessageBytes: number
   maxCommandBytes: number
@@ -62,6 +63,7 @@ export interface SecurityConfig {
   authenticationAttemptsPerWindow: number
   authenticationWindowMs: number
   registrationsPerIpPerDay: number
+  playerSessionDays?: number
 }
 
 export interface OperationsConfig {
@@ -139,6 +141,22 @@ export function loadConfig(): AppConfig {
     throw new Error('WS_PATH 必须是以 / 开头且不含查询参数或片段的路径。')
   }
 
+  const websocketAllowedOrigins = list('WS_ALLOWED_ORIGINS')
+  for (const origin of websocketAllowedOrigins) {
+    let parsed: URL
+    try {
+      parsed = new URL(origin)
+    } catch {
+      throw new Error(`WS_ALLOWED_ORIGINS 包含无效 Origin：${origin}`)
+    }
+    if (! ['http:', 'https:'].includes(parsed.protocol) || parsed.origin !== origin) {
+      throw new Error(`WS_ALLOWED_ORIGINS 必须使用精确的 HTTP(S) Origin：${origin}`)
+    }
+  }
+  if (currentEnvironment === 'production' && websocketAllowedOrigins.length === 0) {
+    throw new Error('生产环境必须配置至少一个精确的 WS_ALLOWED_ORIGINS。')
+  }
+
   return {
     environment: currentEnvironment,
     timeZone,
@@ -157,9 +175,8 @@ export function loadConfig(): AppConfig {
       host: process.env.WS_HOST ?? '127.0.0.1',
       port: integer('WS_PORT', 3001),
       path: websocketPath,
-      allowedOrigins: (process.env.WS_ALLOWED_ORIGINS ?? '')
-        ? list('WS_ALLOWED_ORIGINS')
-        : [],
+      allowedOrigins: websocketAllowedOrigins,
+      requireOrigin: boolean('WS_REQUIRE_ORIGIN', currentEnvironment === 'production'),
       trustedProxies: list('WS_TRUSTED_PROXIES'),
       maxMessageBytes: integer('WS_MAX_MESSAGE_BYTES', 8192),
       maxCommandBytes: integer('WS_MAX_COMMAND_BYTES', 4096),
@@ -201,6 +218,7 @@ export function loadConfig(): AppConfig {
       authenticationAttemptsPerWindow: integer('AUTH_ATTEMPTS_PER_WINDOW', 10),
       authenticationWindowMs: integer('AUTH_RATE_LIMIT_WINDOW_MS', 15 * 60 * 1000),
       registrationsPerIpPerDay: integer('REGISTRATIONS_PER_IP_PER_DAY', 5),
+      playerSessionDays: integer('PLAYER_SESSION_DAYS', 30),
     },
     operations: {
       host: process.env.OPS_HOST ?? '127.0.0.1',

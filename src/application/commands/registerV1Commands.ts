@@ -10,6 +10,7 @@ import type { DiscordBindingService } from "../integrations/DiscordBindingServic
 import type { AbilityService } from "../cultivation/AbilityService.js";
 import type { CaveService } from "../cultivation/CaveService.js";
 import { info, success } from "../presentation/CommandResult.js";
+import type { PlayerSessionService } from "../auth/PlayerSessionService.js";
 
 export interface V1CommandDependencies {
   progression: ProgressionService;
@@ -21,6 +22,7 @@ export interface V1CommandDependencies {
   discordBindings: DiscordBindingService;
   abilities: AbilityService;
   caves: CaveService;
+  playerSessions: PlayerSessionService;
   timeZone: string;
 }
 
@@ -52,6 +54,8 @@ const aliases: Record<string, string> = {
   推进: "advance",
   绑定码: "code",
   施展: "use",
+  撤销: "revoke",
+  全部: "all",
 };
 
 function action(value: string | undefined, fallback: string): string {
@@ -73,6 +77,62 @@ function amount(value: string | undefined): bigint {
 }
 
 export function registerV1Commands(registry: CommandRegistry, d: V1CommandDependencies): void {
+  registry.register({
+    name: "sessions",
+    aliases: ["会话", "设备", "ses"],
+    description: "查看或撤销已登录的浏览器设备会话。",
+    usage: "sessions <list|revoke|all> [会话ID]",
+    mutates: args => action(args[0], "list") !== "list",
+    async handler(context) {
+      const operation = action(context.args[0], "list");
+      if (operation === "list") {
+        const sessions = await d.playerSessions.list(context.session.accountId);
+        const lines = sessions.length
+          ? sessions.map(session =>
+              `${session.id}${session.id === context.session.browserSessionId ? " [当前]" : ""} | ${session.deviceName} | ${session.remoteAddress} | 有效至 ${session.expiresAt.toLocaleString()}`,
+            )
+          : ["当前没有有效的浏览器会话。"];
+        return {
+          type: "info",
+          title: "浏览器会话",
+          lines,
+          view: "sessions",
+          data: {
+            sessions: sessions.map(session => ({
+              ...session,
+              current: session.id === context.session.browserSessionId,
+              expiresAt: session.expiresAt.toISOString(),
+              lastUsedAt: session.lastUsedAt.toISOString(),
+              createdAt: session.createdAt.toISOString(),
+            })),
+          },
+        };
+      }
+      if (operation === "revoke") {
+        const sessionId = context.args[1];
+        if (!sessionId) throw new CommandError("请指定要撤销的会话 ID。", "SESSION_ID_REQUIRED");
+        const revoked = await d.playerSessions.revoke(
+          context.session.accountId,
+          sessionId,
+          "USER_REVOKED",
+          context.transaction,
+        );
+        if (!revoked) throw new CommandError("会话不存在或已经撤销。", "SESSION_NOT_FOUND");
+        return success("浏览器会话已撤销。");
+      }
+      if (operation === "all") {
+        const count = await d.playerSessions.revokeAll(
+          context.session.accountId,
+          "USER_REVOKED_ALL",
+          context.session.browserSessionId,
+          context.transaction,
+        );
+        return success(`已撤销 ${count} 个其他浏览器会话。`);
+      }
+      throw new CommandError("会话操作仅支持 list、revoke 或 all。", "SESSION_ACTION_INVALID");
+    },
+  });
+
   registry.register({
     name: "discord",
     aliases: ["Discord绑定", "绑定", "dc"],

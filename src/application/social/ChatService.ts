@@ -91,7 +91,7 @@ export class ChatService {
           .map((p) => p.characterId);
       }
     }
-    await ChatMessage.create(
+    const message = await ChatMessage.create(
       {
         channelType,
         channelId,
@@ -105,7 +105,19 @@ export class ChatService {
     recipients = await this.removeBlocked(characterId, recipients);
     const label =
       channel === "world" ? "世界" : channel === "city" ? "城市" : "附近";
-    this.live.publish(recipients, `[${label}] ${sender.name}：${body}`);
+    const fallback = `[${label}] ${sender.name}：${body}`;
+    this.live.publish(recipients, {
+      eventId: message.id,
+      eventType: "chat",
+      channel,
+      occurredAt: message.createdAt.toISOString(),
+      payload: {
+        sender: { id: sender.id, publicId: sender.publicId, name: sender.name },
+        channelId,
+        body,
+      },
+      fallback,
+    });
     return `消息已发送到${label}频道。`;
   }
   async tell(
@@ -130,7 +142,7 @@ export class ChatService {
     const channelId = createHash("sha256")
       .update([characterId, target.id].sort().join(":"))
       .digest("hex");
-    await ChatMessage.create(
+    const message = await ChatMessage.create(
       {
         channelType: "PRIVATE",
         channelId,
@@ -141,7 +153,20 @@ export class ChatService {
       },
       { transaction },
     );
-    this.live.publish([target.id], `[私聊] ${sender.name}：${body}`);
+    const fallback = `[私聊] ${sender.name}：${body}`;
+    this.live.publish([target.id], {
+      eventId: message.id,
+      eventType: "chat",
+      channel: "private",
+      occurredAt: message.createdAt.toISOString(),
+      payload: {
+        sender: { id: sender.id, publicId: sender.publicId, name: sender.name },
+        recipient: { id: target.id, publicId: target.publicId, name: target.name },
+        channelId,
+        body,
+      },
+      fallback,
+    });
     return `你对 ${target.name} 说：${body}`;
   }
   async reply(
@@ -187,7 +212,7 @@ export class ChatService {
       where: { groupId: membership.groupId, status: "ACTIVE" },
       transaction,
     });
-    await ChatMessage.create(
+    const message = await ChatMessage.create(
       {
         channelType: "GROUP",
         channelId: membership.groupId,
@@ -198,12 +223,24 @@ export class ChatService {
       },
       { transaction },
     );
+    const fallback = `[群组] ${sender.name}：${body}`;
     this.live.publish(
       await this.removeBlocked(
         characterId,
         members.map((m) => m.characterId),
       ),
-      `[群组] ${sender.name}：${body}`,
+      {
+        eventId: message.id,
+        eventType: "chat",
+        channel: "group",
+        occurredAt: message.createdAt.toISOString(),
+        payload: {
+          sender: { id: sender.id, publicId: sender.publicId, name: sender.name },
+          groupId: membership.groupId,
+          body,
+        },
+        fallback,
+      },
     );
     return "群组消息已发送。";
   }

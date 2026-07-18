@@ -25,14 +25,28 @@ export class EquipmentService {
   ) {}
 
   async list(characterId: string): Promise<string[]> {
+    const equipment = await this.view(characterId);
+    if (!equipment.length) return ["当前没有装备任何物品。"];
+    return equipment.map(row =>
+      `${row.slot.padEnd(10)} ${row.name} — ${row.effect}`,
+    );
+  }
+
+  async view(characterId: string) {
     const rows = await CharacterEquipment.findAll({
       where: { characterId },
       order: [["slot", "ASC"]],
     });
-    if (!rows.length) return ["当前没有装备任何物品。"];
     return rows.map((row) => {
       const item = this.catalog.findItem(row.itemId);
-      return `${row.slot.padEnd(10)} ${item?.name ?? row.itemId} — ${item ? this.inventory.describeEffect(item) : "内容已缺失"}`;
+      return {
+        slot: row.slot,
+        itemId: row.itemId,
+        name: item?.name ?? row.itemId,
+        quality: item?.quality ?? "UNKNOWN",
+        effect: item ? this.inventory.describeEffect(item) : "内容已缺失",
+        bonuses: item?.equipment?.bonuses ?? {},
+      };
     });
   }
 

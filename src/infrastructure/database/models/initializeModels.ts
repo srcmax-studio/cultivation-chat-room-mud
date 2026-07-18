@@ -34,6 +34,7 @@ import { CharacterMartialArt } from "./CharacterMartialArt.js";
 import { CharacterEquipment } from "./CharacterEquipment.js";
 import { ExpeditionParticipant } from "./ExpeditionParticipant.js";
 import { V1_MODELS } from "./V1Models.js";
+import { PlayerSession } from "./PlayerSession.js";
 
 export function initializeModels(sequelize: Sequelize): void {
   Account.initialize(sequelize);
@@ -43,6 +44,7 @@ export function initializeModels(sequelize: Sequelize): void {
   LedgerEntry.initialize(sequelize);
   AuditLog.initialize(sequelize);
   SessionRecord.initialize(sequelize);
+  PlayerSession.initialize(sequelize);
   CharacterProfile.initialize(sequelize);
   CharacterCultivation.initialize(sequelize);
   CharacterTechnique.initialize(sequelize);

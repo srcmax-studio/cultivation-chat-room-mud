@@ -8,6 +8,7 @@ import { createExpeditionParticipantsMigration } from "./migrations/006-create-e
 import { createV1PlatformMigration } from "./migrations/007-create-v1-platform.js";
 import { createV1IntegrationAuditMigration } from "./migrations/008-create-v1-integration-audit.js";
 import { createCavesMigration } from "./migrations/009-create-caves.js";
+import { createPlayerSessionsMigration } from "./migrations/010-create-player-sessions.js";
 import type { Migration } from "./migrations/Migration.js";
 import type { AppLogger } from "../logging/AppLogger.js";
 
@@ -26,6 +27,7 @@ export class MigrationRunner {
     createV1PlatformMigration,
     createV1IntegrationAuditMigration,
     createCavesMigration,
+    createPlayerSessionsMigration,
   ];
 
   constructor(

@@ -425,8 +425,11 @@ export class ApiGateway implements AccessGateway {
     response.setHeader("content-security-policy", "default-src 'none'; frame-ancestors 'none'");
     response.setHeader("permissions-policy", "camera=(), microphone=(), geolocation=()");
     response.setHeader("referrer-policy", "no-referrer");
+    response.setHeader("cross-origin-opener-policy", "same-origin");
+    response.setHeader("cross-origin-resource-policy", "same-origin");
     response.setHeader("x-content-type-options", "nosniff");
     response.setHeader("x-frame-options", "DENY");
+    response.setHeader("x-permitted-cross-domain-policies", "none");
   }
 
   private requireService(request: IncomingMessage): void {

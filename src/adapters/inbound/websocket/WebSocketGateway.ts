@@ -52,6 +52,11 @@ export class WebSocketGateway implements AccessGateway {
       const path = new URL(request.url ?? "/", "http://localhost").pathname;
       response.writeHead(path === this.config.path ? 426 : 404, {
         "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-store",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "referrer-policy": "no-referrer",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
       });
       response.end(
         JSON.stringify(
@@ -72,6 +77,10 @@ export class WebSocketGateway implements AccessGateway {
         return;
       }
       const origin = request.headers.origin;
+      if (this.config.requireOrigin && !origin) {
+        this.rejectUpgrade(socket, 403, "Forbidden");
+        return;
+      }
       if (
         origin &&
         this.config.allowedOrigins.length > 0 &&
@@ -130,6 +139,11 @@ export class WebSocketGateway implements AccessGateway {
     const connections = [...this.connections.values()];
     const pendingDisconnects = [...this.pendingDisconnects.values()];
     for (const connection of connections) {
+      connection.sendAccessMessage({
+        type: "server_draining",
+        retryAfterMs: 5_000,
+        fallback: "服务器正在安全退出。",
+      });
       connection.close("服务器正在安全退出。");
     }
     const forceTimer = setTimeout(() => {
@@ -209,27 +223,77 @@ export class WebSocketGateway implements AccessGateway {
           this.config.maxCommandBytes,
         );
         if (message.type === "hello") {
+          connection.negotiate(message.protocolVersion, message.client);
           connection.sendHello(Math.min(this.config.idleTimeoutMs / 3, 30_000));
+          this.sessions.onProtocolNegotiated(connection);
           return;
         }
         if (message.type === "ping") {
           connection.sendPong(message.timestamp);
           return;
         }
-        if (!limiter.tryConsume()) {
+        const requestId = "requestId" in message ? message.requestId : undefined;
+        if (message.protocolVersion === 2 && connection.protocolVersion !== 2) {
           connection.sendProtocolError(
-            "RATE_LIMITED",
-            "命令发送过于频繁，请稍后再试。",
+            "HANDSHAKE_REQUIRED",
+            "Access Protocol v2 请求前必须先完成 v2 hello 协商。",
+            requestId,
           );
           return;
         }
+        if (
+          message.type === "command" &&
+          connection.protocolVersion === 2 &&
+          message.protocolVersion !== 2
+        ) {
+          connection.sendProtocolError(
+            "PROTOCOL_VERSION_MISMATCH",
+            "Access Protocol v2 协商后的命令必须包含 protocolVersion=2 和 requestId。",
+          );
+          return;
+        }
+        if (!limiter.tryConsume()) {
+          connection.sendRateLimited(requestId, this.config.rateLimitWindowMs);
+          return;
+        }
+        if (message.type === "resume") {
+          processing = processing
+            .then(() => this.sessions.resume(
+              connection,
+              message.sessionToken,
+              message.requestId,
+              message.deviceName,
+            ))
+            .catch((error) => {
+              this.logger.error("恢复 WebSocket 会话失败。", error, {
+                connectionId: connection.id,
+              });
+              connection.sendProtocolError(
+                "INTERNAL_ERROR",
+                "恢复会话时发生错误。",
+                message.requestId,
+              );
+            });
+          return;
+        }
+        if (message.protocolVersion === 2) {
+          connection.sendCommandStarted(message.requestId);
+        }
         processing = processing
-          .then(() => this.sessions.handleCommand(connection, message.command))
+          .then(() => this.sessions.handleCommand(
+            connection,
+            message.command,
+            message.protocolVersion === 2 ? message.requestId : undefined,
+          ))
           .catch((error) => {
             this.logger.error("处理 WebSocket 输入失败。", error, {
               connectionId: connection.id,
             });
-            connection.sendProtocolError("INTERNAL_ERROR", "处理输入时发生错误。");
+            connection.sendProtocolError(
+              "INTERNAL_ERROR",
+              "处理输入时发生错误。",
+              message.protocolVersion === 2 ? message.requestId : undefined,
+            );
           });
       } catch (error) {
         if (error instanceof WebSocketProtocolError) {

@@ -23,7 +23,11 @@ function sessionMocks() {
     ),
     isAuthenticated: vi.fn<(connectionId: string) => boolean>(() => true),
     handleCommand: vi.fn<
-      (connection: ClientConnection, line: string) => Promise<void>
+      (connection: ClientConnection, line: string, requestId?: string) => Promise<void>
+    >(async () => undefined),
+    onProtocolNegotiated: vi.fn<(connection: ClientConnection) => void>(),
+    resume: vi.fn<
+      (connection: ClientConnection, token: string, requestId: string, deviceName?: string) => Promise<void>
     >(async () => undefined),
     onDisconnect: vi.fn<(connectionId: string) => Promise<void>>(
       async () => undefined,
@@ -227,6 +231,49 @@ describe("WebSocketGateway", () => {
         expect.any(Error),
         expect.objectContaining({ connectionId: expect.any(String) }),
       );
+    } finally {
+      client.socket.terminate();
+      await once(client.socket, "close");
+      await gateway.close();
+    }
+  });
+
+  it("v2 协商后拒绝缺少 requestId 的 v1 形状命令", async () => {
+    const session = sessionMocks();
+    const log = loggerMocks();
+    const gateway = new WebSocketGateway(websocketConfig(), session.sessions, log.logger);
+    await gateway.listen();
+    const client = await openWebSocket(`${websocketAddress(gateway).ws}/game`);
+    try {
+      client.socket.send(JSON.stringify({
+        type: "hello",
+        protocolVersion: 2,
+        client: "unit-v2",
+      }));
+      await vi.waitFor(() => expect(client.messages.some(message =>
+        message.type === "hello" && message.protocolVersion === 2,
+      )).toBe(true));
+
+      client.socket.send(JSON.stringify({ type: "command", command: "status" }));
+      await vi.waitFor(() => expect(client.messages.some(message =>
+        message.code === "PROTOCOL_VERSION_MISMATCH",
+      )).toBe(true));
+      expect(session.values.handleCommand).not.toHaveBeenCalled();
+
+      client.socket.send(JSON.stringify({
+        type: "command",
+        protocolVersion: 2,
+        requestId: "unit:req-1",
+        command: "status",
+      }));
+      await vi.waitFor(() => expect(session.values.handleCommand).toHaveBeenCalledWith(
+        expect.any(Object),
+        "status",
+        "unit:req-1",
+      ));
+      expect(client.messages.some(message =>
+        message.type === "command_started" && message.requestId === "unit:req-1",
+      )).toBe(true);
     } finally {
       client.socket.terminate();
       await once(client.socket, "close");

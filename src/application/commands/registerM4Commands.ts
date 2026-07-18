@@ -93,8 +93,16 @@ export function registerM4Commands(
             c.transaction!,
           ),
         );
-      if (action === "log")
-        return info(...(await d.combat.log(c.session.characterId, c.args[1])));
+      if (action === "log") {
+        const combat = await d.combat.logView(c.session.characterId, c.args[1]);
+        return {
+          type: "info",
+          title: combat.combat.title,
+          lines: combat.entries.map(entry => entry.text),
+          view: "combat-log",
+          data: combat,
+        };
+      }
       return failure("用法：combat <tactic|log> ...");
     },
   });

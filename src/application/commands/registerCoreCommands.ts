@@ -145,7 +145,7 @@ export function registerCoreCommands(
           requireWallet(dependencies.ledger, character.id, currency),
         ),
       )
-      return info(
+      const lines = [
         `角色：${character.name}（编号 ${character.publicId}）`,
         ...wallets.map(wallet =>
           `${CURRENCY_LABELS[wallet.currency]}：${formatAmount(wallet.balance)}`,
@@ -153,7 +153,28 @@ export function registerCoreCommands(
         `体力：${character.energy}`,
         `学识：${formatAmount(character.knowledge)}`,
         `论道星级：${character.rank}`,
-      )
+      ]
+      return {
+        type: 'info',
+        title: '角色状态',
+        lines,
+        view: 'character',
+        data: {
+          character: {
+            id: character.id,
+            name: character.name,
+            publicId: character.publicId,
+            energy: character.energy,
+            knowledge: character.knowledge,
+            rank: character.rank,
+          },
+          wallets: wallets.map(wallet => ({
+            currency: wallet.currency,
+            label: CURRENCY_LABELS[wallet.currency],
+            balance: wallet.balance,
+          })),
+        },
+      }
     },
   })
 
@@ -165,16 +186,25 @@ export function registerCoreCommands(
     mutates: false,
     async handler(context) {
       const character = await loadCharacter(context)
-      const lines = [
+      const items = [
         ...dependencies.inventory.list(character),
         ...await dependencies.inventory.uniqueItems(character.id),
       ]
-      if (! lines.length) {
-        return info('背包是空的。')
-      }
-      return info(...lines.map(line =>
+      const lines = items.length ? items.map(line =>
         `${line.quantity}${line.unit} ${line.name} [${line.category}/${line.quality ?? 'MUNDANE'}]${line.instanceId ? ` #${line.instanceId}${line.bound ? '（绑定）' : ''}` : ''}${line.known ? '' : '（已隔离）'}`,
-      ))
+      ) : ['背包是空的。']
+      return {
+        type: 'info',
+        title: '角色背包',
+        lines,
+        view: 'inventory',
+        data: {
+          items: items.map(item => ({
+            ...item,
+            expiresAt: item.expiresAt?.toISOString() ?? null,
+          })),
+        },
+      }
     },
   })
 

@@ -6,6 +6,9 @@ function redactText(value: string): string {
   return value
     .replace(/(Bearer\s+)[^\s,;]+/giu, '$1[REDACTED]')
     .replace(/(恢复密钥[：:]\s*)[^\s,;]+/gu, '$1[REDACTED]')
+    .replace(/((?:password|token|secret|credential|recovery[_-]?key)\s*[=:]\s*)[^\s,;}&]+/giu, '$1[REDACTED]')
+    .replace(/("(?:password|token|secret|credential|recovery[_-]?key)"\s*:\s*")[^"]*(")/giu, '$1[REDACTED]$2')
+    .replace(/\b(login|登录)\s+([^\s]+)\s+[^\s]+/giu, '$1 $2 [REDACTED]')
 }
 
 function redact(fields: LogFields): LogFields {

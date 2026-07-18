@@ -6,6 +6,8 @@ export interface CommandResult {
   lines: string[];
   prompt?: string;
   disconnect?: boolean;
+  view?: string;
+  data?: unknown;
 }
 
 export function info(...lines: string[]): CommandResult {

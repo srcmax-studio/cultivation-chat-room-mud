@@ -44,6 +44,7 @@ import { ApiGateway } from "../adapters/inbound/api/ApiGateway.js";
 import { CommandMetrics } from "../infrastructure/operations/CommandMetrics.js";
 import { AbilityService } from "../application/cultivation/AbilityService.js";
 import { CaveService } from "../application/cultivation/CaveService.js";
+import { PlayerSessionService } from "../application/auth/PlayerSessionService.js";
 
 export class Application {
   private readonly logger = new AppLogger({
@@ -72,6 +73,10 @@ export class Application {
       this.database,
       ledger,
       this.catalog,
+    );
+    const playerSessions = new PlayerSessionService(
+      this.database,
+      this.config.security.playerSessionDays ?? 30,
     );
     const registry = new CommandRegistry();
     const commandMetrics = new CommandMetrics();
@@ -137,6 +142,7 @@ export class Application {
         discordBindings,
         abilities,
         caves,
+        playerSessions,
         timeZone: this.config.timeZone,
       },
     });
@@ -150,6 +156,7 @@ export class Application {
       this.logger,
       connections,
       this.config.security,
+      playerSessions,
     );
     this.gateways = new GatewayHost([
       new WebSocketGateway(this.config.websocket, sessions, this.logger),

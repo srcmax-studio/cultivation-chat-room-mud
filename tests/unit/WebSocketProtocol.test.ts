@@ -21,6 +21,30 @@ describe("WebSocket 接入协议", () => {
         64,
       ),
     ).toEqual({ type: "hello", protocolVersion: 1, client: "test" });
+    expect(parseClientMessage(JSON.stringify({
+      type: "command",
+      protocolVersion: 2,
+      requestId: "web:req-1234",
+      command: " status ",
+    }), 64)).toEqual({
+      type: "command",
+      protocolVersion: 2,
+      requestId: "web:req-1234",
+      command: "status",
+    });
+    expect(parseClientMessage(JSON.stringify({
+      type: "resume",
+      protocolVersion: 2,
+      requestId: "web:resume-1",
+      sessionToken: "a".repeat(43),
+      deviceName: "browser",
+    }), 64)).toEqual({
+      type: "resume",
+      protocolVersion: 2,
+      requestId: "web:resume-1",
+      sessionToken: "a".repeat(43),
+      deviceName: "browser",
+    });
   });
 
   it("拒绝无效 JSON、未知消息和超长命令", () => {
@@ -28,7 +52,7 @@ describe("WebSocket 接入协议", () => {
       WebSocketProtocolError,
     );
     expect(() => parseClientMessage('{"type":"unknown"}', 64)).toThrow(
-      "仅支持 command 和 ping 消息",
+      "仅支持 hello、command、resume 和 ping 消息",
     );
     expect(() =>
       parseClientMessage('{"type":"hello","protocolVersion":99}', 64),
@@ -39,6 +63,17 @@ describe("WebSocket 接入协议", () => {
         64,
       ),
     ).toThrow("命令超过长度限制");
+    expect(() => parseClientMessage(JSON.stringify({
+      type: "command",
+      protocolVersion: 2,
+      command: "status",
+    }), 64)).toThrow(/requestId/u);
+    expect(() => parseClientMessage(JSON.stringify({
+      type: "resume",
+      protocolVersion: 1,
+      requestId: "web:resume-1",
+      sessionToken: "a".repeat(43),
+    }), 64)).toThrow(/v2/u);
   });
 
   it("限制全局和单 IP 连接数并可安全释放", () => {

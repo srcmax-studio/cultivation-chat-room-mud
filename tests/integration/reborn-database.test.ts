@@ -69,6 +69,8 @@ import { DiscordBindingService } from "../../src/application/integrations/Discor
 import { InternalGameService } from "../../src/application/integrations/InternalGameService.js";
 import { AbilityService } from "../../src/application/cultivation/AbilityService.js";
 import { CaveService } from "../../src/application/cultivation/CaveService.js";
+import { PlayerSessionService } from "../../src/application/auth/PlayerSessionService.js";
+import { PlayerSession } from "../../src/infrastructure/database/models/PlayerSession.js";
 import { RankedProfile } from "../../src/infrastructure/database/models/RankedProfile.js";
 import { ServerHistory } from "../../src/infrastructure/database/models/ServerHistory.js";
 import { AdminAuthService } from "../../src/application/admin/AdminAuthService.js";
@@ -276,6 +278,7 @@ describe.skipIf(!enabled)("reborn database integration", () => {
       "ledger_entries",
       "ledger_transactions",
       "audit_logs",
+      "player_sessions",
       "sessions",
       "wallet_accounts",
       "characters",
@@ -302,6 +305,45 @@ describe.skipIf(!enabled)("reborn database integration", () => {
     expect(identity.characterId).toBe(registered.character.id);
     expect(identity.publicId).toBe(registered.character.publicId);
     expect(identity.role).toBe("PLAYER");
+  });
+
+  it("浏览器会话令牌以哈希保存、恢复时轮换并可撤销", async () => {
+    const registered = await authentication.register("session_account", "会话道友");
+    const identity = await authentication.authenticate(
+      "session_account",
+      registered.recoverySecret,
+    );
+    const sessions = new PlayerSessionService(database, 7);
+    const issued = await sessions.issue(identity, "集成浏览器", "127.0.0.1:1234");
+    const stored = await PlayerSession.findByPk(issued.sessionId);
+    expect(stored?.tokenHash).not.toBe(issued.sessionToken);
+    expect(stored?.tokenHash).toMatch(/^[a-f0-9]{64}$/u);
+
+    const resumed = await sessions.resume(
+      issued.sessionToken,
+      "集成浏览器",
+      "127.0.0.1:5678",
+    );
+    expect(resumed.identity.characterId).toBe(registered.character.id);
+    expect(resumed.session.sessionToken).not.toBe(issued.sessionToken);
+    expect((await PlayerSession.findByPk(issued.sessionId))?.revokeReason).toBe("ROTATED");
+    expect(await sessions.list(registered.account.id)).toEqual([
+      expect.objectContaining({ id: resumed.session.sessionId }),
+    ]);
+
+    expect(await sessions.revoke(
+      registered.account.id,
+      resumed.session.sessionId,
+    )).toBe(true);
+    await expect(sessions.resume(
+      resumed.session.sessionToken,
+      "集成浏览器",
+      "127.0.0.1:9999",
+    )).rejects.toThrow(/过期或被撤销/u);
+    await expect(authentication.authenticate(
+      "session_account",
+      registered.recoverySecret,
+    )).resolves.toMatchObject({ characterId: registered.character.id });
   });
 
   it("空排行榜和空历史返回可读提示", async () => {
@@ -2414,7 +2456,10 @@ describe.skipIf(!enabled)("reborn database integration", () => {
     const live: LiveMessagePublisher = {
       onlineCharacterIds: () => onlineIds,
       publish: (recipients, message) => {
-        published.push({ recipients, message });
+        published.push({
+          recipients,
+          message: typeof message === "string" ? message : message.fallback,
+        });
       },
     };
     const chatService = new ChatService(catalog, live, targets);

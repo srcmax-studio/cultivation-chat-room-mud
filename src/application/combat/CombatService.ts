@@ -40,6 +40,28 @@ const EMPTY_TECHNIQUE_BONUSES: CombatTechniqueBonuses = {
   skillPower: 0,
 };
 
+export interface CombatLogView {
+  combat: {
+    id: string;
+    type: CombatType;
+    status: string;
+    title: string;
+    rounds: number;
+    winnerId: string | null;
+    winnerName: string | null;
+    participants: Array<{ id: string; name: string }>;
+    createdAt: string;
+    resolvedAt: string | null;
+  };
+  entries: Array<{
+    id: string;
+    round: number;
+    categories: Array<"damage" | "healing" | "status" | "resource" | "system">;
+    text: string;
+  }>;
+  recent: Array<{ id: string; type: CombatType; status: string; createdAt: string }>;
+}
+
 export class CombatService {
   private readonly engine = new CombatEngine();
   constructor(
@@ -294,6 +316,10 @@ export class CombatService {
     ]);
   }
   async log(characterId: string, id?: string): Promise<string[]> {
+    return (await this.logView(characterId, id)).entries.map(entry => entry.text);
+  }
+
+  async logView(characterId: string, id?: string): Promise<CombatLogView> {
     const row = id
       ? await CombatInstance.findByPk(id)
       : await CombatInstance.findOne({
@@ -318,7 +344,75 @@ export class CombatService {
         !expeditionMember)
     )
       throw new CommandError("战斗记录不存在。", "COMBAT_NOT_FOUND");
-    return JSON.parse(row.roundLogData) as string[];
+    const logs = JSON.parse(row.roundLogData) as string[];
+    const snapshot = JSON.parse(row.snapshotData) as {
+      left?: CombatFighter;
+      right?: CombatFighter;
+      party?: CombatFighter;
+      enemy?: CombatFighter;
+      members?: CombatFighter[];
+    };
+    const result = row.resultData
+      ? JSON.parse(row.resultData) as {
+          winnerId?: string | null;
+          rounds?: number;
+        }
+      : {};
+    const candidates = [
+      snapshot.left,
+      snapshot.right,
+      ...(snapshot.members ?? []),
+      snapshot.party,
+      snapshot.enemy,
+    ].filter((fighter): fighter is CombatFighter => Boolean(fighter));
+    const participants = [...new Map(candidates.map(fighter => [
+      fighter.id,
+      { id: fighter.id, name: fighter.name },
+    ])).values()];
+    const winnerId = result.winnerId ?? null;
+    const entries = logs.map((text, index) => {
+      const round = Number(/^第(\d+)回合/u.exec(text)?.[1] ?? 0);
+      const categories: Array<"damage" | "healing" | "status" | "resource" | "system"> = [];
+      if (/伤害/u.test(text)) categories.push("damage");
+      if (/治疗|恢复.*生命/u.test(text)) categories.push("healing");
+      if (/状态|中毒|眩晕|护盾/u.test(text)) categories.push("status");
+      if (/灵力|真气|能量/u.test(text)) categories.push("resource");
+      if (!categories.length) categories.push("system");
+      return { id: `${row.id}:${index}`, round, categories, text };
+    });
+    const recentRows = await CombatInstance.findAll({
+      where: {
+        [Op.or]: [
+          { challengerId: characterId },
+          { opponentId: characterId },
+        ],
+      },
+      order: [["createdAt", "DESC"]],
+      limit: 12,
+    });
+    return {
+      combat: {
+        id: row.id,
+        type: row.type,
+        status: row.status,
+        title: participants.length
+          ? participants.map(participant => participant.name).join(" vs ")
+          : `战斗 ${row.id}`,
+        rounds: result.rounds ?? Math.max(0, ...entries.map(entry => entry.round)),
+        winnerId,
+        winnerName: participants.find(participant => participant.id === winnerId)?.name ?? null,
+        participants,
+        createdAt: row.createdAt.toISOString(),
+        resolvedAt: row.resolvedAt?.toISOString() ?? null,
+      },
+      entries,
+      recent: recentRows.map(recent => ({
+        id: recent.id,
+        type: recent.type,
+        status: recent.status,
+        createdAt: recent.createdAt.toISOString(),
+      })),
+    };
   }
   async rank(characterId: string, transaction?: Transaction): Promise<string> {
     const p = await this.profile(characterId, transaction);

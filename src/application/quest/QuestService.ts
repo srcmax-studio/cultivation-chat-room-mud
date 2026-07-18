@@ -10,6 +10,17 @@ import type { InventoryService } from '../inventory/InventoryService.js'
 
 type Progress = Record<string, number>
 
+export interface QuestView {
+  id: string
+  title: string
+  category: string
+  description: string
+  startRoom?: string
+  status: string
+  steps: Array<{ id: string; text: string; current: number; required: number; complete: boolean }>
+  rewards: unknown
+}
+
 export class QuestService {
   constructor(
     private readonly catalog: ContentCatalog,
@@ -18,11 +29,38 @@ export class QuestService {
   ) {}
 
   async list(characterId: string): Promise<string[]> {
+    return (await this.view(characterId)).map(quest =>
+      `${quest.id.padEnd(20)} [${quest.status}] ${quest.title} — ${quest.description}`,
+    )
+  }
+
+  async view(characterId: string): Promise<QuestView[]> {
     const instances = await QuestInstance.findAll({ where: { characterId } })
     const byQuest = new Map(instances.map(instance => [instance.questId, instance]))
     return this.catalog.quests.map(quest => {
-      const status = byQuest.get(quest.id)?.status ?? 'AVAILABLE'
-      return `${quest.id.padEnd(20)} [${status}] ${quest.title} — ${quest.description}`
+      const instance = byQuest.get(quest.id)
+      let progress: Progress = {}
+      try {
+        progress = instance ? JSON.parse(instance.progressData) as Progress : {}
+      } catch {
+        progress = {}
+      }
+      return {
+        id: quest.id,
+        title: quest.title,
+        category: quest.category,
+        description: quest.description,
+        ...(quest.startRoom ? { startRoom: quest.startRoom } : {}),
+        status: instance?.status ?? 'AVAILABLE',
+        steps: quest.steps.map(step => ({
+          id: step.id,
+          text: step.text,
+          current: progress[step.id] ?? 0,
+          required: step.amount,
+          complete: (progress[step.id] ?? 0) >= step.amount,
+        })),
+        rewards: quest.rewards,
+      }
     })
   }
 

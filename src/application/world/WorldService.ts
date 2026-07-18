@@ -77,6 +77,43 @@ export class WorldService {
     ];
   }
 
+  roomView(room: RoomDefinition) {
+    return {
+      id: room.id,
+      areaId: room.areaId,
+      name: room.name,
+      description: room.description,
+      aura: room.aura,
+      danger: room.danger,
+      activeTime: room.activeTime ?? "ANY",
+      exits: room.exits.map(exit => ({
+        direction: exit.direction,
+        targetId: exit.target,
+        targetName: this.catalog.getRoom(exit.target)?.name ?? exit.target,
+      })),
+      npcs: room.npcs.map(npc => ({ ...npc })),
+      objects: room.objects.map(object => ({ ...object })),
+    };
+  }
+
+  mapView(currentRoomId?: string) {
+    return {
+      currentRoomId,
+      rooms: this.catalog.rooms.map(room => ({
+        id: room.id,
+        areaId: room.areaId,
+        name: room.name,
+        aura: room.aura,
+        danger: room.danger,
+        current: room.id === currentRoomId,
+        exits: room.exits.map(exit => ({
+          direction: exit.direction,
+          targetId: exit.target,
+        })),
+      })),
+    };
+  }
+
   async move(
     characterId: string,
     directionInput: string,

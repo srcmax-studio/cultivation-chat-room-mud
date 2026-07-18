@@ -9,4 +9,5 @@ export interface Session {
   readonly publicId: string
   readonly role: AccountRole
   readonly connection: ClientConnection
+  readonly browserSessionId?: string
 }

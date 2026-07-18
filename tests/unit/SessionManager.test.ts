@@ -9,11 +9,14 @@ import type { AppLogger } from "../../src/infrastructure/logging/AppLogger.js";
 import { ConnectionRegistry } from "../../src/session/ConnectionRegistry.js";
 import type { Session } from "../../src/session/Session.js";
 import { SessionManager } from "../../src/session/SessionManager.js";
+import type { PlayerSessionService } from "../../src/application/auth/PlayerSessionService.js";
+import type { AccessControlMessage } from "../../src/application/ports/ClientConnection.js";
 
 interface FakeConnection extends ClientConnection {
   sendText: ReturnType<typeof vi.fn<(message: string) => void>>;
   sendResult: ReturnType<typeof vi.fn<(result: CommandResult) => void>>;
   close: ReturnType<typeof vi.fn<(message?: string) => void>>;
+  sendAccessMessage: ReturnType<typeof vi.fn<(message: AccessControlMessage) => void>>;
 }
 
 function connection(id: string, remoteIp = "127.0.0.1"): FakeConnection {
@@ -25,6 +28,7 @@ function connection(id: string, remoteIp = "127.0.0.1"): FakeConnection {
     sendText: vi.fn<(message: string) => void>(),
     sendResult: vi.fn<(result: CommandResult) => void>(),
     close: vi.fn<(message?: string) => void>(),
+    sendAccessMessage: vi.fn<(message: AccessControlMessage) => void>(),
   };
 }
 
@@ -45,7 +49,7 @@ function fixture(security = {
   authenticationAttemptsPerWindow: 10,
   authenticationWindowMs: 60_000,
   registrationsPerIpPerDay: 5,
-}) {
+}, playerSessions?: Partial<PlayerSessionService>) {
   const authentication = {
     register: vi.fn().mockResolvedValue({
       account: { id: "account-1", role: "PLAYER" },
@@ -63,6 +67,7 @@ function fixture(security = {
     logger as unknown as AppLogger,
     registry,
     security,
+    playerSessions as PlayerSessionService | undefined,
   );
   return { manager, authentication, executor, logger, registry };
 }
@@ -213,6 +218,195 @@ describe("SessionManager", () => {
       expect.any(Error),
       expect.objectContaining({ sessionId: expect.any(String) }),
     );
+  });
+
+  it("v2 使用结构化认证消息、浏览器令牌并按 requestId 返回结果", async () => {
+    const playerSessions = {
+      issue: vi.fn().mockResolvedValue({
+        sessionId: "browser-session-1",
+        sessionToken: "s".repeat(43),
+        expiresAt: new Date("2030-01-01T00:00:00.000Z"),
+      }),
+      revoke: vi.fn().mockResolvedValue(true),
+    };
+    const { manager, executor } = fixture(undefined, playerSessions);
+    const client = {
+      ...connection("v2"),
+      protocolVersion: 2,
+      clientName: "player-web/1.1.0",
+    };
+
+    manager.onProtocolNegotiated(client);
+    expect(client.sendAccessMessage).toHaveBeenCalledWith(expect.objectContaining({
+      type: "auth_required",
+    }));
+    await manager.handleCommand(client, "register player 青禾", "web:register-1");
+    expect(playerSessions.issue).toHaveBeenCalledWith(
+      expect.objectContaining({ accountId: "account-1", characterId: "character-1" }),
+      "player-web/1.1.0",
+      client.remoteAddress,
+    );
+    expect(client.sendAccessMessage).toHaveBeenCalledWith(expect.objectContaining({
+      type: "recovery_secret",
+      requestId: "web:register-1",
+      recoverySecret: "recovery-secret",
+    }));
+    expect(client.sendAccessMessage).toHaveBeenCalledWith(expect.objectContaining({
+      type: "auth_succeeded",
+      requestId: "web:register-1",
+      session: expect.objectContaining({ sessionToken: "s".repeat(43) }),
+    }));
+
+    const result: CommandResult = { type: "success", lines: ["done"] };
+    vi.mocked(executor.execute).mockResolvedValueOnce(result);
+    await manager.handleCommand(client, "status", "web:status-1");
+    expect(executor.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ browserSessionId: "browser-session-1" }),
+      "status",
+      "web:status-1",
+    );
+    expect(client.sendResult).toHaveBeenCalledWith(result, "web:status-1");
+  });
+
+  it("v2 会话签发失败时仍交付一次性恢复密钥", async () => {
+    const playerSessions = {
+      issue: vi.fn().mockRejectedValue(new Error("session database unavailable")),
+    };
+    const { manager, logger } = fixture(undefined, playerSessions);
+    const client = {
+      ...connection("v2-registration-failure"),
+      protocolVersion: 2,
+      clientName: "player-web/1.1.0",
+    };
+
+    await manager.handleCommand(client, "register player 青禾", "web:register-failure");
+
+    expect(client.sendAccessMessage).toHaveBeenCalledWith(expect.objectContaining({
+      type: "registration_succeeded",
+      requestId: "web:register-failure",
+    }));
+    expect(client.sendAccessMessage).toHaveBeenCalledWith(expect.objectContaining({
+      type: "recovery_secret",
+      recoverySecret: "recovery-secret",
+    }));
+    expect(client.sendAccessMessage).toHaveBeenLastCalledWith(expect.objectContaining({
+      type: "auth_failed",
+      code: "AUTH_SERVICE_UNAVAILABLE",
+    }));
+    expect(manager.isAuthenticated(client.id)).toBe(false);
+    expect(logger.error).toHaveBeenCalled();
+  });
+
+  it("注销会话失败时仍关闭连接并记录错误", async () => {
+    const playerSessions = {
+      issue: vi.fn().mockResolvedValue({
+        sessionId: "browser-session-1",
+        sessionToken: "s".repeat(43),
+        expiresAt: new Date("2030-01-01T00:00:00.000Z"),
+      }),
+      revoke: vi.fn().mockRejectedValue(new Error("session database unavailable")),
+    };
+    const { manager, executor, logger } = fixture(undefined, playerSessions);
+    const client = {
+      ...connection("v2-logout-failure"),
+      protocolVersion: 2,
+      clientName: "player-web/1.1.0",
+    };
+    await manager.handleCommand(client, "login player recovery-secret", "web:login-1");
+    vi.mocked(executor.execute).mockResolvedValueOnce({
+      type: "success",
+      lines: ["已退出"],
+      disconnect: true,
+    });
+
+    await manager.handleCommand(client, "quit", "web:quit-1");
+
+    expect(playerSessions.revoke).toHaveBeenCalledWith(
+      "account-1",
+      "browser-session-1",
+      "LOGOUT",
+    );
+    expect(client.close).toHaveBeenCalled();
+    expect(logger.error).toHaveBeenCalledWith(
+      "注销浏览器会话失败。",
+      expect.any(Error),
+      expect.objectContaining({ sessionId: "browser-session-1" }),
+    );
+  });
+
+  it("旧令牌撤销失败时仍完成新浏览器会话替换", async () => {
+    const playerSessions = {
+      issue: vi.fn()
+        .mockResolvedValueOnce({
+          sessionId: "browser-session-old",
+          sessionToken: "o".repeat(43),
+          expiresAt: new Date("2030-01-01T00:00:00.000Z"),
+        })
+        .mockResolvedValueOnce({
+          sessionId: "browser-session-new",
+          sessionToken: "n".repeat(43),
+          expiresAt: new Date("2030-01-01T00:00:00.000Z"),
+        }),
+      revoke: vi.fn().mockRejectedValue(new Error("session database unavailable")),
+    };
+    const { manager, logger } = fixture(undefined, playerSessions);
+    const oldClient = {
+      ...connection("v2-old"),
+      protocolVersion: 2,
+      clientName: "player-web/1.1.0",
+    };
+    const newClient = {
+      ...connection("v2-new"),
+      protocolVersion: 2,
+      clientName: "player-web/1.1.0",
+    };
+
+    await manager.handleCommand(oldClient, "login player recovery-secret", "web:login-old");
+    await manager.handleCommand(newClient, "login player recovery-secret", "web:login-new");
+
+    expect(oldClient.close).toHaveBeenCalledWith("您的账号已在另一个连接登录。");
+    expect(manager.isAuthenticated(newClient.id)).toBe(true);
+    expect(newClient.sendAccessMessage).toHaveBeenCalledWith(expect.objectContaining({
+      type: "auth_succeeded",
+      session: expect.objectContaining({ sessionId: "browser-session-new" }),
+    }));
+    expect(logger.error).toHaveBeenCalledWith(
+      "撤销被替换的浏览器会话失败。",
+      expect.any(Error),
+      expect.objectContaining({ sessionId: "browser-session-old" }),
+    );
+  });
+
+  it("v2 旋转并恢复浏览器会话", async () => {
+    const playerSessions = {
+      resume: vi.fn().mockResolvedValue({
+        identity: identity(),
+        session: {
+          sessionId: "browser-session-2",
+          sessionToken: "n".repeat(43),
+          expiresAt: new Date("2030-01-01T00:00:00.000Z"),
+        },
+      }),
+    };
+    const { manager } = fixture(undefined, playerSessions);
+    const client = {
+      ...connection("resume-v2"),
+      protocolVersion: 2,
+      clientName: "player-web/1.1.0",
+    };
+
+    await manager.resume(client, "o".repeat(43), "web:resume-1", "笔记本");
+    expect(playerSessions.resume).toHaveBeenCalledWith(
+      "o".repeat(43),
+      "笔记本",
+      client.remoteAddress,
+    );
+    expect(manager.isAuthenticated(client.id)).toBe(true);
+    expect(client.sendAccessMessage).toHaveBeenCalledWith(expect.objectContaining({
+      type: "session_resumed",
+      requestId: "web:resume-1",
+      session: expect.objectContaining({ sessionId: "browser-session-2" }),
+    }));
   });
 });
 
