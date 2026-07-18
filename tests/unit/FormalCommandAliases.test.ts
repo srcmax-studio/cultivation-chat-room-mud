@@ -72,6 +72,8 @@ describe("正式命令别名规范", () => {
     expect(mutates("friend", ["list"])).toBe(false);
     expect(mutates("group", ["members"])).toBe(false);
     expect(mutates("combat", ["log"])).toBe(false);
+    expect(mutates("season", ["status"])).toBe(true);
+    expect(mutates("season", ["history"])).toBe(false);
     expect(mutates("expedition", ["status"])).toBe(false);
     expect(mutates("company", ["status"])).toBe(false);
     expect(mutates("party", ["status"])).toBe(false);

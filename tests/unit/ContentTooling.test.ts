@@ -99,10 +99,10 @@ describe("Schema v2 content tooling", () => {
       removed: [],
       changed: ["v2_fixture_item"],
     });
-    expect(tooling.preview(base, installed, v2Pack, "1.3.0").impact.items.delta).toBe(1);
+    expect(tooling.preview(base, installed, v2Pack, "1.5.0").impact.items.delta).toBe(1);
     const v12 = installed.find(pack => pack.packId === "v12_four_arts")!;
-    expect(tooling.preview(base, installed, v12, "1.3.0").impact.items.delta).toBe(0);
-    expect(tooling.compatibility(base, installed, v2Pack, "1.3.0").compatible).toBe(true);
+    expect(tooling.preview(base, installed, v12, "1.5.0").impact.items.delta).toBe(0);
+    expect(tooling.compatibility(base, installed, v2Pack, "1.5.0").compatible).toBe(true);
     expect(tooling.deterministicSeed("stable", 4)).toEqual(
       tooling.deterministicSeed("stable", 4),
     );

@@ -179,7 +179,7 @@ describe.skipIf(!enabled)("v1.4 operations database integration", { timeout: 30_
     await staging.close();
 
     catalog = new ContentLoader().load("content");
-    content = new ContentManager("content", catalog, database, logger, "1.4.0");
+    content = new ContentManager("content", catalog, database, logger, "1.5.0");
     await content.initialize();
     const targets = new TargetResolver();
     const ledger = new LedgerService();

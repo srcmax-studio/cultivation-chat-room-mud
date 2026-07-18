@@ -19,10 +19,10 @@ afterEach(() => {
 describe("ContentLoader", () => {
   it("加载并索引 M2 内容目录", () => {
     const catalog = new ContentLoader().load("content");
-    expect(catalog.rooms).toHaveLength(50);
-    expect(catalog.items).toHaveLength(102);
-    expect(catalog.martialArts).toHaveLength(20);
-    expect(catalog.techniques).toHaveLength(35);
+    expect(catalog.rooms).toHaveLength(80);
+    expect(catalog.items).toHaveLength(150);
+    expect(catalog.martialArts).toHaveLength(30);
+    expect(catalog.techniques).toHaveLength(50);
     expect(catalog.loadedPacks.map((pack) => pack.id)).toEqual([
       "changning_north",
       "m4_mvp_world",
@@ -30,6 +30,7 @@ describe("ContentLoader", () => {
       "v1_systems",
       "v12_four_arts",
       "v13_multiplayer_world",
+      "v15_endgame",
     ]);
     expect(catalog.getRoom("market")?.exits).toContainEqual({
       direction: "north",
@@ -44,6 +45,10 @@ describe("ContentLoader", () => {
       "nascent_soul",
       "spirit_transformation",
       "void_refining",
+      "dao_integration",
+      "mahayana",
+      "tribulation_crossing",
+      "true_immortal",
     ]);
     expect(catalog.findTechnique("基础纳息法")?.id).toBe("basic_breathing");
     expect(catalog.findQuest("灵网新人登记")?.category).toBe("LONG");
@@ -54,14 +59,16 @@ describe("ContentLoader", () => {
     expect(catalog.findItem("云纹木剑")?.equipment?.bonuses.attack).toBe(8);
     expect(catalog.findTechnique("掌心雷引")?.kind).toBe("ACTIVE");
     expect(catalog.findCaveDwelling("云栖静室")?.levels).toHaveLength(3);
-    expect(catalog.currentSeason()?.id).toBe("v1_opening_season");
+    expect(catalog.currentSeason()?.id).toBe("v15_celestial_ladder");
+    expect(catalog.findSeason("灵网初启")?.current).toBe(false);
+    expect(catalog.currentSeason()?.rewardTiers).toHaveLength(3);
     expect(catalog.findProfession("alchemy")?.levels).toHaveLength(4);
     expect(catalog.findGatheringZone("青萝药源地")?.nodes).toHaveLength(3);
     expect(catalog.findProductionOrder("丹院温脉补给")?.period).toBe("DAILY");
     expect(catalog.sectLevels).toHaveLength(5);
     expect(catalog.sectRoles).toHaveLength(4);
-    expect(catalog.teamRaids).toHaveLength(2);
-    expect(catalog.worldBosses).toHaveLength(3);
+    expect(catalog.teamRaids).toHaveLength(3);
+    expect(catalog.worldBosses).toHaveLength(4);
     expect(catalog.multiplayerEvents).toHaveLength(6);
     expect(catalog.findSectRole("宗主")?.id).toBe("owner");
     expect(catalog.findTeamRaid("四艺遗坊·炉心联锁")?.stages.length).toBeGreaterThan(1);

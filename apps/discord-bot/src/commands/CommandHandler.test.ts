@@ -39,10 +39,11 @@ describe("DiscordCommandHandler", () => {
     expect(backend.command).toHaveBeenCalledTimes(1);
   });
 
-  it("通过通用入口访问队伍、团本、多人世界和持久邮件通知", async () => {
+  it("通过正式入口访问赛季，并通过通用入口访问队伍、团本、多人世界和持久邮件通知", async () => {
     const backend = fakeBackend();
     const handler = new DiscordCommandHandler(backend, config, silentLogger);
     const interactions = [
+      new FakeInteraction("赛季", "100000000000000020", undefined, { 操作: "leaderboard", 赛季id: "v1_opening_season" }),
       new FakeInteraction("命令", "100000000000000023", undefined, { 内容: "party status" }),
       new FakeInteraction("命令", "100000000000000024", undefined, { 内容: "raid replay" }),
       new FakeInteraction("命令", "100000000000000025", undefined, { 内容: "mp list" }),
@@ -52,6 +53,7 @@ describe("DiscordCommandHandler", () => {
     for (const interaction of interactions) await handler.handle(interaction);
 
     expect(backend.command.mock.calls.map(call => call[1])).toEqual([
+      "season leaderboard v1_opening_season",
       "party status",
       "raid replay",
       "mp list",

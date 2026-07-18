@@ -114,6 +114,9 @@ def player_flow(browser) -> None:
     command.fill("status")
     command.press("Enter")
     page.get_by_text("世俗货币", exact=False).first.wait_for()
+    command.fill("season status")
+    command.press("Enter")
+    page.get_by_text("当前赛季：巡天问衡", exact=False).first.wait_for()
     page.screenshot(path=str(ARTIFACT_DIR / "player-game-desktop.png"), full_page=True)
 
     page.reload()
@@ -164,6 +167,11 @@ def admin_flow(browser) -> None:
     page.get_by_label("内容包 JSON").fill("not-json")
     page.get_by_role("button", name=re.compile("上传预检")).click()
     assert "有效的内容包 JSON 对象" in page.get_by_role("alert").inner_text()
+
+    page.get_by_role("button", name="赛季运营", exact=True).click()
+    page.get_by_role("heading", name="赛季结算与切换").wait_for()
+    page.get_by_text("v15_celestial_ladder", exact=True).first.wait_for()
+    page.screenshot(path=str(ARTIFACT_DIR / "admin-seasons-desktop.png"), full_page=True)
 
     page.get_by_role("button", name="运营日历", exact=True).click()
     page.get_by_role("heading", name="运营日历").wait_for()

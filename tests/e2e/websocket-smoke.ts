@@ -162,13 +162,15 @@ try {
   verify("连续 WebSocket 命令帧", framed, /pong[\s\S]*世俗货币/u);
   await run(alice, "命令元数据帮助", "help", /challenge[\s\S]*company/u);
   await run(alice, "中文帮助别名", "帮助 ping", /ping — 检查连接/u);
-  await run(alice, "内容包运行时索引", "content", /50 地点 \/ 102 物品 \/ 35 功法 \/ 20 武技 \/ 30 任务/u);
+  await run(alice, "内容包运行时索引", "content", /80 地点 \/ 150 物品 \/ 50 功法 \/ 30 武技 \/ 45 任务/u);
   await run(alice, "生活职业状态", "professions", /alchemy[\s\S]*artifact_crafting/u);
   await run(alice, "采集区域目录", "gather list", /qingluo_alchemy_fields[\s\S]*dawnleaf_patch/u);
   await run(alice, "生产委托目录", "orders list", /alchemy_daily_supply/u);
   await run(alice, "宗门公开目录", "se directory", /当前没有开放宗门/u);
   await run(alice, "战斗队伍状态", "pt status", /当前没有队伍/u);
   await run(alice, "团队秘境目录", "rd list", /four_arts_crucible[\s\S]*stormbreak_bastion/u);
+  await run(alice, "当前赛季规则", "ssn status", /巡天问衡[\s\S]*1200 分/u);
+  await run(alice, "赛季任务与首领", "赛季 任务", /终劫审衡化身/u);
   await run(alice, "多人世界目录", "mp list", /tide_dragon_world_boss[\s\S]*harbor_tide_evacuation/u);
   await run(alice, "世界观词表", "lore", /九州灵网/u);
 
@@ -273,7 +275,7 @@ try {
   const declinedDuelId = declinedDuel.match(/编号 ([0-9a-f-]{36})/iu)?.[1];
   assert.ok(declinedDuelId, "未解析到待拒绝切磋编号");
   await run(bob, "拒绝切磋", `duel decline ${declinedDuelId}`, /已拒绝挑战/u);
-  await run(alice, "论道资料", "rank", /1000 分/u);
+  await run(alice, "论道资料", "rank", /1200 分/u);
   const ranked = await run(alice, "发起论道排位", `challenge ${bobIdentity.publicId} ranked`, /论道排位/u);
   const rankedId = ranked.match(/编号 ([0-9a-f-]{36})/iu)?.[1];
   assert.ok(rankedId, "未解析到排位编号");

@@ -16,6 +16,7 @@ import type { AdminUser } from "../../src/infrastructure/database/models/V1Model
 import type { OperationsCalendarService } from "../../src/application/operations/OperationsCalendarService.js";
 import type { ContentReleaseService } from "../../src/application/operations/ContentReleaseService.js";
 import type { RiskControlService } from "../../src/application/operations/RiskControlService.js";
+import type { SeasonService } from "../../src/application/season/SeasonService.js";
 
 interface RequestOptions {
   method?: string;
@@ -41,6 +42,7 @@ interface Harness {
     operationsCalendar: Record<string, ReturnType<typeof vi.fn>>;
     contentRelease: Record<string, ReturnType<typeof vi.fn>>;
     riskControl: Record<string, ReturnType<typeof vi.fn>>;
+    seasons: Record<string, ReturnType<typeof vi.fn>>;
     database: Record<string, ReturnType<typeof vi.fn>>;
     logger: Record<string, ReturnType<typeof vi.fn>>;
   };
@@ -152,6 +154,14 @@ function harness(enabled = true, overrides: Partial<ApiConfig> = {}): Harness {
     resolveAppeal: vi.fn().mockResolvedValue(undefined),
     revokeCase: vi.fn().mockResolvedValue(undefined),
   };
+  const seasons = {
+    adminOverview: vi.fn().mockResolvedValue({ runtime: { currentSeasonId: "season-current" } }),
+    currentSeason: vi.fn().mockResolvedValue({ id: "season-current", name: "当季" }),
+    switchSeason: vi.fn().mockResolvedValue(jsonRecord({ id: "switch-1" })),
+    settleCurrent: vi.fn().mockResolvedValue(jsonRecord({ id: "settle-1" })),
+    rollback: vi.fn().mockResolvedValue(jsonRecord({ id: "rollback-1" })),
+    compensateRollback: vi.fn().mockResolvedValue(jsonRecord({ id: "compensate-1" })),
+  };
   const database = {
     transaction: vi.fn(async (work: (transaction: unknown) => Promise<unknown>) => work({ id: "tx" })),
   };
@@ -168,6 +178,7 @@ function harness(enabled = true, overrides: Partial<ApiConfig> = {}): Harness {
     operationsCalendar as unknown as OperationsCalendarService,
     contentRelease as unknown as ContentReleaseService,
     riskControl as unknown as RiskControlService,
+    seasons as unknown as SeasonService,
     database as unknown as Database,
     () => ({ websocket: 2, telnet: 1 }),
     logger as unknown as AppLogger,
@@ -218,6 +229,7 @@ function harness(enabled = true, overrides: Partial<ApiConfig> = {}): Harness {
       operationsCalendar,
       contentRelease,
       riskControl,
+      seasons,
       database,
       logger,
     },
@@ -345,6 +357,36 @@ describe("ApiGateway", () => {
         admin: [{ id: "admin-audit-1" }],
         commands: [{ id: "command-audit-1" }],
       });
+      expect((await test.request("/v1/admin/seasons", { token })).body)
+        .toMatchObject({ runtime: { currentSeasonId: "season-current" } });
+      expect((await test.request("/v1/admin/seasons/switch", {
+        method: "POST", token,
+        body: {
+          targetSeasonId: "season-next", confirmation: "season-next",
+          reason: "season rotation", requestId: "season-switch",
+        },
+      })).body).toHaveProperty("operation");
+      expect((await test.request("/v1/admin/seasons/settle", {
+        method: "POST", token,
+        body: {
+          confirmation: "season-current", reason: "season settlement",
+          requestId: "season-settle",
+        },
+      })).body).toHaveProperty("operation");
+      expect((await test.request("/v1/admin/seasons/rollback", {
+        method: "POST", token,
+        body: {
+          confirmation: "season-current", reason: "season rollback",
+          requestId: "season-rollback",
+        },
+      })).body).toHaveProperty("operation");
+      expect((await test.request("/v1/admin/seasons/compensate", {
+        method: "POST", token,
+        body: {
+          rollbackId: "rollback-1", confirmation: "rollback-1",
+          reason: "season compensation", requestId: "season-compensate",
+        },
+      })).body).toHaveProperty("operation");
 
       expect((await test.request("/v1/admin/content/packs", { token })).body).toHaveProperty("items");
       expect((await test.request("/v1/admin/content/preflight", {
@@ -503,6 +545,14 @@ describe("ApiGateway", () => {
         "rollout-promote",
       );
       expect(test.mocks.riskControl.applyCase).toHaveBeenCalledOnce();
+      expect(test.mocks.seasons.switchSeason).toHaveBeenCalledWith(
+        "season-next",
+        expect.objectContaining({ requestId: "season-switch" }),
+      );
+      expect(test.mocks.seasons.compensateRollback).toHaveBeenCalledWith(
+        "rollback-1",
+        expect.objectContaining({ requestId: "season-compensate" }),
+      );
       expect(test.mocks.database.transaction).toHaveBeenCalledTimes(2);
     } finally {
       await test.gateway.close();

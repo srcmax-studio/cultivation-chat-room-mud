@@ -78,6 +78,9 @@ try {
   verify("WebSocket 修炼状态", await web.command("cultivate"), /修为/u);
   verify("WebSocket 地图", await web.command("map"), /九州灵网地图/u);
   verify("WebSocket 排行榜", await web.command("leaderboard realm"), /凡躯/u);
+  verify("WebSocket 赛季状态", await web.command("season status"), /巡天问衡[\s\S]*1200 分/u);
+  verify("WebSocket 宗门契约", await web.command("sect directory"), /宗门|没有开放宗门/u);
+  verify("WebSocket 团队秘境契约", await web.command("raid list"), /dao_ruins_origin_furnace/u);
   verify("WebSocket 公司行业", await web.command("company industries"), /spirit_logistics/u);
   const websocketBalance = mundaneDisplay(await web.command("status"));
 
@@ -90,6 +93,9 @@ try {
   assert.equal(mundaneDisplay(telnetStatus), websocketBalance, "跨接入钱包余额不一致");
   verify("Telnet 签到幂等", await telnet.command("sign"), /今天已经签到过/u);
   verify("Telnet 背包一致", await telnet.command("inventory"), /云芽灵米饭/u);
+  verify("Telnet 赛季资料一致", await telnet.command("season status"), /巡天问衡[\s\S]*1200 分/u);
+  verify("Telnet 宗门契约一致", await telnet.command("sect directory"), /宗门|没有开放宗门/u);
+  verify("Telnet 团队秘境契约一致", await telnet.command("raid list"), /dao_ruins_origin_furnace/u);
   verify("Telnet 地图一致", await telnet.command("map"), /九州灵网地图/u);
   verify("Telnet NPC 与任务移动", await telnet.command("go north"), /九州灵网办事处/u);
   verify("Telnet NPC 对话", await telnet.command("talk registrar"), /登记员林姐[\s\S]*灵网安全训练/u);
@@ -119,6 +125,24 @@ try {
   const discordText = JSON.stringify(discordStatus);
   verify("Discord 内部命令读取同一钱包", discordText, /世俗货币[\s\S]*灵感/u);
   assert.equal(mundaneDisplay(discordText), websocketBalance, "Discord 钱包余额不一致");
+  const discordSeason = JSON.stringify(await internal("/v1/internal/discord/command", {
+    discordUserId,
+    command: "season status",
+    requestId: `contract-season-${suffix}`,
+  }));
+  verify("Discord 赛季资料一致", discordSeason, /巡天问衡[\s\S]*1200 分/u);
+  const discordSect = JSON.stringify(await internal("/v1/internal/discord/command", {
+    discordUserId,
+    command: "sect directory",
+    requestId: `contract-sect-${suffix}`,
+  }));
+  verify("Discord 宗门契约一致", discordSect, /宗门|没有开放宗门/u);
+  const discordRaid = JSON.stringify(await internal("/v1/internal/discord/command", {
+    discordUserId,
+    command: "raid list",
+    requestId: `contract-raid-${suffix}`,
+  }));
+  verify("Discord 团队秘境契约一致", discordRaid, /dao_ruins_origin_furnace/u);
   await internal("/v1/internal/discord/unbind", {
     discordUserId,
     requestId: `contract-unbind-${suffix}`,

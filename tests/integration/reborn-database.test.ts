@@ -13,6 +13,7 @@ import { CultivationService } from "../../src/application/cultivation/Cultivatio
 import { AcademyService } from "../../src/application/academy/AcademyService.js";
 import { QuestInstance } from "../../src/infrastructure/database/models/QuestInstance.js";
 import { CultivationRecord } from "../../src/infrastructure/database/models/CultivationRecord.js";
+import { RetreatInstance } from "../../src/infrastructure/database/models/RetreatInstance.js";
 import { CharacterCultivation } from "../../src/infrastructure/database/models/CharacterCultivation.js";
 import { TargetResolver } from "../../src/application/social/TargetResolver.js";
 import { SocialService } from "../../src/application/social/SocialService.js";
@@ -108,8 +109,15 @@ import {
 } from "../../src/domain/random/DeterministicRandom.js";
 import { RankedProfile } from "../../src/infrastructure/database/models/RankedProfile.js";
 import { ServerHistory } from "../../src/infrastructure/database/models/ServerHistory.js";
+import {
+  SeasonCompensation,
+  SeasonRuntimeState,
+  SeasonSettlement,
+  SeasonSwitchRecord,
+} from "../../src/infrastructure/database/models/V15Models.js";
 import { AdminAuthService } from "../../src/application/admin/AdminAuthService.js";
 import { AdminService } from "../../src/application/admin/AdminService.js";
+import { SeasonService } from "../../src/application/season/SeasonService.js";
 import { ModerationService } from "../../src/application/social/ModerationService.js";
 import { GroupResourceService } from "../../src/application/social/GroupResourceService.js";
 import { Account } from "../../src/infrastructure/database/models/Account.js";
@@ -161,6 +169,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
   let moderation: ModerationService;
   let groupResources: GroupResourceService;
   let admin: AdminService;
+  let seasons: SeasonService;
   let loot: LootService;
   let gathering: GatheringService;
   let productionOrders: ProductionOrderService;
@@ -243,6 +252,8 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     cultivation = new CultivationService(catalog, world, quests, equipment, caves);
     academy = new AcademyService(catalog);
     targets = new TargetResolver();
+    admin = new AdminService(database, ledger, targets);
+    seasons = new SeasonService(catalog, database, ledger, inventory, admin);
     social = new SocialService(targets);
     playerTransfer = new PlayerTransferService(ledger, targets);
     const live: LiveMessagePublisher = {
@@ -250,7 +261,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       publish: () => undefined,
     };
     chat = new ChatService(catalog, live, targets);
-    combat = new CombatService(catalog, targets, equipment);
+    combat = new CombatService(catalog, targets, equipment, seasons);
     expedition = new ExpeditionService(catalog, inventory, combat);
     company = new CompanyService(catalog, ledger, targets);
     progression = new ProgressionService(catalog, ledger, inventory);
@@ -274,11 +285,14 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     tribulation = new TribulationService(catalog, inventory);
     moderation = new ModerationService(targets);
     groupResources = new GroupResourceService(catalog, inventory, ledger);
-    admin = new AdminService(database, ledger, targets);
   });
 
   beforeEach(async () => {
     const tables = [
+      "season_compensations",
+      "season_settlements",
+      "season_runtime_states",
+      "season_switches",
       "multiplayer_world_actions",
       "multiplayer_world_participants",
       "multiplayer_world_instances",
@@ -3458,7 +3472,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     await RankedProfile.bulkCreate([
       {
         characterId: first.character.id,
-        seasonId: "v1_opening_season",
+        seasonId: "v15_celestial_ladder",
         points: 1200,
         wins: 5,
         losses: 1,
@@ -3466,7 +3480,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       },
       {
         characterId: second.character.id,
-        seasonId: "v1_opening_season",
+        seasonId: "v15_celestial_ladder",
         points: 1100,
         wins: 3,
         losses: 2,
@@ -4280,28 +4294,693 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     expect(caveEntries.reduce((total, entry) => total + BigInt(entry.amount), 0n)).toBe(0n);
   });
 
-  it("当前赛季变化时排位资料按内容规则重置", async () => {
+  it("赛季切换、历史结算、回滚和补偿保持资料与奖励幂等", async () => {
     const registered = await authentication.register("season_player", "赛季修士");
+    const unplaced = await authentication.register("season_unplaced", "未定级修士");
     const initial = await database.transaction(transaction =>
       combat.profile(registered.character.id, transaction),
     );
-    expect(initial.seasonId).toBe("v1_opening_season");
-    initial.seasonId = "retired_season";
-    initial.points = 1777;
-    initial.wins = 9;
-    initial.losses = 4;
+    expect(initial.seasonId).toBe("v15_celestial_ladder");
+    initial.points = 1500;
+    initial.wins = 8;
+    initial.losses = 3;
+    initial.placementMatches = 5;
+    initial.lastMatchAt = new Date();
     await initial.save();
-    const reset = await database.transaction(transaction =>
+    await database.transaction(transaction =>
+      combat.profile(unplaced.character.id, transaction),
+    );
+
+    const operator = await AdminUser.create({
+      username: "season_governor",
+      passwordHash: "test-only-hash",
+      role: "ADMIN",
+      active: true,
+      lastLoginAt: null,
+    });
+    const switched = await seasons.switchSeason("v1_opening_season", {
+      operator,
+      reason: "integration season switch",
+      requestId: "season-switch-history",
+    });
+    expect(switched.settledCount).toBe(2);
+    expect((await SeasonSettlement.findOne({
+      where: { seasonId: "v15_celestial_ladder", characterId: registered.character.id },
+    }))?.toJSON()).toMatchObject({
+      finalPoints: 1500,
+      finalWins: 8,
+      finalRank: 1,
+      rewardTierId: "celestial_constellation_reward",
+    });
+    expect((await ledger.getCharacterWallet(
+      registered.character.id,
+      "NETWORK_CREDIT",
+    ))?.balance).toBe("1000");
+
+    const inherited = await database.transaction(transaction =>
       combat.profile(registered.character.id, transaction),
     );
-    expect(reset).toMatchObject({
+    expect(inherited).toMatchObject({
       seasonId: "v1_opening_season",
-      points: 1000,
+      points: 1125,
       wins: 0,
       losses: 0,
     });
-    expect(await RankedProfile.count({ where: { seasonId: "retired_season" } })).toBe(0);
-    expect(await combat.rank(registered.character.id)).toContain("灵网初启");
+    inherited.placementMatches = 1;
+    inherited.lastMatchAt = new Date();
+    await inherited.save();
+    expect((await seasons.switchSeason("v1_opening_season", {
+      operator,
+      reason: "integration season switch",
+      requestId: "season-switch-history",
+    })).id).toBe(switched.id);
+
+    const rolledBack = await seasons.rollback({
+      operator,
+      reason: "integration season rollback",
+      requestId: "season-rollback-history",
+    });
+    expect(rolledBack.compensatedCount).toBe(1);
+    expect((await seasons.rollback({
+      operator,
+      reason: "integration season rollback",
+      requestId: "season-rollback-history",
+    })).id).toBe(rolledBack.id);
+    const compensationRetry = await seasons.compensateRollback(rolledBack.id, {
+      operator,
+      reason: "integration season compensation retry",
+      requestId: "season-compensation-retry",
+    });
+    expect(compensationRetry.compensatedCount).toBe(0);
+    expect((await seasons.compensateRollback(rolledBack.id, {
+      operator,
+      reason: "integration season compensation retry",
+      requestId: "season-compensation-retry",
+    })).id).toBe(compensationRetry.id);
+    await expect(seasons.compensateRollback("missing-rollback", {
+      operator,
+      reason: "integration missing rollback",
+      requestId: "season-compensation-missing",
+    })).rejects.toMatchObject({ code: "SEASON_ROLLBACK_NOT_FOUND" });
+    expect((await SeasonRuntimeState.findByPk("primary"))?.currentSeasonId)
+      .toBe("v15_celestial_ladder");
+    expect(await RankedProfile.count({ where: { characterId: registered.character.id } })).toBe(2);
+    expect((await database.transaction(transaction =>
+      combat.profile(registered.character.id, transaction),
+    )).points).toBe(1500);
+    expect(await SeasonSettlement.count()).toBe(2);
+    expect(await SeasonCompensation.count()).toBe(1);
+    expect(await SeasonSwitchRecord.count()).toBe(3);
+    expect((await ledger.getCharacterWallet(
+      registered.character.id,
+      "NETWORK_CREDIT",
+    ))?.balance).toBe("1100");
+    expect((await seasons.leaderboard("v15_celestial_ladder"))[0]).toMatchObject({
+      points: 1500,
+      settled: true,
+    });
+    expect(await seasons.historyLines(registered.character.id))
+      .toContainEqual(expect.stringContaining("[当前] 巡天问衡"));
+    const seasonTransactions = await LedgerTransaction.findAll({
+      where: { reason: "SEASON_REWARD" },
+    });
+    const seasonEntries = await LedgerEntry.findAll({
+      where: { transactionId: seasonTransactions.map(row => row.id) },
+    });
+    expect(seasonEntries.reduce((sum, row) => sum + BigInt(row.amount), 0n)).toBe(0n);
+  });
+
+  it("v1.5 首次运行从既有历史资料初始化上一赛季并应用继承", async () => {
+    const registered = await authentication.register("season_upgrade", "继承修士");
+    await RankedProfile.create({
+      characterId: registered.character.id,
+      seasonId: "v1_opening_season",
+      points: 1600,
+      wins: 12,
+      losses: 4,
+      tactic: "DEFENSIVE",
+    });
+
+    await seasons.initialize();
+
+    expect(await SeasonRuntimeState.findByPk("primary")).toMatchObject({
+      currentSeasonId: "v15_celestial_ladder",
+      previousSeasonId: "v1_opening_season",
+      revision: 1,
+    });
+    expect(await database.transaction(transaction =>
+      seasons.profile(registered.character.id, transaction),
+    )).toMatchObject({
+      seasonId: "v15_celestial_ladder",
+      points: 1320,
+      wins: 0,
+      losses: 0,
+      tactic: "DEFENSIVE",
+      inheritedFromSeasonId: "v1_opening_season",
+    });
+    expect(await RankedProfile.findOne({
+      where: {
+        characterId: registered.character.id,
+        seasonId: "v1_opening_season",
+      },
+    })).toMatchObject({ points: 1600, wins: 12, losses: 4 });
+  });
+
+  it("赛季定级、段位和数据库时间衰减按内容规则执行", async () => {
+    const left = await authentication.register("season_decay_left", "衰减甲");
+    const right = await authentication.register("season_decay_right", "衰减乙");
+    const profile = await database.transaction(transaction =>
+      seasons.profile(left.character.id, transaction),
+    );
+    const twentyDaysAgo = new Date(Date.now() - 20 * 24 * 60 * 60_000);
+    profile.points = 1600;
+    profile.lastMatchAt = twentyDaysAgo;
+    profile.lastDecayAt = twentyDaysAgo;
+    await profile.save();
+    const decayed = await database.transaction(transaction =>
+      seasons.profile(left.character.id, transaction),
+    );
+    expect(decayed.points).toBe(1575);
+    expect(decayed.divisionId).toBe("celestial_constellation");
+    expect((await database.transaction(transaction =>
+      seasons.profile(left.character.id, transaction),
+    )).points).toBe(1575);
+
+    await database.transaction(transaction =>
+      seasons.recordRankedMatch(
+        left.character.id,
+        right.character.id,
+        left.character.id,
+        transaction,
+      ),
+    );
+    const [leftAfter, rightAfter] = await Promise.all([
+      RankedProfile.findOne({
+        where: { characterId: left.character.id, seasonId: "v15_celestial_ladder" },
+      }),
+      RankedProfile.findOne({
+        where: { characterId: right.character.id, seasonId: "v15_celestial_ladder" },
+      }),
+    ]);
+    expect(leftAfter).toMatchObject({ points: 1620, wins: 1, placementMatches: 1 });
+    expect(rightAfter).toMatchObject({ points: 1188, losses: 1, placementMatches: 1 });
+    rightAfter!.lastMatchAt = twentyDaysAgo;
+    rightAfter!.lastDecayAt = twentyDaysAgo;
+    await rightAfter!.save();
+    expect((await database.transaction(transaction =>
+      seasons.profile(right.character.id, transaction),
+    )).points).toBe(1188);
+    await expect(database.transaction(transaction =>
+      seasons.recordRankedMatch(
+        left.character.id,
+        right.character.id,
+        "not-a-participant",
+        transaction,
+      ),
+    )).rejects.toMatchObject({ code: "RANKED_WINNER_INVALID" });
+    leftAfter!.placementMatches = 5;
+    rightAfter!.placementMatches = 5;
+    await Promise.all([leftAfter!.save(), rightAfter!.save()]);
+    await database.transaction(transaction =>
+      seasons.recordRankedMatch(
+        left.character.id,
+        right.character.id,
+        right.character.id,
+        transaction,
+      ),
+    );
+    expect(await RankedProfile.findOne({
+      where: { characterId: right.character.id, seasonId: "v15_celestial_ladder" },
+    })).toMatchObject({ points: 1218, wins: 1, placementMatches: 5 });
+    expect((await seasons.status(left.character.id)).join(" ")).toContain("定级 5/5");
+    expect((await seasons.taskLines()).join(" ")).toContain("终劫审衡化身");
+  });
+
+  it("兼容赛季缺省规则及管理错误路径保持安全可读", async () => {
+    const basicCatalog = new ContentCatalog({
+      schemaVersion: 1,
+      defaultRoomId: catalog.defaultRoomId,
+      items: [...catalog.items],
+      rooms: [...catalog.rooms],
+      realms: [...catalog.realms],
+      techniques: [...catalog.techniques],
+      martialArts: [...catalog.martialArts],
+      enemies: [...catalog.enemies],
+      expeditions: [...catalog.expeditions],
+      companyIndustries: [...catalog.companyIndustries],
+      legacyAliases: [...catalog.legacyAliases],
+      breakthroughEvents: [...catalog.breakthroughEvents],
+      glossary: [...catalog.glossary],
+      quests: [...catalog.quests],
+      academyCourses: [...catalog.academyCourses],
+      seasons: [
+        {
+          id: "basic_current",
+          name: "兼容当季",
+          current: true,
+          startingPoints: 900,
+          winPoints: 20,
+          lossPoints: 10,
+          rewardTiers: [{
+            id: "basic_unique_reward",
+            name: "兼容留念",
+            minimumPoints: 0,
+            rewards: {
+              items: [{ itemId: "prototype_spirit_terminal", quantity: 1 }],
+            },
+          }],
+          description: "仅含旧版基础积分字段。",
+        },
+        {
+          id: "basic_history",
+          name: "兼容历史季",
+          current: false,
+          startingPoints: 700,
+          winPoints: 15,
+          lossPoints: 8,
+          description: "用于验证缺省规则。",
+        },
+      ],
+    });
+    const basicSeasons = new SeasonService(
+      basicCatalog,
+      database,
+      ledger,
+      new InventoryService(basicCatalog),
+      admin,
+    );
+    await basicSeasons.initialize();
+    const left = await authentication.register("basic_season_left", "兼容季甲");
+    const right = await authentication.register("basic_season_right", "兼容季乙");
+    await Promise.all([
+      database.transaction(transaction => basicSeasons.profile(left.character.id, transaction)),
+      database.transaction(transaction => basicSeasons.profile(right.character.id, transaction)),
+    ]);
+    expect((await basicSeasons.status(left.character.id)).join(" ")).toMatch(
+      /历史兼容赛季未记录固定周期[\s\S]*无定级阶段[\s\S]*段位 未定/u,
+    );
+    expect(await basicSeasons.taskLines()).toEqual([
+      "赛季任务：无",
+      "赛季世界事件：无",
+      "赛季首领：无",
+    ]);
+    expect((await basicSeasons.leaderboard())[0]).toMatchObject({
+      points: 900,
+      settled: false,
+    });
+    expect(await basicSeasons.adminOverview()).toMatchObject({
+      settlements: 0,
+      compensations: 0,
+    });
+
+    const operator = await AdminUser.create({
+      username: "basic_season_admin",
+      passwordHash: "test-only-hash",
+      role: "ADMIN",
+      active: true,
+      lastLoginAt: null,
+    });
+    await expect(basicSeasons.rollback({
+      operator,
+      reason: "missing previous season",
+      requestId: "basic-rollback-missing",
+    })).rejects.toMatchObject({ code: "SEASON_ROLLBACK_UNAVAILABLE" });
+    await expect(basicSeasons.switchSeason("basic_current", {
+      operator,
+      reason: "already current season",
+      requestId: "basic-switch-current",
+    })).rejects.toMatchObject({ code: "SEASON_ALREADY_CURRENT" });
+    await expect(basicSeasons.switchSeason("missing-season", {
+      operator,
+      reason: "missing target season",
+      requestId: "basic-switch-missing",
+    })).rejects.toMatchObject({ code: "SEASON_NOT_FOUND" });
+    await expect(basicSeasons.switchSeason("basic_history", {
+      operator,
+      reason: "x",
+      requestId: "basic-short-reason",
+    })).rejects.toMatchObject({ code: "ADMIN_REASON_REQUIRED" });
+    await expect(basicSeasons.switchSeason("basic_history", {
+      operator,
+      reason: "invalid request identifier",
+      requestId: "x".repeat(65),
+    })).rejects.toMatchObject({ code: "REQUEST_ID_INVALID" });
+
+    const settlement = await basicSeasons.settleCurrent({
+      operator,
+      reason: "settle compatibility season",
+      requestId: "basic-settle",
+    });
+    expect(settlement.settledCount).toBe(2);
+    expect(await ItemInstance.count({
+      where: { characterId: [left.character.id, right.character.id], itemId: "prototype_spirit_terminal" },
+    })).toBe(2);
+    expect((await basicSeasons.settleCurrent({
+      operator,
+      reason: "settle compatibility season",
+      requestId: "basic-settle",
+    })).id).toBe(settlement.id);
+    expect((await basicSeasons.settleCurrent({
+      operator,
+      reason: "repeat settled season safely",
+      requestId: "basic-settle-again",
+    })).settledCount).toBe(0);
+    const lateLeft = await authentication.register("basic_season_late_left", "结算后甲");
+    const lateRight = await authentication.register("basic_season_late_right", "结算后乙");
+    await Promise.all([
+      database.transaction(transaction => basicSeasons.profile(lateLeft.character.id, transaction)),
+      database.transaction(transaction => basicSeasons.profile(lateRight.character.id, transaction)),
+    ]);
+    await expect(database.transaction(transaction => basicSeasons.recordRankedMatch(
+      lateLeft.character.id,
+      lateRight.character.id,
+      lateLeft.character.id,
+      transaction,
+    ))).rejects.toMatchObject({ code: "SEASON_ALREADY_SETTLED" });
+    expect((await basicSeasons.leaderboard("basic_current"))[0]).toMatchObject({
+      settled: true,
+    });
+    expect(await SeasonSettlement.findOne({
+      where: { seasonId: "basic_current", characterId: left.character.id },
+    })).toMatchObject({ rewardTierId: "basic_unique_reward", divisionId: null });
+    await expect(database.transaction(transaction => basicSeasons.recordRankedMatch(
+      left.character.id,
+      right.character.id,
+      null,
+      transaction,
+    ))).rejects.toMatchObject({ code: "SEASON_ALREADY_SETTLED" });
+    await expect(basicSeasons.switchSeason("basic_history", {
+      operator,
+      reason: "idempotency conflict",
+      requestId: "basic-settle",
+    })).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+    await expect(basicSeasons.rollback({
+      operator,
+      reason: "rollback idempotency conflict",
+      requestId: "basic-settle",
+    })).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+
+    await basicSeasons.switchSeason("basic_history", {
+      operator,
+      reason: "switch to compatibility history",
+      requestId: "basic-switch-history",
+    });
+    await Promise.all([
+      database.transaction(transaction => basicSeasons.profile(left.character.id, transaction)),
+      database.transaction(transaction => basicSeasons.profile(right.character.id, transaction)),
+    ]);
+    expect((await basicSeasons.status(left.character.id)).join(" ")).toContain(
+      "继承自 basic_current",
+    );
+    await expect(basicSeasons.leaderboard("missing-season"))
+      .rejects.toMatchObject({ code: "SEASON_NOT_FOUND" });
+    await database.transaction(transaction => basicSeasons.recordRankedMatch(
+      left.character.id,
+      right.character.id,
+      null,
+      transaction,
+    ));
+    const rollback = await basicSeasons.rollback({
+      operator,
+      reason: "rollback season without compensation",
+      requestId: "basic-rollback",
+    });
+    expect(rollback.compensatedCount).toBe(0);
+    expect((await basicSeasons.prometheusLines()).join("\n")).toMatch(
+      /mud_season_info[\s\S]*mud_season_settlements_total/u,
+    );
+    expect(((await basicSeasons.adminOverview()).operations as unknown[]).length)
+      .toBeGreaterThan(0);
+    expect(await basicSeasons.historyLines(left.character.id))
+      .toContainEqual(expect.stringContaining("奖励档 basic_unique_reward"));
+
+    const noSeasonCatalog = new ContentCatalog({
+      schemaVersion: 1,
+      defaultRoomId: basicCatalog.defaultRoomId,
+      items: [...basicCatalog.items],
+      rooms: [...basicCatalog.rooms],
+      realms: [...basicCatalog.realms],
+      techniques: [...basicCatalog.techniques],
+      martialArts: [...basicCatalog.martialArts],
+      enemies: [...basicCatalog.enemies],
+      expeditions: [...basicCatalog.expeditions],
+      companyIndustries: [...basicCatalog.companyIndustries],
+      legacyAliases: [...basicCatalog.legacyAliases],
+      breakthroughEvents: [...basicCatalog.breakthroughEvents],
+      glossary: [...basicCatalog.glossary],
+      quests: [...basicCatalog.quests],
+      academyCourses: [...basicCatalog.academyCourses],
+      seasons: [],
+    });
+    const unconfigured = new SeasonService(
+      noSeasonCatalog,
+      database,
+      ledger,
+      new InventoryService(noSeasonCatalog),
+      admin,
+    );
+    await expect(unconfigured.currentSeason()).rejects.toMatchObject({
+      code: "SEASON_NOT_CONFIGURED",
+    });
+  });
+
+  it("修炼、武技、突破和闭关覆盖权限前置与状态边界", async () => {
+    const registered = await authentication.register("cultivation_edges", "边界修士");
+    const characterId = registered.character.id;
+    const plainCultivation = new CultivationService(catalog, world, quests);
+    expect((await cultivation.status(characterId)).join(" ")).toContain("主修：未定");
+    expect((await cultivation.techniques(characterId)).join(" ")).toMatch(/主动术法[\s\S]*被动能力/u);
+    expect((await cultivation.martialArts(characterId)).join(" ")).toMatch(/前置功法未习得[\s\S]*需筑台/u);
+
+    await expect(database.transaction(transaction => cultivation.learnMartialArt(
+      characterId,
+      "missing-art",
+      transaction,
+    ))).rejects.toMatchObject({ code: "MARTIAL_ART_NOT_FOUND" });
+    await expect(database.transaction(transaction => cultivation.learnMartialArt(
+      characterId,
+      "star_guard",
+      transaction,
+    ))).rejects.toMatchObject({ code: "REALM_TOO_LOW" });
+    await expect(database.transaction(transaction => cultivation.learnMartialArt(
+      characterId,
+      "finger_spark",
+      transaction,
+    ))).rejects.toMatchObject({ code: "TECHNIQUE_REQUIRED" });
+    expect(await database.transaction(transaction => cultivation.learnMartialArt(
+      characterId,
+      "falling_leaf_step",
+      transaction,
+    ))).toContain("已习得");
+    expect(await database.transaction(transaction => cultivation.learnMartialArt(
+      characterId,
+      "falling_leaf_step",
+      transaction,
+    ))).toContain("已研习");
+    await expect(database.transaction(transaction => cultivation.setMartialArt(
+      characterId,
+      "missing-art",
+      transaction,
+    ))).rejects.toMatchObject({ code: "MARTIAL_ART_NOT_FOUND" });
+    await expect(database.transaction(transaction => cultivation.setMartialArt(
+      characterId,
+      "traffic_sword_step",
+      transaction,
+    ))).rejects.toMatchObject({ code: "MARTIAL_ART_NOT_LEARNED" });
+
+    await expect(database.transaction(transaction => cultivation.practice(
+      characterId,
+      "missing-technique",
+      transaction,
+    ))).rejects.toMatchObject({ code: "TECHNIQUE_NOT_FOUND" });
+    await expect(database.transaction(transaction => cultivation.practice(
+      characterId,
+      "void_star_sutra",
+      transaction,
+    ))).rejects.toMatchObject({ code: "REALM_TOO_LOW" });
+    expect(await database.transaction(transaction => cultivation.practice(
+      characterId,
+      "thunder_focus_art",
+      transaction,
+    ))).toContain("ability use");
+    expect(await database.transaction(transaction => cultivation.practice(
+      characterId,
+      "sword_heart_clarity",
+      transaction,
+    ))).toContain("被动战斗加成");
+    await expect(database.transaction(transaction => plainCultivation.meditate(
+      characterId,
+      5,
+      transaction,
+    ))).rejects.toMatchObject({ code: "TECHNIQUE_REQUIRED" });
+    for (const minutes of [0, 31, 1.5]) {
+      await expect(database.transaction(transaction => plainCultivation.meditate(
+        characterId,
+        minutes,
+        transaction,
+      ))).rejects.toMatchObject({ code: "INVALID_DURATION" });
+    }
+    await database.transaction(transaction => cultivation.practice(
+      characterId,
+      "basic_breathing",
+      transaction,
+    ));
+    expect(await database.transaction(transaction => cultivation.learnMartialArt(
+      characterId,
+      "finger_spark",
+      transaction,
+    ))).not.toContain("当前为主武技");
+    expect(await database.transaction(transaction => cultivation.setMartialArt(
+      characterId,
+      "finger_spark",
+      transaction,
+    ))).toContain("设为主武技");
+
+    await Character.update({ energy: 0 }, { where: { id: characterId } });
+    await expect(database.transaction(transaction => plainCultivation.meditate(
+      characterId,
+      5,
+      transaction,
+    ))).rejects.toMatchObject({ code: "ENERGY_LOW" });
+    await Character.update({ energy: 200 }, { where: { id: characterId } });
+    await database.transaction(transaction => cultivation.practice(
+      characterId,
+      "commuter_body_art",
+      transaction,
+    ));
+    await database.transaction(transaction => plainCultivation.meditate(
+      characterId,
+      10,
+      transaction,
+    ));
+    await database.transaction(transaction => cultivation.practice(
+      characterId,
+      "urban_sword_breath",
+      transaction,
+    ));
+    await database.transaction(transaction => plainCultivation.meditate(
+      characterId,
+      20,
+      transaction,
+    ));
+    expect(await CharacterCultivation.findByPk(characterId)).toMatchObject({
+      activeTechniqueId: "urban_sword_breath",
+      body: expect.any(Number),
+      mind: expect.any(Number),
+    });
+
+    const state = await CharacterCultivation.findByPk(characterId);
+    state!.realmId = "true_immortal";
+    await state!.save();
+    await expect(database.transaction(transaction => cultivation.prepareBreakthrough(
+      characterId,
+      transaction,
+    ))).rejects.toMatchObject({ code: "NO_NEXT_REALM" });
+    state!.realmId = "mortal";
+    state!.cultivation = "100000";
+    state!.mind = 1000;
+    state!.body = 1000;
+    await state!.save();
+    await database.transaction(transaction => cultivation.prepareBreakthrough(
+      characterId,
+      transaction,
+    ));
+    await expect(database.transaction(transaction => cultivation.prepareBreakthrough(
+      characterId,
+      transaction,
+    ))).rejects.toMatchObject({ code: "BREAKTHROUGH_EXISTS" });
+    state!.realmId = "breath";
+    await state!.save();
+    await expect(database.transaction(transaction => cultivation.startBreakthrough(
+      characterId,
+      transaction,
+    ))).rejects.toMatchObject({ code: "BREAKTHROUGH_STALE" });
+    state!.realmId = "mortal";
+    await state!.save();
+    await database.transaction(transaction => cultivation.startBreakthrough(
+      characterId,
+      transaction,
+    ));
+    await expect(database.transaction(transaction => cultivation.startBreakthrough(
+      characterId,
+      transaction,
+    ))).rejects.toMatchObject({ code: "BREAKTHROUGH_NOT_PREPARED" });
+
+    const retreatPlayer = await authentication.register("retreat_edges", "闭关边界");
+    expect(await cultivation.retreatStatus(retreatPlayer.character.id)).toBe("当前没有进行中的闭关。");
+    await expect(database.transaction(transaction => plainCultivation.startRetreat(
+      retreatPlayer.character.id,
+      transaction,
+    ))).rejects.toMatchObject({ code: "TECHNIQUE_REQUIRED" });
+    await database.transaction(transaction => plainCultivation.practice(
+      retreatPlayer.character.id,
+      "basic_breathing",
+      transaction,
+    ));
+    await database.transaction(transaction => plainCultivation.startRetreat(
+      retreatPlayer.character.id,
+      transaction,
+    ));
+    await expect(database.transaction(transaction => plainCultivation.startRetreat(
+      retreatPlayer.character.id,
+      transaction,
+    ))).rejects.toMatchObject({ code: "RETREAT_ACTIVE" });
+    const retreat = await RetreatInstance.findOne({
+      where: { characterId: retreatPlayer.character.id, status: "ACTIVE" },
+    });
+    retreat!.techniqueId = "removed_technique";
+    await retreat!.save();
+    expect(await plainCultivation.retreatStatus(retreatPlayer.character.id)).toContain("removed_technique");
+    await database.transaction(transaction => plainCultivation.stopRetreat(
+      retreatPlayer.character.id,
+      transaction,
+    ));
+    await expect(database.transaction(transaction => plainCultivation.stopRetreat(
+      retreatPlayer.character.id,
+      transaction,
+    ))).rejects.toMatchObject({ code: "RETREAT_NOT_ACTIVE" });
+  });
+
+  it("书院入学、课程和体力边界均返回稳定领域错误", async () => {
+    const student = await authentication.register("academy_edges", "书院边界");
+    const outsider = await authentication.register("academy_outsider", "未入学者");
+    expect(await academy.status(student.character.id)).toContain("尚未入学");
+    await expect(database.transaction(transaction => academy.study(
+      outsider.character.id,
+      "cultivation_safety",
+      transaction,
+    ))).rejects.toMatchObject({ code: "ACADEMY_NOT_ENROLLED" });
+    await expect(database.transaction(transaction => academy.study(
+      student.character.id,
+      "missing-course",
+      transaction,
+    ))).rejects.toMatchObject({ code: "COURSE_NOT_FOUND" });
+    expect(await database.transaction(transaction => academy.enroll(
+      student.character.id,
+      transaction,
+    ))).toContain("已注册");
+    expect(await academy.status(student.character.id)).toContain("无");
+    expect(await database.transaction(transaction => academy.enroll(
+      student.character.id,
+      transaction,
+    ))).toContain("已经拥有");
+    await Character.update({ energy: 0 }, { where: { id: student.character.id } });
+    await expect(database.transaction(transaction => academy.study(
+      student.character.id,
+      "cultivation_safety",
+      transaction,
+    ))).rejects.toMatchObject({ code: "ENERGY_LOW" });
+    await Character.update({ energy: 200 }, { where: { id: student.character.id } });
+    await database.transaction(transaction => academy.study(
+      student.character.id,
+      "cultivation_safety",
+      transaction,
+    ));
+    await expect(database.transaction(transaction => academy.study(
+      student.character.id,
+      "cultivation_safety",
+      transaction,
+    ))).rejects.toMatchObject({ code: "COURSE_COMPLETED" });
   });
 
   it("内容包启停失败时保留旧目录并回滚安装状态", async () => {

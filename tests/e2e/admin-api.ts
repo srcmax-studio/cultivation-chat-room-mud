@@ -292,6 +292,51 @@ await request(`/v1/admin/operations/rollouts/${rolloutId}/rollback`, {
 });
 pass("内容预演库、稳定账号灰度、观测配置与回滚");
 
+const seasonsBefore = await request("/v1/admin/seasons");
+assert.equal(
+  (seasonsBefore.body.runtime as Record<string, unknown>).currentSeasonId,
+  "v15_celestial_ladder",
+);
+const seasonSwitchRequestId = `season-switch-${Date.now()}`;
+const seasonSwitch = await request("/v1/admin/seasons/switch", {
+  method: "POST",
+  body: JSON.stringify({
+    targetSeasonId: "v1_opening_season",
+    confirmation: "v1_opening_season",
+    reason: "端到端赛季结算切换",
+    requestId: seasonSwitchRequestId,
+  }),
+});
+const seasonSwitchOperation = seasonSwitch.body.operation as Record<string, unknown>;
+assert.ok(Number(seasonSwitchOperation.settledCount) >= 1);
+const seasonSwitchRetry = await request("/v1/admin/seasons/switch", {
+  method: "POST",
+  body: JSON.stringify({
+    targetSeasonId: "v1_opening_season",
+    confirmation: "v1_opening_season",
+    reason: "端到端赛季结算切换",
+    requestId: seasonSwitchRequestId,
+  }),
+});
+assert.equal(
+  (seasonSwitchRetry.body.operation as Record<string, unknown>).id,
+  seasonSwitchOperation.id,
+);
+await request("/v1/admin/seasons/rollback", {
+  method: "POST",
+  body: JSON.stringify({
+    confirmation: "v1_opening_season",
+    reason: "端到端赛季回滚恢复",
+    requestId: `season-rollback-${Date.now()}`,
+  }),
+});
+const seasonsAfter = await request("/v1/admin/seasons");
+assert.equal(
+  (seasonsAfter.body.runtime as Record<string, unknown>).currentSeasonId,
+  "v15_celestial_ladder",
+);
+pass("赛季结算、幂等切换、历史留存与原子回滚");
+
 const riskDashboard = await request("/v1/admin/risk/dashboard");
 assert.ok(Array.isArray((riskDashboard.body.economy as Record<string, unknown>).currencies));
 await request("/v1/admin/risk/scan", {

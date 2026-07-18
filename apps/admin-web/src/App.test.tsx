@@ -6,6 +6,7 @@ import {
   ContentPacks,
   RiskWorkspace,
   RolloutWorkspace,
+  SeasonWorkspace,
 } from "./App.js";
 
 describe("admin high-risk confirmation", () => {
@@ -94,5 +95,28 @@ describe("admin high-risk confirmation", () => {
       action: "WARNING",
       durationMinutes: 0,
     }));
+  });
+
+  it("requires explicit season switch and exposes rollback compensation", () => {
+    const action = vi.fn();
+    render(<SeasonWorkspace
+      data={{
+        runtime: {
+          currentSeasonId: "season-current",
+          previousSeasonId: "season-old",
+          revision: 3,
+        },
+        definitions: [
+          { id: "season-current", name: "当季", current: true, startingPoints: 1200, winPoints: 30, lossPoints: 20, placement: { matches: 5 }, divisions: [], questIds: [], worldBossIds: [] },
+          { id: "season-next", name: "下季", current: false, startingPoints: 1200, winPoints: 30, lossPoints: 20, placement: { matches: 5 }, divisions: [], questIds: [], worldBossIds: [] },
+        ],
+        operations: [{ id: "rollback-1", action: "ROLLBACK", fromSeasonId: "season-next", toSeasonId: "season-current", settledCount: 0, compensatedCount: 1, createdAt: "2030-01-01T00:00:00.000Z" }],
+      }}
+      action={action}
+    />);
+    fireEvent.click(screen.getByRole("button", { name: /切换/u }));
+    expect(action).toHaveBeenCalledWith("switch", "season-next");
+    fireEvent.click(screen.getByRole("button", { name: /补发补偿/u }));
+    expect(action).toHaveBeenCalledWith("compensate", "rollback-1");
   });
 });
