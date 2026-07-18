@@ -89,6 +89,14 @@ function harness(enabled = true, overrides: Partial<ApiConfig> = {}): Harness {
   };
   const content = {
     list: vi.fn().mockResolvedValue([{ packId: "core" }]),
+    preflight: vi.fn().mockResolvedValue({
+      valid: true,
+      pack: { packId: "extra-pack" },
+      impact: { items: { before: 10, after: 11, delta: 1 } },
+      diagnostics: [],
+      loadOrder: ["core", "extra-pack"],
+      loadMetrics: { durationMs: 1, packCount: 2, definitionCount: 100 },
+    }),
     upload: vi.fn().mockResolvedValue({
       packId: "extra-pack",
       version: "1.0.0",
@@ -281,6 +289,10 @@ describe("ApiGateway", () => {
       });
 
       expect((await test.request("/v1/admin/content/packs", { token })).body).toHaveProperty("items");
+      expect((await test.request("/v1/admin/content/preflight", {
+        method: "POST", token,
+        body: { pack: { packId: "extra-pack" } },
+      })).body).toMatchObject({ valid: true });
       expect((await test.request("/v1/admin/content/upload", {
         method: "POST", token,
         body: { pack: { packId: "extra-pack" }, reason: "install", requestId: "upload-request" },

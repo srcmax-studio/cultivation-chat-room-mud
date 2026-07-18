@@ -296,6 +296,12 @@ export class ApiGateway implements AccessGateway {
       this.json(response, 200, { items: await this.content.list() });
       return;
     }
+    if (request.method === "POST" && url.pathname === "/v1/admin/content/preflight") {
+      this.adminAuth.requireRole(user, "OPERATOR");
+      const body = await this.body(request);
+      this.json(response, 200, await this.content.preflight(body.pack) as unknown as Json);
+      return;
+    }
     if (request.method === "POST" && url.pathname === "/v1/admin/content/upload") {
       this.adminAuth.requireRole(user, "ADMIN");
       const body = await this.body(request);

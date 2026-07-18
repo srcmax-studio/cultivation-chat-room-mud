@@ -100,11 +100,12 @@ export class ContentComposer {
     const data = clone(base);
     const loadedPacks: LoadedContentPack[] = [];
     const packIds = new Set<string>();
+    const professionExtensionIds = new Set<string>();
 
     for (const pack of packs) {
-      if (pack.schemaVersion !== 1 || !pack.packId || !pack.name) {
+      if (![1, 2].includes(pack.schemaVersion) || !pack.packId || !pack.name) {
         throw new ContentValidationError([
-          "内容包必须提供 schemaVersion=1、packId 和 name。",
+          "内容包必须提供 schemaVersion=1 或 2、packId 和 name。",
         ]);
       }
       const normalizedPackId = normalizedId(pack.packId);
@@ -195,6 +196,15 @@ export class ContentComposer {
         "localizations",
         "caveDwellings",
         "seasons",
+        "gatheringZones",
+        "alchemyProperties",
+        "affixPools",
+        "formations",
+        "dailyCommissions",
+        "productionOrders",
+        "materialSources",
+        "shopEconomies",
+        "equipmentSets",
       ] as const) {
         const target = (data[section] ??= []);
         appendDefinitions(
@@ -242,8 +252,27 @@ export class ContentComposer {
           objects: extension.objects ?? [],
         });
       }
+      for (const extension of pack.craftingProfessionExtensions ?? []) {
+        const normalizedProfessionId = normalizedId(extension.professionId);
+        if (professionExtensionIds.has(normalizedProfessionId)) {
+          throw new ContentValidationError([
+            `生活职业被重复扩展：${extension.professionId}`,
+          ]);
+        }
+        const profession = data.craftingProfessions?.find(candidate =>
+          normalizedId(candidate.id) === normalizedProfessionId,
+        );
+        if (!profession) {
+          throw new ContentValidationError([
+            `内容包 ${pack.packId} 扩展了不存在的生活职业：${extension.professionId}`,
+          ]);
+        }
+        professionExtensionIds.add(normalizedProfessionId);
+        profession.levels = clone(extension.levels);
+      }
       loadedPacks.push({
         id: pack.packId,
+        schemaVersion: pack.schemaVersion,
         version: pack.packVersion ?? "1.0.0",
         name: pack.name,
         description: pack.description,

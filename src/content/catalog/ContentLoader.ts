@@ -1,14 +1,18 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
+import { performance } from "node:perf_hooks";
+import semver from "semver";
 import { ContentCatalog } from "./ContentCatalog.js";
 import { ContentComposer } from "./ContentComposer.js";
 import { ContentValidationError } from "./ContentValidationError.js";
 import type {
   ContentPackData,
+  ContentDiagnostic,
   GameContentData,
   QuestStepDefinition,
 } from "./ContentTypes.js";
 import { ContentPackResolver } from "./ContentPackResolver.js";
+import { FormalContentSchema } from "./FormalContentSchema.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -56,6 +60,12 @@ function validateStepTarget(
 }
 
 export class ContentLoader {
+  private readonly formalSchema: FormalContentSchema;
+
+  constructor(schemaFile?: string) {
+    this.formalSchema = new FormalContentSchema(schemaFile);
+  }
+
   load(
     directory: string,
     options: { enabledPackIds?: ReadonlySet<string>; gameVersion?: string } = {},
@@ -86,16 +96,63 @@ export class ContentLoader {
     packs: readonly ContentPackData[] = [],
     options: { enforceReleaseQuotas?: boolean; gameVersion?: string } = {},
   ): ContentCatalog {
+    const startedAt = performance.now();
     const base = this.validateShape(data);
     const validatedPacks = packs.map((pack) => this.validatePackShape(pack));
     const orderedPacks = new ContentPackResolver().resolve(
       validatedPacks,
-      options.gameVersion ?? "1.1.0",
+      options.gameVersion ?? "1.2.0",
     );
     const composed = new ContentComposer().compose(base, orderedPacks);
     const validated = this.validateShape(composed.data);
-    this.validateReferences(validated, options.enforceReleaseQuotas ?? false);
-    return new ContentCatalog(validated, composed.packs);
+    const gameVersion = options.gameVersion ?? "1.2.0";
+    this.validateReferences(
+      validated,
+      options.enforceReleaseQuotas ?? false,
+      gameVersion,
+    );
+    const definitionCount = Object.values(validated)
+      .filter(Array.isArray)
+      .reduce((total, entries) => total + entries.length, 0);
+    return new ContentCatalog(
+      validated,
+      composed.packs,
+      validatedPacks.flatMap(pack => this.packDiagnostics(pack)),
+      {
+        durationMs: Math.round((performance.now() - startedAt) * 1000) / 1000,
+        packCount: composed.packs.length,
+        definitionCount,
+      },
+    );
+  }
+
+  validatePack(raw: unknown): ContentPackData {
+    return this.validatePackShape(raw);
+  }
+
+  packDiagnostics(pack: ContentPackData): ContentDiagnostic[] {
+    const diagnostics: ContentDiagnostic[] = [];
+    if (pack.schemaVersion === 1) {
+      diagnostics.push({
+        severity: "warning",
+        code: "SCHEMA_V1_COMPATIBILITY",
+        packId: pack.packId,
+        path: "schemaVersion",
+        message: `内容包 ${pack.packId} 使用兼容 Schema v1；建议升级到 Schema v2。`,
+      });
+    }
+    for (const [index, recipe] of (pack.recipes ?? []).entries()) {
+      if (pack.schemaVersion === 2 && recipe.roomTags?.length) {
+        diagnostics.push({
+          severity: "warning",
+          code: "DEPRECATED_RECIPE_ROOM_TAGS",
+          packId: pack.packId,
+          path: `recipes[${index}].roomTags`,
+          message: `配方 ${recipe.id} 的 roomTags 已废弃，请改用 allowedRoomIds。`,
+        });
+      }
+    }
+    return diagnostics;
   }
 
   private readJson(file: string): unknown {
@@ -150,12 +207,12 @@ export class ContentLoader {
   private validatePackShape(raw: unknown): ContentPackData {
     if (
       !isRecord(raw) ||
-      raw.schemaVersion !== 1 ||
+      ![1, 2].includes(Number(raw.schemaVersion)) ||
       typeof raw.packId !== "string" ||
       typeof raw.name !== "string"
     ) {
       throw new ContentValidationError([
-        "内容包必须提供 schemaVersion=1、packId 和 name。",
+        "内容包必须提供 schemaVersion=1 或 2、packId 和 name。",
       ]);
     }
     for (const key of [
@@ -179,6 +236,7 @@ export class ContentLoader {
       "lootTables",
       "recipes",
       "craftingProfessions",
+      "craftingProfessionExtensions",
       "encounters",
       "dynamicEvents",
       "worldEvents",
@@ -188,6 +246,15 @@ export class ContentLoader {
       "localizations",
       "caveDwellings",
       "seasons",
+      "gatheringZones",
+      "alchemyProperties",
+      "affixPools",
+      "formations",
+      "dailyCommissions",
+      "productionOrders",
+      "materialSources",
+      "shopEconomies",
+      "equipmentSets",
     ]) {
       if (raw[key] !== undefined && !Array.isArray(raw[key])) {
         throw new ContentValidationError([
@@ -202,20 +269,29 @@ export class ContentLoader {
         ]);
       }
     }
-    for (const key of ["packVersion", "gameVersion", "author", "license", "checksum"]) {
+    for (const key of ["$schema", "packVersion", "gameVersion", "author", "license", "checksum"]) {
       if (raw[key] !== undefined && typeof raw[key] !== "string") {
         throw new ContentValidationError([
           `内容包 ${raw.packId} 的 ${key} 必须是字符串。`,
         ]);
       }
     }
+    if (
+      raw.schemaVersion === 2 &&
+      (typeof raw.packVersion !== "string" || typeof raw.gameVersion !== "string")
+    ) {
+      throw new ContentValidationError([
+        `Schema v2 内容包 ${raw.packId} 必须声明 packVersion 和 gameVersion。`,
+      ]);
+    }
+    if (raw.schemaVersion === 2) this.formalSchema.assert(raw);
     return raw as unknown as ContentPackData;
   }
 
   private validateShape(raw: unknown): GameContentData {
     const problems: string[] = [];
-    if (!isRecord(raw) || raw.schemaVersion !== 1) {
-      throw new ContentValidationError(["schemaVersion 必须为 1。"]);
+    if (!isRecord(raw) || ![1, 2].includes(Number(raw.schemaVersion))) {
+      throw new ContentValidationError(["schemaVersion 必须为 1 或 2。"]);
     }
     for (const key of [
       "items",
@@ -250,6 +326,15 @@ export class ContentLoader {
       "localizations",
       "caveDwellings",
       "seasons",
+      "gatheringZones",
+      "alchemyProperties",
+      "affixPools",
+      "formations",
+      "dailyCommissions",
+      "productionOrders",
+      "materialSources",
+      "shopEconomies",
+      "equipmentSets",
     ]) {
       if (raw[key] === undefined) raw[key] = [];
       else if (!Array.isArray(raw[key])) problems.push(`${key} 必须是数组。`);
@@ -281,7 +366,13 @@ export class ContentLoader {
             !["WEAPON", "ARMOR", "ACCESSORY", "FOOTWEAR"].includes(
               String(item.equipment.slot),
             ) ||
-            !isRecord(item.equipment.bonuses)))
+            !isRecord(item.equipment.bonuses))) ||
+        (item.gatheringTool !== undefined &&
+          (!isRecord(item.gatheringTool) ||
+            !Array.isArray(item.gatheringTool.professionIds) ||
+            !item.gatheringTool.professionIds.every(id => typeof id === "string") ||
+            !Number.isSafeInteger(item.gatheringTool.tier) ||
+            item.gatheringTool.tier < 1))
       ) {
         problems.push("items 中存在字段不完整的物品。");
       }
@@ -527,6 +618,15 @@ export class ContentLoader {
       localizations: data.localizations ?? [],
       caveDwellings: data.caveDwellings ?? [],
       seasons: data.seasons ?? [],
+      gatheringZones: data.gatheringZones ?? [],
+      alchemyProperties: data.alchemyProperties ?? [],
+      affixPools: data.affixPools ?? [],
+      formations: data.formations ?? [],
+      dailyCommissions: data.dailyCommissions ?? [],
+      productionOrders: data.productionOrders ?? [],
+      materialSources: data.materialSources ?? [],
+      shopEconomies: data.shopEconomies ?? [],
+      equipmentSets: data.equipmentSets ?? [],
     })) {
       if (!entries.every(entry => isRecord(entry) && typeof entry.id === "string")) {
         problems.push(`${section} 中存在缺少 ID 的定义。`);
@@ -541,6 +641,14 @@ export class ContentLoader {
         !Array.isArray(recipe.inputs) ||
         !Array.isArray(recipe.outputs)
       ) problems.push(`配方 ${recipe.id} 的字段不完整。`);
+    }
+    for (const profession of data.craftingProfessions ?? []) {
+      if (
+        typeof profession.name !== "string" ||
+        typeof profession.description !== "string" ||
+        !["ALCHEMY", "ARTIFACT", "TALISMAN", "FORMATION", "HERBALISM", "COOKING", "CULTIVATION_PROGRAMMING"].includes(profession.category) ||
+        (profession.levels !== undefined && !Array.isArray(profession.levels))
+      ) problems.push(`生活职业 ${profession.id} 的字段不完整。`);
     }
     for (const event of data.dynamicEvents ?? []) {
       if (
@@ -584,6 +692,87 @@ export class ContentLoader {
         )
       ) problems.push(`赛季 ${season.id} 的字段不完整。`);
     }
+    for (const zone of data.gatheringZones ?? []) {
+      if (
+        typeof zone.name !== "string" ||
+        typeof zone.professionId !== "string" ||
+        typeof zone.description !== "string" ||
+        !Array.isArray(zone.roomIds) ||
+        !Array.isArray(zone.nodes) ||
+        !zone.nodes.every(node =>
+          isRecord(node) &&
+          typeof node.id === "string" &&
+          typeof node.name === "string" &&
+          typeof node.description === "string" &&
+          typeof node.quantityMin === "number" &&
+          typeof node.quantityMax === "number" &&
+          typeof node.durationMinutes === "number",
+        )
+      ) problems.push(`采集区域 ${zone.id} 的字段不完整。`);
+    }
+    for (const property of data.alchemyProperties ?? []) {
+      if (
+        ![property.name, property.itemId, property.description].every(value => typeof value === "string") ||
+        !["WARM", "COOL", "BALANCED", "TOXIC", "CATALYST"].includes(property.nature) ||
+        typeof property.potency !== "number"
+      ) problems.push(`药性 ${property.id} 的字段不完整。`);
+    }
+    for (const pool of data.affixPools ?? []) {
+      if (
+        typeof pool.name !== "string" ||
+        typeof pool.description !== "string" ||
+        !Array.isArray(pool.affixes) ||
+        !Number.isSafeInteger(pool.rolls)
+      ) problems.push(`词条池 ${pool.id} 的字段不完整。`);
+    }
+    for (const formation of data.formations ?? []) {
+      if (
+        typeof formation.name !== "string" ||
+        typeof formation.description !== "string" ||
+        !Array.isArray(formation.anchorItemIds) ||
+        !Array.isArray(formation.teamEffects) ||
+        !Number.isSafeInteger(formation.durationMinutes) ||
+        !Number.isSafeInteger(formation.maxParticipants)
+      ) problems.push(`阵法 ${formation.id} 的字段不完整。`);
+    }
+    for (const commission of data.dailyCommissions ?? []) {
+      if (
+        ![commission.name, commission.professionId, commission.orderId, commission.description]
+          .every(value => typeof value === "string")
+      ) problems.push(`日常委托 ${commission.id} 的字段不完整。`);
+    }
+    for (const order of data.productionOrders ?? []) {
+      if (
+        ![order.name, order.professionId, order.description].every(value => typeof value === "string") ||
+        !["DAILY", "REPEATABLE"].includes(order.period) ||
+        !Array.isArray(order.inputs) ||
+        !isRecord(order.reward) ||
+        !Number.isSafeInteger(order.proficiencyReward)
+      ) problems.push(`生产订单 ${order.id} 的字段不完整。`);
+    }
+    for (const source of data.materialSources ?? []) {
+      if (
+        ![source.itemId, source.sourceId, source.description].every(value => typeof value === "string") ||
+        !["GATHERING", "LOOT", "SHOP", "QUEST", "CRAFTING"].includes(source.sourceType)
+      ) problems.push(`材料来源 ${source.id} 的字段不完整。`);
+    }
+    for (const economy of data.shopEconomies ?? []) {
+      if (
+        typeof economy.name !== "string" ||
+        typeof economy.sinkReason !== "string" ||
+        typeof economy.description !== "string" ||
+        !Array.isArray(economy.itemIds) ||
+        ![economy.supplyBps, economy.demandBps, economy.taxBps].every(Number.isSafeInteger)
+      ) problems.push(`商店经济 ${economy.id} 的字段不完整。`);
+    }
+    for (const set of data.equipmentSets ?? []) {
+      if (
+        typeof set.name !== "string" ||
+        typeof set.description !== "string" ||
+        !Array.isArray(set.itemIds) ||
+        !Array.isArray(set.bonuses)
+      ) problems.push(`装备套装 ${set.id} 的字段不完整。`);
+    }
     if (problems.length) {
       throw new ContentValidationError(problems);
     }
@@ -593,6 +782,7 @@ export class ContentLoader {
   private validateReferences(
     data: GameContentData,
     enforceReleaseQuotas: boolean,
+    gameVersion: string,
   ): void {
     const problems: string[] = [];
     const itemIds = uniqueIds("items", data.items, problems);
@@ -620,9 +810,18 @@ export class ContentLoader {
     const localizations = data.localizations ?? [];
     const caveDwellings = data.caveDwellings ?? [];
     const seasons = data.seasons ?? [];
+    const gatheringZones = data.gatheringZones ?? [];
+    const alchemyProperties = data.alchemyProperties ?? [];
+    const affixPools = data.affixPools ?? [];
+    const formations = data.formations ?? [];
+    const commissions = data.dailyCommissions ?? [];
+    const productionOrders = data.productionOrders ?? [];
+    const materialSources = data.materialSources ?? [];
+    const shopEconomies = data.shopEconomies ?? [];
+    const equipmentSets = data.equipmentSets ?? [];
     uniqueIds("dialogues", dialogues, problems);
     const lootTableIds = uniqueIds("lootTables", lootTables, problems);
-    uniqueIds("recipes", recipes, problems);
+    const recipeIds = uniqueIds("recipes", recipes, problems);
     const professionIds = uniqueIds("craftingProfessions", professions, problems);
     uniqueIds("encounters", encounters, problems);
     uniqueIds("dynamicEvents", dynamicEvents, problems);
@@ -633,6 +832,20 @@ export class ContentLoader {
     uniqueIds("localizations", localizations, problems);
     uniqueIds("caveDwellings", caveDwellings, problems);
     uniqueIds("seasons", seasons, problems);
+    uniqueIds("gatheringZones", gatheringZones, problems);
+    const resourceNodeIds = uniqueIds(
+      "resourceNodes",
+      gatheringZones.flatMap(zone => zone.nodes),
+      problems,
+    );
+    const alchemyPropertyIds = uniqueIds("alchemyProperties", alchemyProperties, problems);
+    const affixPoolIds = uniqueIds("affixPools", affixPools, problems);
+    const formationIds = uniqueIds("formations", formations, problems);
+    uniqueIds("dailyCommissions", commissions, problems);
+    const productionOrderIds = uniqueIds("productionOrders", productionOrders, problems);
+    uniqueIds("materialSources", materialSources, problems);
+    uniqueIds("shopEconomies", shopEconomies, problems);
+    uniqueIds("equipmentSets", equipmentSets, problems);
     const courseIds = new Set(data.academyCourses.map((course) => course.id));
 
     const npcIds = new Set(
@@ -896,6 +1109,29 @@ export class ContentLoader {
         }
       }
     }
+    for (const profession of professions) {
+      const levels = [...(profession.levels ?? [])].sort(
+        (left, right) => left.level - right.level,
+      );
+      if (
+        levels.some((level, index) =>
+          level.level !== index + 1 ||
+          !Number.isSafeInteger(level.proficiencyRequired) ||
+          level.proficiencyRequired < 0 ||
+          !Number.isSafeInteger(level.successBonusBps) ||
+          !Number.isSafeInteger(level.yieldBonusBps) ||
+          level.successBonusBps < 0 ||
+          level.yieldBonusBps < 0 ||
+          (index > 0 && level.proficiencyRequired <= levels[index - 1]!.proficiencyRequired),
+        )
+      ) problems.push(`生活职业 ${profession.id} 的等级或熟练度规则无效。`);
+    }
+    for (const item of data.items) {
+      if (
+        item.gatheringTool &&
+        item.gatheringTool.professionIds.some(id => !professionIds.has(id))
+      ) problems.push(`采集工具 ${item.id} 引用了不存在的生活职业。`);
+    }
     for (const table of lootTables) {
       if (
         !Number.isSafeInteger(table.rolls) ||
@@ -907,17 +1143,48 @@ export class ContentLoader {
           entry.quantityMax < entry.quantityMin ||
           entry.chance < 0 ||
           entry.chance > 1,
-        )
+        ) ||
+        (table.pity !== undefined &&
+          (!Number.isSafeInteger(table.pity.missesBeforeGuarantee) ||
+            table.pity.missesBeforeGuarantee < 1 ||
+            !itemIds.has(table.pity.guaranteedItemId)))
       ) problems.push(`掉落表 ${table.id} 的引用或数值无效。`);
     }
     for (const recipe of recipes) {
       const ingredients = [...recipe.inputs, ...recipe.outputs];
+      const failureOutputs = recipe.failureOutputs ?? [];
+      const qualityTiers = [...(recipe.qualityTiers ?? [])].sort(
+        (left, right) => left.minimumRollBps - right.minimumRollBps,
+      );
+      uniqueIds(`recipe:${recipe.id}:qualityTiers`, qualityTiers, problems);
       if (
         !professionIds.has(recipe.professionId) ||
         recipe.durationMinutes < 1 ||
         !recipe.outputs.length ||
-        ingredients.some(entry => !itemIds.has(entry.itemId) || entry.quantity < 1) ||
-        (recipe.toolItemId !== undefined && !itemIds.has(recipe.toolItemId))
+        [...ingredients, ...failureOutputs].some(
+          entry => !itemIds.has(entry.itemId) || entry.quantity < 1,
+        ) ||
+        (recipe.toolItemId !== undefined && !itemIds.has(recipe.toolItemId)) ||
+        (recipe.allowedRoomIds ?? []).some(roomId => !roomIds.has(roomId)) ||
+        (recipe.proficiencyRequired !== undefined &&
+          (!Number.isSafeInteger(recipe.proficiencyRequired) || recipe.proficiencyRequired < 0)) ||
+        (recipe.baseSuccessBps !== undefined &&
+          (!Number.isSafeInteger(recipe.baseSuccessBps) || recipe.baseSuccessBps < 0 || recipe.baseSuccessBps > 10_000)) ||
+        (recipe.proficiencyGain !== undefined &&
+          (!Number.isSafeInteger(recipe.proficiencyGain) || recipe.proficiencyGain < 1)) ||
+        qualityTiers.some((tier, index) =>
+          tier.minimumRollBps < 0 ||
+          tier.minimumRollBps > 10_000 ||
+          tier.outputMultiplierBps < 1 ||
+          (index > 0 && tier.minimumRollBps === qualityTiers[index - 1]!.minimumRollBps),
+        ) ||
+        (recipe.alchemyPropertyIds ?? []).some(id => !alchemyPropertyIds.has(id)) ||
+        (recipe.affixPoolId !== undefined && !affixPoolIds.has(recipe.affixPoolId)) ||
+        (recipe.formationId !== undefined && !formationIds.has(recipe.formationId)) ||
+        (recipe.talisman !== undefined &&
+          (!Number.isSafeInteger(recipe.talisman.maxUses) ||
+            recipe.talisman.maxUses < 1 ||
+            !isRecord(recipe.talisman.effect)))
       ) problems.push(`配方 ${recipe.id} 的职业、物品或时长无效。`);
     }
     for (const encounter of encounters) {
@@ -952,6 +1219,115 @@ export class ContentLoader {
       "MERIT",
       "INSPIRATION",
     ]);
+    for (const zone of gatheringZones) {
+      if (
+        !professionIds.has(zone.professionId) ||
+        !zone.roomIds.length ||
+        zone.roomIds.some(roomId => !roomIds.has(roomId)) ||
+        !zone.nodes.length ||
+        zone.nodes.some(node =>
+          (Boolean(node.itemId) === Boolean(node.lootTableId)) ||
+          (node.itemId !== undefined && !itemIds.has(node.itemId)) ||
+          (node.lootTableId !== undefined && !lootTableIds.has(node.lootTableId)) ||
+          (node.toolItemId !== undefined && !itemIds.has(node.toolItemId)) ||
+          !Number.isSafeInteger(node.quantityMin) ||
+          !Number.isSafeInteger(node.quantityMax) ||
+          node.quantityMin < 1 ||
+          node.quantityMax < node.quantityMin ||
+          !Number.isSafeInteger(node.durationMinutes) ||
+          node.durationMinutes < 1 ||
+          (node.proficiencyRequired !== undefined &&
+            (!Number.isSafeInteger(node.proficiencyRequired) || node.proficiencyRequired < 0)) ||
+          (node.successBps !== undefined &&
+            (!Number.isSafeInteger(node.successBps) || node.successBps < 0 || node.successBps > 10_000)),
+        )
+      ) problems.push(`采集区域 ${zone.id} 的职业、房间、节点或产出无效。`);
+    }
+    for (const property of alchemyProperties) {
+      if (
+        !itemIds.has(property.itemId) ||
+        !Number.isSafeInteger(property.potency) ||
+        property.potency < 1 ||
+        [...(property.compatibleWith ?? []), ...(property.conflictsWith ?? [])]
+          .some(id => !alchemyPropertyIds.has(id) || id === property.id)
+      ) problems.push(`药性 ${property.id} 的材料、效力或相互作用无效。`);
+    }
+    for (const pool of affixPools) {
+      uniqueIds(`affixPool:${pool.id}:affixes`, pool.affixes, problems);
+      if (
+        !Number.isSafeInteger(pool.rolls) ||
+        pool.rolls < 1 ||
+        !pool.affixes.length ||
+        pool.affixes.some(affix =>
+          !Number.isSafeInteger(affix.weight) || affix.weight < 1 || !isRecord(affix.bonuses),
+        )
+      ) problems.push(`词条池 ${pool.id} 的抽取次数、权重或加成无效。`);
+    }
+    for (const formation of formations) {
+      if (
+        !formation.anchorItemIds.length ||
+        formation.anchorItemIds.some(itemId => !itemIds.has(itemId)) ||
+        formation.durationMinutes < 1 ||
+        formation.maxParticipants < 1 ||
+        !formation.teamEffects.length
+      ) problems.push(`阵法 ${formation.id} 的阵眼、时长或团队效果无效。`);
+    }
+    for (const commission of commissions) {
+      if (
+        !professionIds.has(commission.professionId) ||
+        !productionOrderIds.has(commission.orderId)
+      ) problems.push(`日常委托 ${commission.id} 的职业或订单不存在。`);
+    }
+    for (const order of productionOrders) {
+      if (
+        !professionIds.has(order.professionId) ||
+        !order.inputs.length ||
+        order.inputs.some(input => !itemIds.has(input.itemId) || input.quantity < 1) ||
+        !supportedCurrencies.has(order.reward.currency) ||
+        !/^\d+$/u.test(order.reward.amount) ||
+        BigInt(order.reward.amount) < 1n ||
+        !Number.isSafeInteger(order.proficiencyReward) ||
+        order.proficiencyReward < 0
+      ) problems.push(`生产订单 ${order.id} 的职业、材料或奖励无效。`);
+    }
+    for (const source of materialSources) {
+      const sourceExists =
+        (source.sourceType === "GATHERING" && resourceNodeIds.has(source.sourceId)) ||
+        (source.sourceType === "LOOT" && lootTableIds.has(source.sourceId)) ||
+        (source.sourceType === "SHOP" && shopEconomies.some(item => item.id === source.sourceId)) ||
+        (source.sourceType === "QUEST" && data.quests.some(item => item.id === source.sourceId)) ||
+        (source.sourceType === "CRAFTING" && recipeIds.has(source.sourceId));
+      if (!itemIds.has(source.itemId) || !sourceExists) {
+        problems.push(`材料来源 ${source.id} 的物品或来源引用无效。`);
+      }
+    }
+    const pricedItems = new Set<string>();
+    for (const economy of shopEconomies) {
+      if (
+        !economy.itemIds.length ||
+        economy.itemIds.some(itemId => !itemIds.has(itemId) || pricedItems.has(itemId)) ||
+        economy.supplyBps < 1 ||
+        economy.demandBps < 1 ||
+        economy.taxBps < 0 ||
+        economy.taxBps > 10_000 ||
+        !economy.sinkReason.trim()
+      ) problems.push(`商店经济 ${economy.id} 的物品、供需或税率无效。`);
+      for (const itemId of economy.itemIds) pricedItems.add(itemId);
+    }
+    for (const set of equipmentSets) {
+      const bonuses = [...set.bonuses].sort((left, right) => left.pieces - right.pieces);
+      if (
+        set.itemIds.length < 2 ||
+        set.itemIds.some(itemId => !itemIds.has(itemId)) ||
+        bonuses.some((bonus, index) =>
+          !Number.isSafeInteger(bonus.pieces) ||
+          bonus.pieces < 2 ||
+          bonus.pieces > set.itemIds.length ||
+          !isRecord(bonus.bonuses) ||
+          (index > 0 && bonus.pieces === bonuses[index - 1]!.pieces),
+        )
+      ) problems.push(`装备套装 ${set.id} 的成员或分段加成无效。`);
+    }
     for (const cave of caveDwellings) {
       const levels = [...cave.levels].sort((left, right) => left.level - right.level);
       if (
@@ -1020,14 +1396,30 @@ export class ContentLoader {
     ) {
       problems.push("M2 功法或任务内容配额未达标。");
     }
-    if (
+    const releaseVersion = semver.coerce(gameVersion)?.version ?? "1.0.0";
+    if (enforceReleaseQuotas && semver.gte(releaseVersion, "1.2.0")) {
+      const professionCategories = new Set(professions.map(item => item.category));
+      if (
+        data.rooms.length < 50 ||
+        data.items.length < 100 ||
+        data.techniques.length < 35 ||
+        data.martialArts.length < 20 ||
+        data.quests.length < 30 ||
+        data.enemies.length < 10 ||
+        data.expeditions.length < 3 ||
+        recipes.length < 20 ||
+        !(["ALCHEMY", "ARTIFACT", "TALISMAN", "FORMATION"] as const)
+          .every(category => professionCategories.has(category))
+      ) {
+        problems.push("v1.2 地图、物品、功法、武技、任务、敌人、秘境、配方或生活职业内容配额未达标。");
+      }
+    } else if (
       enforceReleaseQuotas &&
       (data.rooms.length < 20 ||
         data.rooms.length > 30 ||
         data.items.length < 50 ||
         data.techniques.length < 5 ||
-        data.quests.filter((quest) => quest.category === "NORMAL").length <
-          10 ||
+        data.quests.filter((quest) => quest.category === "NORMAL").length < 10 ||
         data.quests.filter((quest) => quest.category === "LONG").length < 3 ||
         data.expeditions.length < 1 ||
         caveDwellings.length < 1 ||

@@ -19,15 +19,16 @@ afterEach(() => {
 describe("ContentLoader", () => {
   it("加载并索引 M2 内容目录", () => {
     const catalog = new ContentLoader().load("content");
-    expect(catalog.rooms).toHaveLength(30);
-    expect(catalog.items).toHaveLength(71);
-    expect(catalog.martialArts).toHaveLength(15);
-    expect(catalog.techniques).toHaveLength(27);
+    expect(catalog.rooms).toHaveLength(50);
+    expect(catalog.items).toHaveLength(102);
+    expect(catalog.martialArts).toHaveLength(20);
+    expect(catalog.techniques).toHaveLength(35);
     expect(catalog.loadedPacks.map((pack) => pack.id)).toEqual([
       "changning_north",
       "m4_mvp_world",
       "s3_s9_foundation",
       "v1_systems",
+      "v12_four_arts",
     ]);
     expect(catalog.getRoom("market")?.exits).toContainEqual({
       direction: "north",
@@ -53,6 +54,50 @@ describe("ContentLoader", () => {
     expect(catalog.findTechnique("掌心雷引")?.kind).toBe("ACTIVE");
     expect(catalog.findCaveDwelling("云栖静室")?.levels).toHaveLength(3);
     expect(catalog.currentSeason()?.id).toBe("v1_opening_season");
+    expect(catalog.findProfession("alchemy")?.levels).toHaveLength(4);
+    expect(catalog.findGatheringZone("青萝药源地")?.nodes).toHaveLength(3);
+    expect(catalog.findProductionOrder("丹院温脉补给")?.period).toBe("DAILY");
+  });
+
+  it("加载 Schema v2 并记录兼容警告和性能指标", () => {
+    const base = JSON.parse(
+      readFileSync("content/game-content.json", "utf8"),
+    ) as GameContentData;
+    const pack: ContentPackData = {
+      $schema: "../schema/content-pack-v2.schema.json",
+      schemaVersion: 2,
+      packId: "schema_v2_metrics",
+      packVersion: "1.0.0",
+      gameVersion: ">=1.2.0 <2.0.0",
+      name: "Schema v2 指标夹具",
+      craftingProfessions: [{
+        id: "alchemy",
+        name: "炼丹",
+        category: "ALCHEMY",
+        description: "测试职业。",
+      }],
+      recipes: [{
+        id: "deprecated_room_recipe",
+        name: "旧房间标签配方",
+        professionId: "alchemy",
+        durationMinutes: 1,
+        inputs: [],
+        outputs: [{ itemId: "spirit_tea", quantity: 1 }],
+        roomTags: ["legacy"],
+        description: "验证废弃字段告警。",
+      }],
+    };
+    const catalog = new ContentLoader().loadData(base, [pack], { gameVersion: "1.2.0" });
+    expect(catalog.loadedPacks[0]).toMatchObject({
+      id: "schema_v2_metrics",
+      schemaVersion: 2,
+    });
+    expect(catalog.diagnostics).toContainEqual(expect.objectContaining({
+      code: "DEPRECATED_RECIPE_ROOM_TAGS",
+    }));
+    expect(catalog.loadMetrics).toMatchObject({ packCount: 1 });
+    expect(catalog.loadMetrics.definitionCount).toBeGreaterThan(0);
+    expect(catalog.loadMetrics.durationMs).toBeGreaterThanOrEqual(0);
   });
 
   it("已发布道具和装备的描述包含实际效果数值", () => {

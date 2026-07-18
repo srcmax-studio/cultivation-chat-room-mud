@@ -135,31 +135,68 @@ function Economy({ data, compensate }: { data: Json | null; compensate(): void }
   return <><div className="status-band"><span>玩家负余额 <strong>{String(anomalies.negativePlayers ?? 0)}</strong></span><span>不平账交易 <strong>{String(anomalies.unbalancedTransactions ?? 0)}</strong></span><button type="button" className="primary" onClick={compensate}><CircleDollarSign size={16} />发放补偿</button></div><div className="table-wrap"><table><thead><tr><th>所有者</th><th>类型</th><th>货币</th><th>余额</th></tr></thead><tbody>{wallets.map((wallet, index) => <tr key={String(wallet.id ?? index)}><td>{String(wallet.ownerId)}</td><td>{String(wallet.ownerType)}</td><td>{String(wallet.currency)}</td><td>{String(wallet.balance)}</td></tr>)}</tbody></table></div></>;
 }
 
-export function ContentPacks({ items, action, upload }: { items: Json[]; action(packId: string, action: string): void; upload(pack: Json): void }) {
+export function ContentPacks({ items, action, preflight, upload }: {
+  items: Json[];
+  action(packId: string, action: string): void;
+  preflight(pack: Json): Promise<Json>;
+  upload(pack: Json): void;
+}) {
   const [payload, setPayload] = useState("");
   const [parseError, setParseError] = useState("");
-  const submit = () => {
+  const [checking, setChecking] = useState(false);
+  const [report, setReport] = useState<Json | null>(null);
+  const [approvedPayload, setApprovedPayload] = useState("");
+  const parse = (): Json => {
+    const parsed = JSON.parse(payload) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("object required");
+    return parsed as Json;
+  };
+  const submit = async () => {
     try {
-      const parsed = JSON.parse(payload) as unknown;
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("object required");
+      const parsed = parse();
       setParseError("");
-      upload(parsed as Json);
+      setChecking(true);
+      const next = await preflight(parsed);
+      setReport(next);
+      setApprovedPayload(payload);
+    } catch (error) {
+      setReport(null);
+      setApprovedPayload("");
+      setParseError(error instanceof SyntaxError
+        ? "请输入有效的内容包 JSON 对象。"
+        : error instanceof Error ? error.message : "内容包预检失败。");
+    } finally {
+      setChecking(false);
+    }
+  };
+  const confirmUpload = () => {
+    try {
+      upload(parse());
     } catch {
       setParseError("请输入有效的内容包 JSON 对象。");
     }
   };
+  const inspection = (report?.pack ?? {}) as Json;
+  const metrics = (report?.loadMetrics ?? {}) as Json;
   return <>
     <section className="upload-band">
       <textarea
         aria-label="内容包 JSON"
         aria-invalid={Boolean(parseError)}
         value={payload}
-        onChange={event => { setPayload(event.target.value); setParseError(""); }}
+        onChange={event => {
+          setPayload(event.target.value);
+          setParseError("");
+          setReport(null);
+          setApprovedPayload("");
+        }}
         placeholder="粘贴经过预检的内容包 JSON"
       />
-      <button type="button" className="primary" onClick={submit}><Upload size={16} />上传预检</button>
+      <button type="button" className="primary" disabled={checking} onClick={() => void submit()}><ClipboardCheck size={16} />{checking ? "预检中" : "上传预检"}</button>
+      <button type="button" disabled={!report || approvedPayload !== payload} onClick={confirmUpload}><Upload size={16} />确认上传</button>
       {parseError && <p className="form-error" role="alert">{parseError}</p>}
     </section>
+    {report && <div className="status-band" role="status"><span>内容包 <strong>{String(inspection.packId ?? "-")}</strong></span><span>Schema <strong>v{String(inspection.schemaVersion ?? "-")}</strong></span><span>定义 <strong>{String(metrics.definitionCount ?? 0)}</strong></span><span>加载 <strong>{String(metrics.durationMs ?? 0)} ms</strong></span></div>}
     <div className="table-wrap"><table><thead><tr><th>内容包</th><th>版本</th><th>状态</th><th>校验值</th><th>操作</th></tr></thead><tbody>{items.map(item => <tr key={String(item.packId)}><td>{String(item.packId)}</td><td>{String(item.version ?? "-")}</td><td>{item.enabled ? "启用" : "停用"}{item.lastError ? <small className="error-text">{String(item.lastError)}</small> : null}</td><td className="checksum">{String(item.checksum ?? "-")}</td><td className="row-actions"><button type="button" onClick={() => action(String(item.packId), item.enabled ? "disable" : "enable")}>{item.enabled ? "停用" : "启用"}</button><button type="button" onClick={() => action(String(item.packId), "rollback")}><ArchiveRestore size={15} />回滚</button></td></tr>)}</tbody></table></div>
   </>;
 }
@@ -230,9 +267,9 @@ export function App() {
 
   return (
     <div className="admin-shell">
-      <header className="topbar"><button className="mobile-menu" type="button" title="打开工作区" aria-label="打开工作区" onClick={() => setMobileNav(true)}><Menu size={19} /></button><div className="top-brand"><Shield size={19} /><strong>九州灵网管理台</strong><span>v1.1.0</span></div><div className="operator"><span>{identity.username}</span><small>{identity.role}</small><button type="button" title="退出" aria-label="退出" onClick={() => void api.logout().then(() => setIdentity(null))}><LogOut size={17} /></button></div></header>
+      <header className="topbar"><button className="mobile-menu" type="button" title="打开工作区" aria-label="打开工作区" onClick={() => setMobileNav(true)}><Menu size={19} /></button><div className="top-brand"><Shield size={19} /><strong>九州灵网管理台</strong><span>v1.2.0</span></div><div className="operator"><span>{identity.username}</span><small>{identity.role}</small><button type="button" title="退出" aria-label="退出" onClick={() => void api.logout().then(() => setIdentity(null))}><LogOut size={17} /></button></div></header>
       <aside className={`sidebar ${mobileNav ? "open" : ""}`}><div className="side-heading"><span>工作区</span><button type="button" title="关闭工作区" aria-label="关闭工作区" onClick={() => setMobileNav(false)}><X size={17} /></button></div>{navigation.map(item => { const Icon = item.icon; return <button type="button" key={item.id} className={view === item.id ? "active" : ""} onClick={() => { setView(item.id); setData(null); setItems([]); setMobileNav(false); }}><Icon size={17} />{item.label}</button>; })}<div className="side-status"><Activity size={15} />管理 API 已认证</div></aside>
-      <main className="workspace"><Toolbar title={titles[view]} busy={busy} refresh={() => void load()} />{(view === "accounts" || view === "economy") && <form className="search-bar" onSubmit={event => { event.preventDefault(); void load(); }}><Search size={17} /><input aria-label="搜索" value={query} onChange={event => setQuery(event.target.value)} placeholder="账号、昵称或永久编号" /><button type="submit">查询</button></form>}{error && <div className="error-banner" role="alert">{error}</div>}{busy && <div className="loading-bar" />}{view === "dashboard" && <Dashboard data={data} />}{view === "accounts" && <Accounts items={items} onAction={moderate} />}{view === "reports" && <Reports items={items} resolve={id => setConfirmation({ title: `处理举报 ${id}`, target: id, run: async reason => { await api.post("/v1/admin/reports/resolve", { reportId: id, resolution: reason }); await load(); } })} />}{view === "economy" && <Economy data={data} compensate={compensate} />}{view === "content" && <ContentPacks items={items} action={contentAction} upload={pack => void api.post("/v1/admin/content/upload", { pack, reason: "管理台上传预检" }).then(load).catch(caught => setError(caught instanceof Error ? caught.message : "上传失败"))} />}{view === "audit" && <Audit data={data} />}</main>
+      <main className="workspace"><Toolbar title={titles[view]} busy={busy} refresh={() => void load()} />{(view === "accounts" || view === "economy") && <form className="search-bar" onSubmit={event => { event.preventDefault(); void load(); }}><Search size={17} /><input aria-label="搜索" value={query} onChange={event => setQuery(event.target.value)} placeholder="账号、昵称或永久编号" /><button type="submit">查询</button></form>}{error && <div className="error-banner" role="alert">{error}</div>}{busy && <div className="loading-bar" />}{view === "dashboard" && <Dashboard data={data} />}{view === "accounts" && <Accounts items={items} onAction={moderate} />}{view === "reports" && <Reports items={items} resolve={id => setConfirmation({ title: `处理举报 ${id}`, target: id, run: async reason => { await api.post("/v1/admin/reports/resolve", { reportId: id, resolution: reason }); await load(); } })} />}{view === "economy" && <Economy data={data} compensate={compensate} />}{view === "content" && <ContentPacks items={items} action={contentAction} preflight={pack => api.post<Json>("/v1/admin/content/preflight", { pack })} upload={pack => void api.post("/v1/admin/content/upload", { pack, reason: "管理台上传" }).then(load).catch(caught => setError(caught instanceof Error ? caught.message : "上传失败"))} />}{view === "audit" && <Audit data={data} />}</main>
       {confirmation && <ConfirmDialog title={confirmation.title} target={confirmation.target} onCancel={() => setConfirmation(null)} onConfirm={reason => void confirmation.run(reason).then(() => setConfirmation(null)).catch(caught => setError(caught instanceof Error ? caught.message : "操作失败"))} />}
     </div>
   );

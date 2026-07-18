@@ -1,0 +1,111 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { ContentLoader } from "../../src/content/catalog/ContentLoader.js";
+import type {
+  ContentPackData,
+  GameContentData,
+} from "../../src/content/catalog/ContentTypes.js";
+import { FormalContentSchema } from "../../src/content/catalog/FormalContentSchema.js";
+import { ContentTooling } from "../../src/content/tooling/ContentTooling.js";
+
+const v1Pack: ContentPackData = {
+  schemaVersion: 1,
+  packId: "legacy_fixture",
+  name: "旧版夹具",
+  recipes: [{
+    id: "legacy_recipe",
+    name: "旧版配方",
+    professionId: "alchemy",
+    durationMinutes: 1,
+    inputs: [],
+    outputs: [{ itemId: "spirit_tea", quantity: 1 }],
+    roomTags: ["legacy"],
+    description: "测试升级。",
+  }],
+};
+
+const v2Pack: ContentPackData = {
+  $schema: "../schema/content-pack-v2.schema.json",
+  schemaVersion: 2,
+  packId: "v2_fixture",
+  packVersion: "1.0.0",
+  gameVersion: ">=1.2.0 <2.0.0",
+  name: "二版夹具",
+  description: "测试正式 Schema 与工具链。",
+  items: [{
+    id: "v2_fixture_item",
+    name: "二版灵材",
+    unit: "份",
+    price: "10",
+    description: "用于测试的灵材。",
+    effect: { type: "NONE" },
+    category: "MATERIAL",
+  }],
+};
+
+describe("Schema v2 content tooling", () => {
+  it("正式 draft-2020-12 Schema 接受合法包并拒绝未知字段", () => {
+    const schema = new FormalContentSchema();
+    expect(schema.validate(v2Pack)).toMatchObject({ valid: true, problems: [] });
+    const invalid = schema.validate({ ...v2Pack, executable: "rm -rf /" });
+    expect(invalid.valid).toBe(false);
+    expect(invalid.problems).toContainEqual(expect.objectContaining({
+      keyword: "additionalProperties",
+    }));
+  });
+
+  it("兼容 Schema v1、报告废弃字段并可升级为 v2", () => {
+    const tooling = new ContentTooling();
+    const loader = new ContentLoader();
+    expect(loader.packDiagnostics(v1Pack)).toContainEqual(expect.objectContaining({
+      code: "SCHEMA_V1_COMPATIBILITY",
+    }));
+    const upgraded = tooling.upgrade(v1Pack);
+    expect(upgraded).toMatchObject({
+      schemaVersion: 2,
+      packVersion: "1.0.0",
+      gameVersion: ">=1.0.0 <2.0.0",
+    });
+    expect(loader.packDiagnostics(upgraded)).toContainEqual(expect.objectContaining({
+      code: "DEPRECATED_RECIPE_ROOM_TAGS",
+    }));
+    expect(new FormalContentSchema().validate(upgraded).valid).toBe(true);
+  });
+
+  it("生成依赖图、差异、预览和稳定种子", () => {
+    const tooling = new ContentTooling();
+    const base = JSON.parse(readFileSync("content/game-content.json", "utf8")) as GameContentData;
+    const installed = new ContentLoader().readPacks("content");
+    const dependent = {
+      ...v2Pack,
+      packId: "v2_dependent",
+      dependencies: [{ packId: "v2_fixture", version: "^1.0.0" }],
+      items: [],
+    } satisfies ContentPackData;
+    const graph = tooling.dependencyGraph([dependent, v2Pack], "1.2.0");
+    expect(graph.nodes.map(node => node.packId)).toEqual(["v2_fixture", "v2_dependent"]);
+    expect(graph.edges).toContainEqual(expect.objectContaining({ type: "required" }));
+
+    const changed = {
+      ...v2Pack,
+      items: [
+        { ...v2Pack.items![0]!, description: "已调整的灵材。" },
+        { ...v2Pack.items![0]!, id: "v2_fixture_item_extra", name: "额外灵材" },
+      ],
+    };
+    expect(tooling.diff(v2Pack, changed)).toContainEqual({
+      section: "items",
+      added: ["v2_fixture_item_extra"],
+      removed: [],
+      changed: ["v2_fixture_item"],
+    });
+    expect(tooling.preview(base, installed, v2Pack, "1.2.0").impact.items.delta).toBe(1);
+    expect(tooling.compatibility(base, installed, v2Pack, "1.2.0").compatible).toBe(true);
+    expect(tooling.deterministicSeed("stable", 4)).toEqual(
+      tooling.deterministicSeed("stable", 4),
+    );
+    expect(tooling.deterministicSeed("stable", 4)).not.toEqual(
+      tooling.deterministicSeed("different", 4),
+    );
+  });
+});

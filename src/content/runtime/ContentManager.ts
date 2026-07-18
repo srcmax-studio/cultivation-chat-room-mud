@@ -1,3 +1,4 @@
+import type { Transaction } from "sequelize";
 import type { Database } from "../../infrastructure/database/Database.js";
 import {
   ContentPackInstallation,
@@ -10,6 +11,7 @@ import {
   contentPackChecksum,
 } from "../catalog/ContentPackResolver.js";
 import type { ContentPackData } from "../catalog/ContentTypes.js";
+import { ContentTooling, type PackInspection } from "../tooling/ContentTooling.js";
 
 export interface ContentPackStatus {
   packId: string;
@@ -17,6 +19,15 @@ export interface ContentPackStatus {
   checksum: string | null;
   enabled: boolean;
   lastError: string | null;
+}
+
+export interface ContentPreflightReport {
+  valid: true;
+  pack: PackInspection;
+  impact: Record<string, { before: number; after: number; delta: number }>;
+  diagnostics: ContentCatalog["diagnostics"];
+  loadOrder: string[];
+  loadMetrics: ContentCatalog["loadMetrics"];
 }
 
 function normalize(pack: ContentPackData): ContentPackData {
@@ -33,13 +44,14 @@ function normalize(pack: ContentPackData): ContentPackData {
 
 export class ContentManager {
   private readonly loader = new ContentLoader();
+  private readonly tooling = new ContentTooling();
 
   constructor(
     private readonly directory: string,
     private readonly catalog: ContentCatalog,
     private readonly database: Database,
     private readonly logger: AppLogger,
-    private readonly gameVersion = "1.1.0",
+    private readonly gameVersion = "1.2.0",
   ) {}
 
   async initialize(): Promise<void> {
@@ -113,14 +125,8 @@ export class ContentManager {
   }
 
   async upload(raw: unknown, adminUserId: string): Promise<ContentPackStatus> {
-    const pack = normalize(raw as ContentPackData);
-    const current = await this.activePackData();
-    const byId = new Map(current.map(item => [item.packId, item]));
-    byId.set(pack.packId, pack);
-    this.loader.loadData(this.loader.readBase(this.directory), [...byId.values()], {
-      enforceReleaseQuotas: true,
-      gameVersion: this.gameVersion,
-    });
+    await this.preflight(raw);
+    const pack = normalize(this.loader.validatePack(raw));
     await this.database.transaction(async transaction => {
       await ContentPackVersion.findOrCreate({
         where: {
@@ -159,10 +165,38 @@ export class ContentManager {
     };
   }
 
+  async preflight(raw: unknown): Promise<ContentPreflightReport> {
+    const pack = normalize(this.loader.validatePack(raw));
+    const installed = (await this.activePackData()).filter(item => item.packId !== pack.packId);
+    const preview = this.tooling.preview(
+      this.loader.readBase(this.directory),
+      installed,
+      pack,
+      this.gameVersion,
+    );
+    const candidate = this.loader.loadData(
+      this.loader.readBase(this.directory),
+      [...installed, pack],
+      { enforceReleaseQuotas: true, gameVersion: this.gameVersion },
+    );
+    return {
+      valid: true,
+      pack: preview.pack,
+      impact: preview.impact,
+      diagnostics: candidate.diagnostics,
+      loadOrder: candidate.loadedPacks.map(item => item.id),
+      loadMetrics: candidate.loadMetrics,
+    };
+  }
+
   async enable(packId: string, checksum?: string): Promise<void> {
-    await this.changeInstallation(packId, async installation => {
+    await this.changeInstallation(packId, async (installation, transaction) => {
       if (checksum) {
-        const version = await ContentPackVersion.findOne({ where: { packId, checksum } });
+        const version = await ContentPackVersion.findOne({
+          where: { packId, checksum },
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
         if (!version) throw new Error(`内容包版本不存在：${packId}/${checksum}`);
         installation.currentVersion = version.packVersion;
         installation.activeChecksum = version.checksum;
@@ -178,41 +212,48 @@ export class ContentManager {
   }
 
   async rollback(packId: string): Promise<void> {
-    const installation = await ContentPackInstallation.findByPk(packId);
-    if (!installation) throw new Error(`内容包未安装：${packId}`);
-    const previous = await ContentPackVersion.findOne({
-      where: { packId },
-      order: [["installedAt", "DESC"]],
+    await this.changeInstallation(packId, async (installation, transaction) => {
+      const candidates = await ContentPackVersion.findAll({
+        where: { packId },
+        order: [["installedAt", "DESC"]],
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      const activeIndex = candidates.findIndex(
+        version => version.checksum === installation.activeChecksum,
+      );
+      const target = activeIndex >= 0 ? candidates[activeIndex + 1] : undefined;
+      if (!target) throw new Error(`内容包 ${packId} 没有可回滚版本。`);
+      installation.currentVersion = target.packVersion;
+      installation.activeChecksum = target.checksum;
+      installation.enabled = true;
     });
-    const candidates = await this.versions(packId);
-    const target = candidates.find(version => version.checksum !== installation.activeChecksum) ?? previous;
-    if (!target || target.checksum === installation.activeChecksum) {
-      throw new Error(`内容包 ${packId} 没有可回滚版本。`);
-    }
-    await this.enable(packId, target.checksum);
   }
 
   async reload(): Promise<void> {
-    const candidate = this.loader.loadData(
-      this.loader.readBase(this.directory),
-      await this.activePackData(),
-      { enforceReleaseQuotas: true, gameVersion: this.gameVersion },
-    );
-    this.catalog.replaceWith(candidate);
-    await ContentPackInstallation.update(
-      { lastError: null },
-      { where: { enabled: true } },
-    );
-    this.logger.info("内容目录已原子重载。", {
-      packs: candidate.loadedPacks.length,
-      items: candidate.items.length,
-      rooms: candidate.rooms.length,
-    });
+    try {
+      const candidate = this.buildCandidate(await this.activePackData());
+      this.catalog.replaceWith(candidate);
+      await ContentPackInstallation.update(
+        { lastError: null },
+        { where: { enabled: true } },
+      );
+      this.logActivation(candidate);
+    } catch (error) {
+      await ContentPackInstallation.update(
+        { lastError: error instanceof Error ? error.message : String(error) },
+        { where: { enabled: true } },
+      );
+      throw error;
+    }
   }
 
-  private async activePackData(): Promise<ContentPackData[]> {
+  private async activePackData(transaction?: Transaction): Promise<ContentPackData[]> {
     const installations = await ContentPackInstallation.findAll({
       where: { enabled: true },
+      order: [["packId", "ASC"]],
+      transaction,
+      ...(transaction ? { lock: transaction.LOCK.UPDATE } : {}),
     });
     const output: ContentPackData[] = [];
     for (const installation of installations) {
@@ -222,6 +263,7 @@ export class ContentManager {
           packId: installation.packId,
           checksum: installation.activeChecksum,
         },
+        transaction,
       });
       if (!version) throw new Error(`内容包 ${installation.packId} 的活动版本不存在。`);
       output.push(JSON.parse(version.payloadData) as ContentPackData);
@@ -231,26 +273,51 @@ export class ContentManager {
 
   private async changeInstallation(
     packId: string,
-    change: (installation: ContentPackInstallation) => void | Promise<void>,
+    change: (
+      installation: ContentPackInstallation,
+      transaction: Transaction,
+    ) => void | Promise<void>,
   ): Promise<void> {
-    const installation = await ContentPackInstallation.findByPk(packId);
-    if (!installation) throw new Error(`内容包未安装：${packId}`);
-    const before = {
-      enabled: installation.enabled,
-      currentVersion: installation.currentVersion,
-      activeChecksum: installation.activeChecksum,
-    };
-    await change(installation);
-    await installation.save();
+    let candidate: ContentCatalog | undefined;
     try {
-      await this.reload();
+      await this.database.transaction(async transaction => {
+        const installation = await ContentPackInstallation.findByPk(packId, {
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
+        if (!installation) throw new Error(`内容包未安装：${packId}`);
+        await change(installation, transaction);
+        installation.lastError = null;
+        await installation.save({ transaction });
+        candidate = this.buildCandidate(await this.activePackData(transaction));
+      });
     } catch (error) {
-      installation.enabled = before.enabled;
-      installation.currentVersion = before.currentVersion;
-      installation.activeChecksum = before.activeChecksum;
-      installation.lastError = error instanceof Error ? error.message : String(error);
-      await installation.save();
+      await ContentPackInstallation.update(
+        { lastError: error instanceof Error ? error.message : String(error) },
+        { where: { packId } },
+      );
       throw error;
     }
+    this.catalog.replaceWith(candidate!);
+    this.logActivation(candidate!);
+  }
+
+  private buildCandidate(packs: readonly ContentPackData[]): ContentCatalog {
+    return this.loader.loadData(
+      this.loader.readBase(this.directory),
+      packs,
+      { enforceReleaseQuotas: true, gameVersion: this.gameVersion },
+    );
+  }
+
+  private logActivation(candidate: ContentCatalog): void {
+    this.logger.info("内容目录已原子重载。", {
+      packs: candidate.loadedPacks.length,
+      definitions: candidate.loadMetrics.definitionCount,
+      durationMs: candidate.loadMetrics.durationMs,
+      diagnostics: candidate.diagnostics.length,
+      items: candidate.items.length,
+      rooms: candidate.rooms.length,
+    });
   }
 }

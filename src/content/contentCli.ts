@@ -1,16 +1,19 @@
 import {
   existsSync,
+  mkdirSync,
   readFileSync,
   readdirSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { ContentLoader } from "./catalog/ContentLoader.js";
+import type { ContentPackData } from "./catalog/ContentTypes.js";
+import { ContentTooling } from "./tooling/ContentTooling.js";
 
 function usage(): never {
   throw new Error(
-    "用法：npm run content -- <validate|list|inspect|pack> [目录|内容包ID] [输出文件]",
+    "用法：npm run content -- <validate|list|inspect|pack|scaffold|graph|diff|preview|compat|upgrade|seed> [参数]",
   );
 }
 
@@ -35,7 +38,11 @@ function packDirectory(source: string, destination?: string): void {
         .sort((left, right) => left.localeCompare(right, "en-US"));
   const output: Record<string, unknown> = { ...manifest };
   for (const file of contentFiles) {
-    const data = JSON.parse(readFileSync(join(directory, file), "utf8")) as Record<
+    const target = resolve(directory, file);
+    if (!target.startsWith(`${directory}${sep}`)) {
+      throw new Error(`内容文件不得离开内容包目录：${file}`);
+    }
+    const data = JSON.parse(readFileSync(target, "utf8")) as Record<
       string,
       unknown
     >;
@@ -51,18 +58,66 @@ function packDirectory(source: string, destination?: string): void {
   console.log(`内容包已生成：${target}`);
 }
 
-const [command = "validate", first, second] = process.argv.slice(2);
+function readJson(file: string): unknown {
+  return JSON.parse(readFileSync(resolve(file), "utf8")) as unknown;
+}
+
+function writeJson(file: string, value: unknown): void {
+  const target = resolve(file);
+  mkdirSync(dirname(target), { recursive: true });
+  writeFileSync(target, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
+}
+
+function scaffold(directoryValue: string, packIdValue?: string): void {
+  const directory = resolve(directoryValue);
+  const packId = packIdValue ?? basename(directory).replace(/[^a-z0-9_:-]+/giu, "_").toLowerCase();
+  const pack = new ContentTooling().scaffold(packId);
+  const { items, rooms, quests, ...manifest } = pack;
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  writeJson(join(directory, "manifest.json"), {
+    ...manifest,
+    contentFiles: ["content.json"],
+  });
+  writeJson(join(directory, "content.json"), { items, rooms, quests });
+  console.log(`Schema v2 内容包脚手架已生成：${directory}`);
+}
+
+const [command = "validate", first, second, third] = process.argv.slice(2);
+const loader = new ContentLoader();
+const tooling = new ContentTooling();
 
 if (command === "pack") {
   if (!first) usage();
   packDirectory(first, second);
+} else if (command === "scaffold") {
+  if (!first) usage();
+  scaffold(first, second);
+} else if (command === "diff") {
+  if (!first || !second) usage();
+  console.log(JSON.stringify(tooling.diff(readJson(first), readJson(second)), null, 2));
+} else if (command === "upgrade") {
+  if (!first) usage();
+  const upgraded = tooling.upgrade(readJson(first));
+  const target = second ?? first.replace(/\.json$/u, ".v2.json");
+  writeJson(target, upgraded);
+  console.log(`内容包已升级：${resolve(target)}`);
+} else if (command === "seed") {
+  if (!first) usage();
+  const samples = second === undefined ? 8 : Number(second);
+  if (!Number.isSafeInteger(samples) || samples < 1 || samples > 100) usage();
+  console.log(JSON.stringify({ seed: first, samples: tooling.deterministicSeed(first, samples) }, null, 2));
 } else {
   const directory = directoryArgument(
-    command === "validate" || command === "list" ? first : undefined,
+    command === "validate" || command === "list" || command === "graph" ? first : second,
   );
-  const catalog = new ContentLoader().load(directory);
+  const catalog = loader.load(directory);
   if (command === "validate") {
-    console.log(`内容校验通过：${directory}`);
+    console.log(JSON.stringify({
+      valid: true,
+      directory,
+      metrics: catalog.loadMetrics,
+      diagnostics: catalog.diagnostics,
+    }, null, 2));
   } else if (command === "list") {
     console.log(
       catalog.loadedPacks.length
@@ -71,9 +126,33 @@ if (command === "pack") {
     );
   } else if (command === "inspect") {
     if (!first) usage();
-    const pack = catalog.loadedPacks.find(candidate => candidate.id === first);
+    const pack = existsSync(resolve(first))
+      ? readJson(first)
+      : loader.readPacks(directory).find(candidate => candidate.packId === first);
     if (!pack) throw new Error(`未找到内容包：${first}`);
-    console.log(JSON.stringify(pack, null, 2));
+    console.log(JSON.stringify(tooling.inspect(pack), null, 2));
+  } else if (command === "graph") {
+    console.log(JSON.stringify(
+      tooling.dependencyGraph(loader.readPacks(directory), second ?? "1.2.0"),
+      null,
+      2,
+    ));
+  } else if (command === "preview") {
+    if (!first) usage();
+    console.log(JSON.stringify(tooling.preview(
+      loader.readBase(directory),
+      loader.readPacks(directory),
+      readJson(first),
+      third ?? "1.2.0",
+    ), null, 2));
+  } else if (command === "compat") {
+    if (!first) usage();
+    console.log(JSON.stringify(tooling.compatibility(
+      loader.readBase(directory),
+      loader.readPacks(directory) as ContentPackData[],
+      readJson(first),
+      third ?? "1.2.0",
+    ), null, 2));
   } else {
     usage();
   }

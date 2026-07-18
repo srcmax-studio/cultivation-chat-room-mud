@@ -27,6 +27,18 @@ import type {
   LocalizationResourceDefinition,
   CaveDwellingDefinition,
   SeasonDefinition,
+  GatheringZoneDefinition,
+  ResourceNodeDefinition,
+  AlchemyPropertyDefinition,
+  AffixPoolDefinition,
+  FormationDefinition,
+  DailyCommissionDefinition,
+  ProductionOrderDefinition,
+  MaterialSourceDefinition,
+  ShopEconomyDefinition,
+  EquipmentSetDefinition,
+  ContentDiagnostic,
+  ContentLoadMetrics,
 } from "./ContentTypes.js";
 
 export class ContentCatalog {
@@ -57,6 +69,17 @@ export class ContentCatalog {
   localizations: readonly LocalizationResourceDefinition[];
   caveDwellings: readonly CaveDwellingDefinition[];
   seasons: readonly SeasonDefinition[];
+  gatheringZones: readonly GatheringZoneDefinition[];
+  alchemyProperties: readonly AlchemyPropertyDefinition[];
+  affixPools: readonly AffixPoolDefinition[];
+  formations: readonly FormationDefinition[];
+  dailyCommissions: readonly DailyCommissionDefinition[];
+  productionOrders: readonly ProductionOrderDefinition[];
+  materialSources: readonly MaterialSourceDefinition[];
+  shopEconomies: readonly ShopEconomyDefinition[];
+  equipmentSets: readonly EquipmentSetDefinition[];
+  diagnostics: readonly ContentDiagnostic[];
+  loadMetrics: ContentLoadMetrics;
 
   private itemMap: Map<string, ItemDefinitionData>;
   private roomMap: Map<string, RoomDefinition>;
@@ -72,12 +95,21 @@ export class ContentCatalog {
   private recipeMap: Map<string, RecipeDefinition>;
   private eventMap: Map<string, DynamicEventDefinition | WorldEventDefinition>;
   private caveDwellingMap: Map<string, CaveDwellingDefinition>;
+  private professionMap: Map<string, CraftingProfessionDefinition>;
+  private gatheringZoneMap: Map<string, GatheringZoneDefinition>;
+  private resourceNodeMap: Map<string, ResourceNodeDefinition>;
+  private lootTableMap: Map<string, LootTableDefinition>;
+  private affixPoolMap: Map<string, AffixPoolDefinition>;
+  private formationMap: Map<string, FormationDefinition>;
+  private productionOrderMap: Map<string, ProductionOrderDefinition>;
 
   loadedPacks: readonly LoadedContentPack[];
 
   constructor(
     data: GameContentData,
     loadedPacks: readonly LoadedContentPack[] = [],
+    diagnostics: readonly ContentDiagnostic[] = [],
+    loadMetrics: ContentLoadMetrics = { durationMs: 0, packCount: 0, definitionCount: 0 },
   ) {
     this.defaultRoomId = data.defaultRoomId;
     this.items = data.items;
@@ -108,6 +140,15 @@ export class ContentCatalog {
     this.localizations = data.localizations ?? [];
     this.caveDwellings = data.caveDwellings ?? [];
     this.seasons = data.seasons ?? [];
+    this.gatheringZones = data.gatheringZones ?? [];
+    this.alchemyProperties = data.alchemyProperties ?? [];
+    this.affixPools = data.affixPools ?? [];
+    this.formations = data.formations ?? [];
+    this.dailyCommissions = data.dailyCommissions ?? [];
+    this.productionOrders = data.productionOrders ?? [];
+    this.materialSources = data.materialSources ?? [];
+    this.shopEconomies = data.shopEconomies ?? [];
+    this.equipmentSets = data.equipmentSets ?? [];
     this.itemMap = this.indexWithNames(data.items);
     this.roomMap = this.index(data.rooms);
     this.realmMap = this.index(data.realms);
@@ -122,7 +163,18 @@ export class ContentCatalog {
     this.recipeMap = this.indexWithNames(this.recipes);
     this.eventMap = this.indexWithNames([...this.dynamicEvents, ...this.worldEvents]);
     this.caveDwellingMap = this.indexWithNames(this.caveDwellings);
+    this.professionMap = this.indexWithNames(this.craftingProfessions);
+    this.gatheringZoneMap = this.indexWithNames(this.gatheringZones);
+    this.resourceNodeMap = this.indexWithNames(
+      this.gatheringZones.flatMap(zone => zone.nodes),
+    );
+    this.lootTableMap = this.index(this.lootTables);
+    this.affixPoolMap = this.indexWithNames(this.affixPools);
+    this.formationMap = this.indexWithNames(this.formations);
+    this.productionOrderMap = this.indexWithNames(this.productionOrders);
     this.loadedPacks = loadedPacks;
+    this.diagnostics = diagnostics;
+    this.loadMetrics = loadMetrics;
   }
 
   findItem(query: string): ItemDefinitionData | undefined {
@@ -180,6 +232,38 @@ export class ContentCatalog {
 
   findRecipe(query: string): RecipeDefinition | undefined {
     return this.recipeMap.get(this.normalize(query));
+  }
+
+  findProfession(query: string): CraftingProfessionDefinition | undefined {
+    return this.professionMap.get(this.normalize(query));
+  }
+
+  findGatheringZone(query: string): GatheringZoneDefinition | undefined {
+    return this.gatheringZoneMap.get(this.normalize(query));
+  }
+
+  findResourceNode(query: string): ResourceNodeDefinition | undefined {
+    return this.resourceNodeMap.get(this.normalize(query));
+  }
+
+  findLootTable(query: string): LootTableDefinition | undefined {
+    return this.lootTableMap.get(this.normalize(query));
+  }
+
+  findAffixPool(query: string): AffixPoolDefinition | undefined {
+    return this.affixPoolMap.get(this.normalize(query));
+  }
+
+  findFormation(query: string): FormationDefinition | undefined {
+    return this.formationMap.get(this.normalize(query));
+  }
+
+  findProductionOrder(query: string): ProductionOrderDefinition | undefined {
+    return this.productionOrderMap.get(this.normalize(query));
+  }
+
+  shopEconomyForItem(itemId: string): ShopEconomyDefinition | undefined {
+    return this.shopEconomies.find(economy => economy.itemIds.includes(itemId));
   }
 
   findEvent(query: string): DynamicEventDefinition | WorldEventDefinition | undefined {

@@ -10,6 +10,8 @@ export type CultivationPath =
   | "GHOST"
   | "TECHNOLOGY";
 
+export type ContentSchemaVersion = 1 | 2;
+
 export type ItemQuality = "MUNDANE" | "SPIRIT" | "MYSTIC" | "EARTH" | "HEAVEN" | "DAO";
 
 export type ItemCategory = "CONSUMABLE" | "EQUIPMENT" | "MATERIAL" | "KEY";
@@ -44,6 +46,12 @@ export interface EquipmentDefinition {
   bonuses: EquipmentBonuses;
 }
 
+export interface GatheringToolDefinition {
+  professionIds: string[];
+  tier: number;
+  yieldBonusBps?: number;
+}
+
 export type ItemEffectData =
   | { type: "NONE" }
   | { type: "ENERGY"; amount: number }
@@ -65,6 +73,7 @@ export interface ItemDefinitionData {
   binding?: "NONE" | "ON_PICKUP" | "ON_EQUIP";
   expiresAfterMinutes?: number;
   unique?: boolean;
+  gatheringTool?: GatheringToolDefinition;
 }
 
 export interface ItemExtensionDefinition {
@@ -246,7 +255,7 @@ export interface AcademyCourseDefinition {
 }
 
 export interface GameContentData {
-  schemaVersion: 1;
+  schemaVersion: ContentSchemaVersion;
   defaultRoomId: string;
   items: ItemDefinitionData[];
   rooms: RoomDefinition[];
@@ -274,6 +283,15 @@ export interface GameContentData {
   localizations?: LocalizationResourceDefinition[];
   caveDwellings?: CaveDwellingDefinition[];
   seasons?: SeasonDefinition[];
+  gatheringZones?: GatheringZoneDefinition[];
+  alchemyProperties?: AlchemyPropertyDefinition[];
+  affixPools?: AffixPoolDefinition[];
+  formations?: FormationDefinition[];
+  dailyCommissions?: DailyCommissionDefinition[];
+  productionOrders?: ProductionOrderDefinition[];
+  materialSources?: MaterialSourceDefinition[];
+  shopEconomies?: ShopEconomyDefinition[];
+  equipmentSets?: EquipmentSetDefinition[];
 }
 
 export interface RoomExtensionDefinition {
@@ -285,7 +303,8 @@ export interface RoomExtensionDefinition {
 
 /** 可由 TypeScript 对象或 JSON 文件直接导入的增量内容包。 */
 export interface ContentPackData {
-  schemaVersion: 1;
+  schemaVersion: ContentSchemaVersion;
+  $schema?: string;
   packId: string;
   packVersion?: string;
   gameVersion?: string;
@@ -319,6 +338,7 @@ export interface ContentPackData {
   lootTables?: LootTableDefinition[];
   recipes?: RecipeDefinition[];
   craftingProfessions?: CraftingProfessionDefinition[];
+  craftingProfessionExtensions?: CraftingProfessionExtensionDefinition[];
   encounters?: EncounterDefinition[];
   dynamicEvents?: DynamicEventDefinition[];
   worldEvents?: WorldEventDefinition[];
@@ -328,10 +348,20 @@ export interface ContentPackData {
   localizations?: LocalizationResourceDefinition[];
   caveDwellings?: CaveDwellingDefinition[];
   seasons?: SeasonDefinition[];
+  gatheringZones?: GatheringZoneDefinition[];
+  alchemyProperties?: AlchemyPropertyDefinition[];
+  affixPools?: AffixPoolDefinition[];
+  formations?: FormationDefinition[];
+  dailyCommissions?: DailyCommissionDefinition[];
+  productionOrders?: ProductionOrderDefinition[];
+  materialSources?: MaterialSourceDefinition[];
+  shopEconomies?: ShopEconomyDefinition[];
+  equipmentSets?: EquipmentSetDefinition[];
 }
 
 export interface LoadedContentPack {
   id: string;
+  schemaVersion: ContentSchemaVersion;
   version: string;
   name: string;
   description?: string;
@@ -339,6 +369,20 @@ export interface LoadedContentPack {
   author?: string;
   license?: string;
   enabled: boolean;
+}
+
+export interface ContentDiagnostic {
+  severity: "warning";
+  code: string;
+  message: string;
+  packId?: string;
+  path?: string;
+}
+
+export interface ContentLoadMetrics {
+  durationMs: number;
+  packCount: number;
+  definitionCount: number;
 }
 
 export interface EnemyDefinition {
@@ -460,6 +504,17 @@ export interface LootTableDefinition {
   id: string;
   rolls: number;
   entries: LootEntryDefinition[];
+  pity?: {
+    missesBeforeGuarantee: number;
+    guaranteedItemId: string;
+  };
+}
+
+export interface ProfessionLevelDefinition {
+  level: number;
+  proficiencyRequired: number;
+  successBonusBps: number;
+  yieldBonusBps: number;
 }
 
 export interface CraftingProfessionDefinition {
@@ -473,7 +528,21 @@ export interface CraftingProfessionDefinition {
     | "HERBALISM"
     | "COOKING"
     | "CULTIVATION_PROGRAMMING";
+  levels?: ProfessionLevelDefinition[];
   description: string;
+}
+
+export interface CraftingProfessionExtensionDefinition {
+  professionId: string;
+  levels: ProfessionLevelDefinition[];
+}
+
+export interface RecipeQualityTierDefinition {
+  id: string;
+  name: string;
+  minimumRollBps: number;
+  outputMultiplierBps: number;
+  affixRolls?: number;
 }
 
 export interface RecipeDefinition {
@@ -484,8 +553,126 @@ export interface RecipeDefinition {
   inputs: Array<{ itemId: string; quantity: number }>;
   outputs: Array<{ itemId: string; quantity: number }>;
   toolItemId?: string;
+  /** @deprecated Schema v2 uses allowedRoomIds. */
   roomTags?: string[];
+  allowedRoomIds?: string[];
   proficiencyRequired?: number;
+  baseSuccessBps?: number;
+  proficiencyGain?: number;
+  qualityTiers?: RecipeQualityTierDefinition[];
+  failureOutputs?: Array<{ itemId: string; quantity: number }>;
+  alchemyPropertyIds?: string[];
+  affixPoolId?: string;
+  talisman?: {
+    effect: RuleEffect;
+    maxUses: number;
+  };
+  formationId?: string;
+  description: string;
+}
+
+export interface ResourceNodeDefinition {
+  id: string;
+  name: string;
+  itemId?: string;
+  lootTableId?: string;
+  quantityMin: number;
+  quantityMax: number;
+  durationMinutes: number;
+  toolItemId?: string;
+  proficiencyRequired?: number;
+  successBps?: number;
+  description: string;
+}
+
+export interface GatheringZoneDefinition {
+  id: string;
+  name: string;
+  professionId: string;
+  roomIds: string[];
+  nodes: ResourceNodeDefinition[];
+  description: string;
+}
+
+export interface AlchemyPropertyDefinition {
+  id: string;
+  name: string;
+  itemId: string;
+  nature: "WARM" | "COOL" | "BALANCED" | "TOXIC" | "CATALYST";
+  potency: number;
+  compatibleWith?: string[];
+  conflictsWith?: string[];
+  description: string;
+}
+
+export interface AffixDefinition {
+  id: string;
+  name: string;
+  weight: number;
+  bonuses: EquipmentBonuses;
+}
+
+export interface AffixPoolDefinition {
+  id: string;
+  name: string;
+  rolls: number;
+  affixes: AffixDefinition[];
+  description: string;
+}
+
+export interface FormationDefinition {
+  id: string;
+  name: string;
+  anchorItemIds: string[];
+  durationMinutes: number;
+  maxParticipants: number;
+  teamEffects: RuleEffect[];
+  description: string;
+}
+
+export interface DailyCommissionDefinition {
+  id: string;
+  name: string;
+  professionId: string;
+  orderId: string;
+  description: string;
+}
+
+export interface ProductionOrderDefinition {
+  id: string;
+  name: string;
+  professionId: string;
+  period: "DAILY" | "REPEATABLE";
+  inputs: Array<{ itemId: string; quantity: number }>;
+  reward: { currency: ContentCurrency; amount: string };
+  proficiencyReward: number;
+  description: string;
+}
+
+export interface MaterialSourceDefinition {
+  id: string;
+  itemId: string;
+  sourceType: "GATHERING" | "LOOT" | "SHOP" | "QUEST" | "CRAFTING";
+  sourceId: string;
+  description: string;
+}
+
+export interface ShopEconomyDefinition {
+  id: string;
+  name: string;
+  itemIds: string[];
+  supplyBps: number;
+  demandBps: number;
+  taxBps: number;
+  sinkReason: string;
+  description: string;
+}
+
+export interface EquipmentSetDefinition {
+  id: string;
+  name: string;
+  itemIds: string[];
+  bonuses: Array<{ pieces: number; bonuses: EquipmentBonuses }>;
   description: string;
 }
 

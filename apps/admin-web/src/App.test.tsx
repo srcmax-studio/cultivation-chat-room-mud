@@ -24,7 +24,7 @@ describe("admin high-risk confirmation", () => {
 
   it("reports invalid content-pack JSON before upload", () => {
     const upload = vi.fn();
-    render(<ContentPacks items={[]} action={() => undefined} upload={upload} />);
+    render(<ContentPacks items={[]} action={() => undefined} preflight={vi.fn()} upload={upload} />);
     fireEvent.change(screen.getByLabelText("内容包 JSON"), { target: { value: "not-json" } });
     fireEvent.click(screen.getByRole("button", { name: /上传预检/u }));
     expect(screen.getByRole("alert")).toHaveTextContent("有效的内容包 JSON 对象");

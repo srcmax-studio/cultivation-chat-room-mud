@@ -1,6 +1,6 @@
 {
   "name": "cultivation-chat-room",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -47,6 +47,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "ajv": "8.20.0",
     "dotenv": "16.6.1",
     "mariadb": "3.5.3",
     "semver": "7.7.2",
