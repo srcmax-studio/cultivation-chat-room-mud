@@ -1,15 +1,18 @@
 # 内容包开发接口
 
-完整字段、装备/武技效果、S3–S9 生产流程与提交清单见 [`docs/内容包开发指南.md`](../docs/内容包开发指南.md)。本文件保留最短接入示例。
+完整字段、Schema v1 兼容、生活职业定义与提交清单见 [`docs/内容包开发指南.md`](../docs/内容包开发指南.md)。本文件保留最短 Schema v2 接入示例。
 
-运行时先加载 `game-content.json`，再解析 `packs/*.json` 的 Manifest、依赖和加载顺序。扩展包可以独立添加物品、地图/NPC/对话、功法/术法、武技、敌人/掉落、秘境、配方/生产职业、任务、动态/世界事件、课程、公司行业、宗门设施、道心事件、渡劫、洞府、赛季、本地化和旧数据映射，不需要修改应用服务或命令代码。
+运行时先加载 `game-content.json`，再解析 `packs/*.json` 的 Manifest、依赖和加载顺序。Schema v2 还能定义采集、药性、品质、失败产物、词条、阵法、职业等级、生产订单、材料来源、商店供需和装备套装，不需要修改命令注册代码。Schema v1 内容继续加载并产生升级提示。
 
 ## 最小内容包
 
 ```json
 {
-  "schemaVersion": 1,
+  "$schema": "../schema/content-pack-v2.schema.json",
+  "schemaVersion": 2,
   "packId": "my_first_pack",
+  "packVersion": "0.1.0",
+  "gameVersion": ">=1.2.0 <2.0.0",
   "name": "我的第一个内容包",
   "description": "可选的内容包说明。",
   "items": [],
@@ -27,7 +30,9 @@
   "breakthroughEvents": [],
   "glossary": [],
   "quests": [],
-  "academyCourses": []
+  "academyCourses": [],
+  "gatheringZones": [],
+  "productionOrders": []
 }
 ```
 
@@ -95,4 +100,17 @@ npm run content:validate
 
 校验覆盖内容版本、内容包 ID、条目 ID、房间出口、境界、功法前置、武技前置、敌人引用、秘境阶段与奖励、公司行业数值、旧数据映射、任务目标、奖励物品和最低内容配额。任何错误都会以非零状态退出并阻止服务启动。
 
-可参考扩展示例：`packs/010-changning-north.json` 和 `packs/020-m4-mvp.json`。
+完整工具链：
+
+```bash
+npm run content -- scaffold ./my-pack my_first_pack
+npm run content -- inspect ./my-pack/manifest.json
+npm run content -- graph content 1.2.0
+npm run content -- diff old.json new.json
+npm run content -- preview candidate.json content 1.2.0
+npm run content -- compat candidate.json content 1.2.0
+npm run content -- upgrade legacy-v1.json upgraded-v2.json
+npm run content -- seed stable-seed 8
+```
+
+Schema v2 参考实现：`packs/050-v12-four-arts.json`。Schema v1 参考实现继续保留在 010-040 内容包中。

@@ -27,7 +27,7 @@
 
 ## 结构化视图
 
-v1.1.0 已提供 `scene`、`map`、`character`、`inventory`、`equipment`、`quests`、`sessions` 和 `combat-log` 视图。未知 `view` 必须回退渲染 `title` 与 `lines`，不能将未知字段视为协议错误。
+v1.2.0 已提供 `scene`、`map`、`character`、`inventory`、`equipment`、`quests`、`sessions` 和 `combat-log` 视图。未知 `view` 必须回退渲染 `title` 与 `lines`，不能将未知字段视为协议错误。
 
 ## 浏览器安全
 

@@ -1,10 +1,10 @@
 # 修真聊天群 MUD
 
-《修真聊天群 MUD》v1.1.0 是以“九州灵网”为舞台的持久化多人文字游戏。玩家可以通过响应式 PWA、标准 Telnet 客户端或 Discord 机器人操作同一角色；运营人员使用独立管理后台和管理 API。
+《修真聊天群 MUD》v1.2.0 是以“九州灵网”为舞台的持久化多人文字游戏。玩家可以通过响应式 PWA、标准 Telnet 客户端或 Discord 机器人操作同一角色；运营人员使用独立管理后台和管理 API。
 
 ![修真聊天群 MUD 玩家网页](/cultivation-chat-room-promo.png)
 
-## v1.1.0 能力
+## v1.2.0 能力
 
 - 玩家网页：结构化注册/登录/会话恢复、任务式引导、交互地图、背包工作区、任务追踪、命令面板、无障碍设置、虚拟化战斗日志、PWA 离线外壳和移动端布局。
 - WebSocket 与 Telnet：共用账号、命令注册表、事务和玩法服务；Access Protocol v2 提供 requestId 关联、结构化认证/事件、可撤销会话，并兼容 v1。
@@ -12,9 +12,12 @@
 - 管理后台：独立管理员认证、角色查询、举报、禁言/封禁、经济异常、账本补偿、内容包生命周期、世界事件和审计日志。
 - 持久化玩法：探索、任务、动态/世界事件、修炼、闭关、突破、渡劫、主动/被动术法、武技、装备、生产、战斗、论道、秘境、群组、师徒、结契、宗门、洞府、公司、交易、拍卖、邮件、成就和赛季。
 - 内容包：依赖拓扑、版本兼容、冲突与校验值、显式扩展、跨包引用、启停、原子重载和回滚。
+- Schema v2：draft-2020-12 JSON Schema、TypeScript 类型、脚手架、检查、依赖图、差异、预览、兼容报告、升级和固定种子工具；Schema v1 继续兼容。
+- 四艺生活职业：数据库时间采集任务、确定性掉落与保底、品质/失败产物、唯一装备词条、装备套装、阵法、材料来源、账本生产委托和供需税费定价。
+- 内容运营：管理后台上传前预检影响与加载指标；启用、停用和回滚在锁定候选状态下验证，失败不替换活动目录。
 - 运维：MariaDB migration、预迁移备份、隔离恢复、Prometheus 指标、脱敏结构化日志、Docker 多阶段镜像、TLS/WSS 配置示例、负载/故障/稳定性测试和机器可读发行证据。
 
-默认内容由 4 个内容包组合，包含 30 个地点、71 种物品、27 部功法/术法、15 项武技、18 条任务、7 门课程、8 个境界、3 类敌人、1 个秘境、3 个公司行业、1 套三级洞府和当前论道赛季。
+默认内容由 5 个内容包组合，包含 50 个地点、102 种物品、35 部功法/术法、20 项武技、30 条任务、7 门课程、8 个境界、10 类敌人、3 个秘境、21 个生产配方、四条分级生活职业线、3 个公司行业、1 套三级洞府和当前论道赛季。
 
 ## 运行要求
 
@@ -84,7 +87,7 @@ login <账号> <恢复密钥>
 | --- | --- |
 | 世界与任务 | `look`、`go north`、`talk registrar`、`quests`、`accept`、`events` |
 | 修炼与构筑 | `cultivate`、`practice`、`ability`、`martialarts`、`equipment`、`meditate`、`retreat`、`tribulation` |
-| 生产与经济 | `recipes`、`craft`、`trade`、`auction`、`company`、`cave` |
+| 生产与经济 | `professions`、`gather`、`recipes`、`craft`、`orders`、`trade`、`auction`、`company`、`cave` |
 | 社交与组织 | `chat`、`tell`、`friend`、`contract`、`group`、`mentor`、`sect` |
 | 战斗与长期成长 | `challenge`、`rank`、`expedition`、`leaderboard`、`achievements` |
 
@@ -96,7 +99,13 @@ login <账号> <恢复密钥>
 npm run content:validate
 npm run content:list
 npm run content -- inspect <pack-id>
-npm run content -- pack <source.json> <output.json>
+npm run content -- scaffold <目录> [pack-id]
+npm run content -- graph [content目录] [游戏版本]
+npm run content -- diff <旧包.json> <新包.json>
+npm run content -- preview <候选包.json> [content目录] [游戏版本]
+npm run content -- compat <候选包.json> [content目录] [游戏版本]
+npm run content -- upgrade <v1包.json> [输出.json]
+npm run content -- seed <种子> [样本数]
 ```
 
 第三方内容包格式、依赖、显式扩展和安全限制见 [内容包开发指南](docs/内容包开发指南.md)。
@@ -161,6 +170,7 @@ Player Web / WebSocket / Telnet / Discord / Admin Web
 
 ## 文档
 
+- [v1.2.0 发行说明](docs/RELEASE_NOTES_v1.2.0.md)
 - [v1.1.0 发行说明](docs/RELEASE_NOTES_v1.1.0.md)
 - [v1.0.0 发行说明](docs/RELEASE_NOTES_v1.0.0.md)
 - [Access Protocol v2](docs/Access-Protocol-v2.md)
@@ -171,6 +181,7 @@ Player Web / WebSocket / Telnet / Discord / Admin Web
 - [运维部署与恢复指南](docs/运维部署与恢复指南.md)
 - [多接入适配器架构指南](docs/多接入适配器架构指南.md)
 - [内容包开发指南](docs/内容包开发指南.md)
+- [数据库迁移指南](docs/数据库迁移指南.md)
 - [游戏总体框架设计](docs/《修真聊天群MUD》游戏总体框架设计.md)
 - [历史实施计划](docs/《修真聊天群MUD》后续开发计划.md)
 - [历史代码审阅](docs/CODE_REVIEW_AND_PROGRESS.md)
