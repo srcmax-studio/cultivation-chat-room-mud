@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { CommandComposer, ConnectionBadge, RecoveryModal } from "./App.js";
+import { CombatLogPanel } from "./CombatLogPanel.js";
+import type { CommandResultPayload } from "@cultivation-mud/access-protocol";
 
 describe("player web controls", () => {
   it("requires explicit offline-save confirmation before closing recovery key", () => {
@@ -29,5 +31,48 @@ describe("player web controls", () => {
   it("announces connection state", () => {
     render(<ConnectionBadge state="reconnecting" />);
     expect(screen.getByRole("status")).toHaveTextContent("重连中");
+  });
+
+  it("filters, collapses, copies and selects structured combat logs", () => {
+    const send = vi.fn();
+    const result: CommandResultPayload = {
+      type: "info",
+      lines: ["damage", "system"],
+      view: "combat-log",
+      data: {
+        combat: {
+          id: "combat-1",
+          type: "RANKED",
+          status: "COMPLETED",
+          title: "青禾 vs 明月",
+          rounds: 2,
+          winnerId: "a",
+          winnerName: "青禾",
+          participants: [{ id: "a", name: "青禾" }, { id: "b", name: "明月" }],
+          createdAt: "2026-07-18T00:00:00.000Z",
+          resolvedAt: "2026-07-18T00:01:00.000Z",
+        },
+        entries: [
+          { id: "combat-1:0", round: 1, categories: ["damage"], text: "青禾造成 20 点伤害。" },
+          { id: "combat-1:1", round: 2, categories: ["system"], text: "战斗结束。" },
+        ],
+        recent: [
+          { id: "combat-1", type: "RANKED", status: "COMPLETED", createdAt: "2026-07-18T00:00:00.000Z" },
+          { id: "combat-0", type: "FRIENDLY_DUEL", status: "COMPLETED", createdAt: "2026-07-17T00:00:00.000Z" },
+        ],
+      },
+    };
+    render(<CombatLogPanel result={result} send={send} />);
+    expect(screen.getByText("青禾 vs 明月")).toBeVisible();
+    expect(screen.getByText("青禾造成 20 点伤害。")).toBeVisible();
+    fireEvent.click(screen.getByLabelText("伤害"));
+    expect(screen.queryByText("青禾造成 20 点伤害。")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("伤害"));
+    fireEvent.click(screen.getByRole("button", { name: "折叠第 1 回合" }));
+    expect(screen.getByText("第 1 回合 · 1 条事件")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "复制日志" }));
+    expect(navigator.clipboard.writeText).toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("最近战斗"), { target: { value: "combat-0" } });
+    expect(send).toHaveBeenCalledWith("combat log combat-0");
   });
 });

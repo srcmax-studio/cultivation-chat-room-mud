@@ -4,9 +4,15 @@ import {
   type CommandResultPayload,
   type ServerMessage,
 } from "@cultivation-mud/access-protocol";
-import type { FeedEntry, GameSocketState } from "./types.js";
+import type { FeedChannel, FeedEntry, GameSocketState } from "./types.js";
 
-const SESSION_KEY = "cultivation-mud-session";
+const SESSION_KEY = "cultivation-mud-player-session-v2";
+
+interface StoredSession {
+  sessionId: string;
+  sessionToken: string;
+  expiresAt: string;
+}
 
 function socketUrl(): string {
   const configured = import.meta.env.VITE_WS_URL as string | undefined;
@@ -15,54 +21,123 @@ function socketUrl(): string {
   return `${protocol}//${location.host}/game`;
 }
 
-function channelOf(text: string): FeedEntry["channel"] {
-  if (/\[世界\]|世界频道/u.test(text)) return "world";
-  if (/\[附近\]|附近频道|说：/u.test(text)) return "nearby";
-  if (/\[群组\]|群聊/u.test(text)) return "group";
-  if (/私聊|密语/u.test(text)) return "private";
-  return "system";
-}
-
 function commandKey(command: string): string {
   return command.trim().split(/\s/u)[0]?.toLocaleLowerCase("en-US") ?? "";
 }
 
-export function rememberSession(account: string, secret: string): void {
-  sessionStorage.setItem(SESSION_KEY, JSON.stringify({ account, secret }));
+function requestId(): string {
+  return globalThis.crypto?.randomUUID?.() ?? `web:${Date.now()}:${Math.random().toString(36).slice(2)}`;
+}
+
+function readSession(): StoredSession | null {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const value = JSON.parse(raw) as Partial<StoredSession>;
+    if (!value.sessionId || !value.sessionToken || !value.expiresAt) throw new Error("invalid session");
+    if (new Date(value.expiresAt) <= new Date()) throw new Error("expired session");
+    return value as StoredSession;
+  } catch {
+    localStorage.removeItem(SESSION_KEY);
+    return null;
+  }
+}
+
+function storeSession(session: StoredSession): void {
+  localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+}
+
+function clearSession(): void {
+  localStorage.removeItem(SESSION_KEY);
+}
+
+function deviceName(): string {
+  return [navigator.platform, navigator.userAgent].filter(Boolean).join(" | ").slice(0, 128) || "浏览器";
+}
+
+function legacyEventChannel(message: Extract<ServerMessage, { type: "event" }>): FeedChannel {
+  if (message.protocolVersion === 2) return message.channel;
+  if (message.event === "combat" || message.event === "expedition") return message.event;
+  return "system";
 }
 
 export function useGameSocket(): GameSocketState {
   const [connection, setConnection] = useState<GameSocketState["connection"]>("connecting");
   const [authenticated, setAuthenticated] = useState(false);
+  const [identity, setIdentity] = useState<GameSocketState["identity"]>(null);
   const [entries, setEntries] = useState<FeedEntry[]>([]);
   const [latest, setLatest] = useState<ReadonlyMap<string, CommandResultPayload>>(new Map());
   const [recoverySecret, setRecoverySecret] = useState<string | null>(null);
   const [serverHello, setServerHello] = useState<GameSocketState["serverHello"]>(null);
+  const [network, setNetwork] = useState<GameSocketState["network"]>({
+    latencyMs: null,
+    reconnectAttempt: 0,
+    lastMessageAt: null,
+  });
+  const [pendingCount, setPendingCount] = useState(0);
+  const [authError, setAuthError] = useState<string | null>(null);
   const socket = useRef<WebSocket | undefined>(undefined);
-  const pending = useRef<string[]>([]);
+  const pending = useRef(new Map<string, string>());
   const sequence = useRef(0);
   const retry = useRef(0);
   const reconnectTimer = useRef<number | undefined>(undefined);
   const heartbeat = useRef<number | undefined>(undefined);
-  const bootstrapTimer = useRef<number | undefined>(undefined);
   const manuallyClosed = useRef(false);
+  const resumedForSocket = useRef(false);
 
-  const append = useCallback((entry: Omit<FeedEntry, "id" | "occurredAt">) => {
+  const append = useCallback((entry: Omit<FeedEntry, "id" | "occurredAt"> & {
+    id?: string;
+    occurredAt?: Date;
+  }) => {
     setEntries(current => [
-      ...current.slice(-499),
-      { ...entry, id: ++sequence.current, occurredAt: new Date() },
+      ...current.slice(-999),
+      {
+        ...entry,
+        id: entry.id ?? `local:${++sequence.current}`,
+        occurredAt: entry.occurredAt ?? new Date(),
+      },
     ]);
   }, []);
+
+  const settlePending = useCallback((id: string | undefined): string | undefined => {
+    if (!id) return undefined;
+    const command = pending.current.get(id);
+    pending.current.delete(id);
+    setPendingCount(pending.current.size);
+    return command;
+  }, []);
+
+  const transmitCommand = useCallback((ws: WebSocket, command: string): string | null => {
+    const value = command.trim();
+    if (!value || ws.readyState !== WebSocket.OPEN) return null;
+    const id = requestId();
+    pending.current.set(id, value);
+    setPendingCount(pending.current.size);
+    ws.send(JSON.stringify({
+      type: "command",
+      protocolVersion: 2,
+      requestId: id,
+      command: value,
+    }));
+    return id;
+  }, []);
+
+  const bootstrap = useCallback((ws: WebSocket) => {
+    for (const command of ["look", "status", "vitals", "quests", "inventory", "sessions list", "combat log"]) {
+      transmitCommand(ws, command);
+    }
+  }, [transmitCommand]);
 
   const connect = useCallback(() => {
     window.clearTimeout(reconnectTimer.current);
     window.clearInterval(heartbeat.current);
-    window.clearTimeout(bootstrapTimer.current);
     const previous = socket.current;
     socket.current = undefined;
     previous?.close();
     manuallyClosed.current = false;
+    resumedForSocket.current = false;
     setConnection(retry.current ? "reconnecting" : "connecting");
+    setNetwork(current => ({ ...current, reconnectAttempt: retry.current }));
     const ws = new WebSocket(socketUrl());
     socket.current = ws;
     ws.addEventListener("open", () => {
@@ -70,27 +145,12 @@ export function useGameSocket(): GameSocketState {
         ws.close();
         return;
       }
-      retry.current = 0;
       setConnection("connected");
       ws.send(JSON.stringify({
         type: "hello",
         protocolVersion: ACCESS_PROTOCOL_VERSION,
-        client: "player-web/1.0.0",
+        client: "player-web/1.1.0",
       }));
-      const remembered = sessionStorage.getItem(SESSION_KEY);
-      if (remembered) {
-        try {
-          const credentials = JSON.parse(remembered) as { account: string; secret: string };
-          pending.current.push("login");
-          ws.send(JSON.stringify({
-            type: "command",
-            protocolVersion: ACCESS_PROTOCOL_VERSION,
-            command: `login ${credentials.account} ${credentials.secret}`,
-          }));
-        } catch {
-          sessionStorage.removeItem(SESSION_KEY);
-        }
-      }
     });
     ws.addEventListener("message", event => {
       if (socket.current !== ws) return;
@@ -101,6 +161,7 @@ export function useGameSocket(): GameSocketState {
         append({ kind: "error", channel: "system", text: "服务端返回了无法解析的消息。" });
         return;
       }
+      setNetwork(current => ({ ...current, lastMessageAt: new Date() }));
       if (message.type === "hello") {
         setServerHello(message);
         window.clearInterval(heartbeat.current);
@@ -108,72 +169,150 @@ export function useGameSocket(): GameSocketState {
           if (ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({
               type: "ping",
-              protocolVersion: ACCESS_PROTOCOL_VERSION,
+              protocolVersion: 2,
               timestamp: Date.now(),
             }));
           }
         }, message.heartbeatIntervalMs);
+        const remembered = readSession();
+        if (message.protocolVersion === 2 && remembered && !resumedForSocket.current) {
+          resumedForSocket.current = true;
+          const id = requestId();
+          ws.send(JSON.stringify({
+            type: "resume",
+            protocolVersion: 2,
+            requestId: id,
+            sessionToken: remembered.sessionToken,
+            deviceName: deviceName(),
+          }));
+        }
         return;
       }
-      if (message.type === "pong") return;
+      if (message.type === "pong") {
+        if (message.timestamp !== undefined) {
+          setNetwork(current => ({ ...current, latencyMs: Math.max(0, Date.now() - message.timestamp!) }));
+        }
+        return;
+      }
+      if (message.type === "auth_required") {
+        setAuthenticated(false);
+        setIdentity(null);
+        append({ kind: "text", channel: "system", text: message.fallback });
+        return;
+      }
+      if (message.type === "registration_succeeded") {
+        setIdentity(message.identity);
+        setAuthError(null);
+        append({ kind: "event", channel: "system", requestId: message.requestId, text: message.fallback });
+        return;
+      }
+      if (message.type === "recovery_secret") {
+        setRecoverySecret(message.recoverySecret);
+        append({ kind: "event", channel: "system", requestId: message.requestId, text: message.fallback });
+        return;
+      }
+      if (message.type === "auth_succeeded" || message.type === "session_resumed") {
+        storeSession(message.session);
+        settlePending(message.requestId);
+        setAuthenticated(true);
+        setIdentity(message.identity);
+        setAuthError(null);
+        retry.current = 0;
+        setNetwork(current => ({ ...current, reconnectAttempt: 0 }));
+        append({ kind: "event", channel: "system", requestId: message.requestId, text: message.fallback });
+        bootstrap(ws);
+        return;
+      }
+      if (message.type === "auth_failed") {
+        settlePending(message.requestId);
+        if (message.code === "SESSION_INVALID") clearSession();
+        setAuthenticated(false);
+        setIdentity(null);
+        setAuthError(message.fallback);
+        append({ kind: "error", channel: "system", requestId: message.requestId, text: message.fallback });
+        return;
+      }
+      if (message.type === "session_revoked") {
+        const stored = readSession();
+        if (!message.sessionId || stored?.sessionId === message.sessionId) clearSession();
+        setAuthenticated(false);
+        setIdentity(null);
+        append({ kind: "event", channel: "system", text: message.fallback });
+        return;
+      }
+      if (message.type === "rate_limited") {
+        settlePending(message.requestId);
+        append({ kind: "error", channel: "system", requestId: message.requestId, text: message.fallback });
+        return;
+      }
+      if (message.type === "server_draining") {
+        setConnection("reconnecting");
+        append({ kind: "event", channel: "system", text: message.fallback });
+        return;
+      }
       if (message.type === "protocol_error") {
-        append({ kind: "error", channel: "system", text: `${message.code}：${message.message}` });
+        settlePending(message.requestId);
+        append({ kind: "error", channel: "system", requestId: message.requestId, text: `${message.code}：${message.message}` });
         return;
       }
       if (message.type === "event") {
-        append({ kind: "event", channel: channelOf(message.text), text: message.text });
+        const text = message.protocolVersion === 2 ? message.fallback : message.text;
+        append({
+          id: message.protocolVersion === 2 ? message.eventId : undefined,
+          kind: "event",
+          channel: legacyEventChannel(message),
+          text,
+          requestId: message.protocolVersion === 2 ? message.requestId : undefined,
+          occurredAt: new Date(message.occurredAt),
+        });
         return;
       }
       if (message.type === "text") {
-        const secret = message.text.match(/恢复密钥：([^\r\n]+)/u)?.[1];
-        if (secret) setRecoverySecret(secret);
-        if (/已自动登录|欢迎回来/u.test(message.text)) {
-          const authenticationCommand = commandKey(pending.current[0] ?? "");
-          if (authenticationCommand === "login" || authenticationCommand === "register") {
-            pending.current.shift();
-          }
-          setAuthenticated(true);
-          window.clearTimeout(bootstrapTimer.current);
-          bootstrapTimer.current = window.setTimeout(() => {
-            if (socket.current !== ws || ws.readyState !== WebSocket.OPEN) return;
-            for (const command of ["look", "status", "vitals", "quests", "inventory"]) {
-              pending.current.push(command);
-              ws.send(JSON.stringify({ type: "command", protocolVersion: ACCESS_PROTOCOL_VERSION, command }));
-            }
-          }, 80);
-        }
-        if (/账号或恢复密钥不正确/u.test(message.text)) {
-          if (commandKey(pending.current[0] ?? "") === "login") pending.current.shift();
-          sessionStorage.removeItem(SESSION_KEY);
-        }
-        append({ kind: "text", channel: channelOf(message.text), text: message.text });
+        append({ kind: "text", channel: "system", text: message.text });
         return;
       }
-      const command = pending.current.shift();
-      if (command) {
-        const key = commandKey(command);
-        setLatest(current => {
-          const next = new Map(current);
-          next.set(key, message.result);
-          return next;
+      if (message.type === "command_started") return;
+      if (message.type === "command_progress") {
+        append({
+          kind: "progress",
+          channel: "system",
+          requestId: message.requestId,
+          text: `${message.fallback} (${Math.round(message.progress * 100)}%)`,
         });
+        return;
       }
-      append({
-        kind: "result",
-        channel: "system",
-        text: [message.result.title, ...message.result.lines].filter(Boolean).join("\n"),
-        command,
-        result: message.result,
-      });
-      if (message.result.disconnect) setAuthenticated(false);
+      if (message.type === "command_result") {
+        const id = message.protocolVersion === 2 ? message.requestId : undefined;
+        const command = settlePending(id);
+        if (command) {
+          const key = commandKey(command);
+          setLatest(current => {
+            const next = new Map(current);
+            next.set(key, message.result);
+            if (message.result.view === "scene") next.set("look", message.result);
+            return next;
+          });
+        }
+        append({
+          kind: "result",
+          channel: "system",
+          text: [message.result.title, ...message.result.lines].filter(Boolean).join("\n"),
+          command,
+          requestId: id,
+          result: message.result,
+        });
+        if (message.result.disconnect) setAuthenticated(false);
+      }
     });
     ws.addEventListener("close", () => {
       if (socket.current !== ws) return;
       window.clearInterval(heartbeat.current);
-      window.clearTimeout(bootstrapTimer.current);
       setConnection("offline");
+      pending.current.clear();
+      setPendingCount(0);
       if (manuallyClosed.current) return;
       retry.current += 1;
+      setNetwork(current => ({ ...current, reconnectAttempt: retry.current }));
       const wait = Math.min(15_000, 500 * 2 ** Math.min(retry.current, 5));
       reconnectTimer.current = window.setTimeout(connect, wait);
     });
@@ -181,7 +320,7 @@ export function useGameSocket(): GameSocketState {
       if (socket.current !== ws) return;
       append({ kind: "error", channel: "system", text: "连接发生错误，正在准备重试。" });
     });
-  }, [append]);
+  }, [append, bootstrap, settlePending]);
 
   useEffect(() => {
     connect();
@@ -189,7 +328,6 @@ export function useGameSocket(): GameSocketState {
       manuallyClosed.current = true;
       window.clearTimeout(reconnectTimer.current);
       window.clearInterval(heartbeat.current);
-      window.clearTimeout(bootstrapTimer.current);
       const current = socket.current;
       socket.current = undefined;
       current?.close();
@@ -197,36 +335,57 @@ export function useGameSocket(): GameSocketState {
   }, [connect]);
 
   const send = useCallback((command: string) => {
-    const value = command.trim();
-    if (!value || socket.current?.readyState !== WebSocket.OPEN) return;
-    pending.current.push(value);
-    socket.current.send(JSON.stringify({
-      type: "command",
-      protocolVersion: ACCESS_PROTOCOL_VERSION,
-      command: value,
-    }));
-  }, []);
+    const current = socket.current;
+    return current ? transmitCommand(current, command) : null;
+  }, [transmitCommand]);
+
+  const authenticate = useCallback((
+    mode: "login" | "register",
+    account: string,
+    value: string,
+  ) => {
+    setAuthError(null);
+    send(`${mode} ${account} ${value}`);
+  }, [send]);
 
   const logout = useCallback(() => {
-    sessionStorage.removeItem(SESSION_KEY);
+    clearSession();
     setAuthenticated(false);
-    manuallyClosed.current = true;
-    if (socket.current?.readyState === WebSocket.OPEN) {
-      pending.current.push("quit");
-      socket.current.send(JSON.stringify({ type: "command", command: "quit" }));
-    }
-  }, []);
+    setIdentity(null);
+    const current = socket.current;
+    if (current?.readyState === WebSocket.OPEN) transmitCommand(current, "quit");
+  }, [transmitCommand]);
 
   return useMemo(() => ({
     connection,
     authenticated,
+    identity,
     entries,
     latest,
     recoverySecret,
     serverHello,
+    network,
+    pendingCount,
+    authError,
+    authenticate,
     send,
     reconnect: connect,
     clearRecoverySecret: () => setRecoverySecret(null),
     logout,
-  }), [authenticated, connect, connection, entries, latest, logout, recoverySecret, send, serverHello]);
+  }), [
+    authError,
+    authenticate,
+    authenticated,
+    connect,
+    connection,
+    entries,
+    identity,
+    latest,
+    logout,
+    network,
+    pendingCount,
+    recoverySecret,
+    send,
+    serverHello,
+  ]);
 }

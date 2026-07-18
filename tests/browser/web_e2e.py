@@ -64,6 +64,52 @@ def player_flow(browser) -> None:
     page.get_by_role("heading", name="当前场景").wait_for()
     page.get_by_text(character).first.wait_for()
     page.get_by_text("长宁城·中心广场", exact=False).first.wait_for()
+    page.get_by_role("button", name="载入九州地图").click()
+    page.get_by_role("button", name="跳过引导").click()
+
+    session_before = page.evaluate(
+        "JSON.parse(localStorage.getItem('cultivation-mud-player-session-v2'))"
+    )
+    assert session_before["sessionToken"]
+    all_storage = page.evaluate(
+        "JSON.stringify({local: {...localStorage}, session: {...sessionStorage}})"
+    )
+    assert secret not in all_storage, "恢复密钥不得持久化到浏览器存储"
+
+    page.get_by_role("button", name="地图", exact=True).click()
+    map_region = page.get_by_role("region", name="交互地图")
+    map_region.wait_for()
+    map_region.get_by_role("heading", name="九州灵网地图").wait_for()
+    page.screenshot(path=str(ARTIFACT_DIR / "player-map-desktop.png"), full_page=True)
+    page.get_by_role("button", name="关闭地图").click()
+
+    page.get_by_role("tab", name="背包", exact=True).click()
+    page.get_by_label("搜索背包").wait_for()
+    page.screenshot(path=str(ARTIFACT_DIR / "player-inventory-desktop.png"), full_page=True)
+    page.get_by_role("tab", name="任务", exact=True).click()
+    page.locator(".quest-tracker").wait_for()
+    page.screenshot(path=str(ARTIFACT_DIR / "player-quests-desktop.png"), full_page=True)
+
+    page.get_by_role("button", name="命令面板").click()
+    palette = page.get_by_role("dialog", name="命令面板")
+    palette.get_by_label("搜索命令").fill("leaderboard")
+    palette.get_by_role("button", name=re.compile("leaderboard realm")).click()
+
+    page.get_by_role("button", name="显示设置").click()
+    settings = page.get_by_label("显示设置")
+    settings.get_by_role("switch", name="高对比度").check()
+    assert "high-contrast" in page.locator("html").get_attribute("class")
+    settings.get_by_role("button", name="关闭设置").click()
+
+    central_tabs = page.get_by_role("tablist", name="中央视图")
+    central_tabs.get_by_role("tab", name="战斗", exact=True).click()
+    page.get_by_label("战斗日志").wait_for()
+    page.screenshot(path=str(ARTIFACT_DIR / "player-combat-desktop.png"), full_page=True)
+    central_tabs.get_by_role("tab", name="灵网", exact=True).click()
+
+    manifest = page.evaluate("fetch('/manifest.webmanifest').then(response => response.json())")
+    assert manifest["display"] == "standalone"
+    assert manifest["icons"], "PWA manifest 必须提供安装图标"
     command = page.get_by_label("游戏命令")
     command.fill("status")
     command.press("Enter")
@@ -74,6 +120,10 @@ def player_flow(browser) -> None:
     page.wait_for_load_state("networkidle")
     page.get_by_role("heading", name="当前场景").wait_for()
     assert page.get_by_role("dialog", name="恢复密钥仅显示一次").count() == 0
+    session_after = page.evaluate(
+        "JSON.parse(localStorage.getItem('cultivation-mud-player-session-v2'))"
+    )
+    assert session_after["sessionToken"] != session_before["sessionToken"], "重连必须轮换浏览器会话令牌"
 
     page.set_viewport_size({"width": 390, "height": 844})
     page.get_by_role("navigation", name="移动端主视图").wait_for()
@@ -129,6 +179,17 @@ def admin_flow(browser) -> None:
     dialog.get_by_label("操作原因").fill("浏览器确认流程验证")
     assert confirm.is_enabled()
     dialog.get_by_role("button", name="取消").click()
+
+    first_mute = page.get_by_role("button", name="禁言", exact=True).first
+    first_mute.click()
+    audit_dialog = page.get_by_role("dialog")
+    audit_confirmation = audit_dialog.get_by_label("目标确认")
+    audit_target = audit_confirmation.get_attribute("placeholder")
+    assert audit_target
+    audit_confirmation.fill(audit_target)
+    audit_dialog.get_by_label("操作原因").fill("浏览器审计流程验证")
+    audit_dialog.get_by_role("button", name="确认执行").click()
+    audit_dialog.wait_for(state="hidden")
 
     page.set_viewport_size({"width": 390, "height": 844})
     page.get_by_role("button", name="打开工作区").click()

@@ -1,0 +1,23 @@
+{
+  "name": "修真聊天群 MUD",
+  "short_name": "九州灵网",
+  "description": "修真聊天群多人在线文字 MUD",
+  "lang": "zh-CN",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#101512",
+  "theme_color": "#176c48",
+  "icons": [
+    {
+      "src": "/pwa-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    { "name": "进入灵网", "url": "/" }
+  ]
+}

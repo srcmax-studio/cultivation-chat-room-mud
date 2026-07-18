@@ -1,7 +1,8 @@
 import {
-  Activity,
   Backpack,
   BookOpen,
+  Check,
+  CheckCircle2,
   ChevronRight,
   CircleHelp,
   Clipboard,
@@ -11,11 +12,18 @@ import {
   Map,
   Menu,
   MessageCircle,
+  Monitor,
+  Moon,
+  Plus,
   RefreshCw,
+  Search,
   Send,
+  Settings,
   ShieldCheck,
   Sparkles,
   Swords,
+  Sun,
+  Trash2,
   UserRound,
   Users,
   Wifi,
@@ -31,8 +39,19 @@ import {
   type KeyboardEvent,
 } from "react";
 import type { CommandResultPayload } from "@cultivation-mud/access-protocol";
-import { rememberSession, useGameSocket } from "./useGameSocket.js";
+import { useGameSocket } from "./useGameSocket.js";
 import type { ConnectionState, FeedEntry } from "./types.js";
+import { CombatLogPanel } from "./CombatLogPanel.js";
+import {
+  resultData,
+  type CharacterView,
+  type EquipmentView,
+  type InventoryView,
+  type MapView,
+  type QuestView,
+  type SceneView,
+  type SessionView,
+} from "./viewModels.js";
 
 const COMMANDS = [
   "help", "look", "go north", "go east", "go south", "go west", "map", "scan",
@@ -40,16 +59,42 @@ const COMMANDS = [
   "cultivate", "techniques", "martialarts", "daoheart", "recipes", "craft status",
   "events list", "combat log", "rank", "leaderboard realm", "expedition list",
   "friend list", "group members", "sect status", "mentor list", "company status",
-  "trade list", "auction list", "achievements", "history", "time", "discord status",
+  "trade list", "auction list", "achievements", "history", "time", "discord status", "sessions list",
 ];
 
 const QUICK_GROUPS = [
   { label: "探索", icon: Compass, commands: ["look", "scan", "map", "players"] },
   { label: "成长", icon: Sparkles, commands: ["cultivate", "techniques", "daoheart", "vitals"] },
-  { label: "事务", icon: Backpack, commands: ["inventory", "quests", "mail list", "recipes"] },
+  { label: "事务", icon: Backpack, commands: ["inventory", "quests", "mail list", "sessions list"] },
   { label: "多人", icon: Users, commands: ["who", "group members", "sect status", "leaderboard realm"] },
   { label: "战斗", icon: Swords, commands: ["combat log", "rank", "expedition list", "events list"] },
 ];
+
+const UI_SETTINGS_KEY = "cultivation-mud-ui-settings";
+const QUICK_COMMANDS_KEY = "cultivation-mud-quick-commands";
+const ONBOARDING_KEY = "cultivation-mud-onboarding-v1";
+
+interface UiSettings {
+  theme: "dark" | "light" | "system";
+  fontSize: number;
+  reducedMotion: boolean;
+  highContrast: boolean;
+}
+
+const DEFAULT_SETTINGS: UiSettings = {
+  theme: "system",
+  fontSize: 100,
+  reducedMotion: false,
+  highContrast: false,
+};
+
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? "") as T;
+  } catch {
+    return fallback;
+  }
+}
 
 export function ConnectionBadge({ state }: { state: ConnectionState }) {
   const labels: Record<ConnectionState, string> = {
@@ -68,9 +113,11 @@ export function ConnectionBadge({ state }: { state: ConnectionState }) {
 
 function AuthView({
   connection,
+  error,
   onSubmit,
 }: {
   connection: ConnectionState;
+  error?: string | null;
   onSubmit(mode: "login" | "register", account: string, value: string): void;
 }) {
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -125,6 +172,7 @@ function AuthView({
             <ShieldCheck size={18} />
             {mode === "login" ? "进入九州灵网" : "创建角色"}
           </button>
+          {error && <p className="auth-error" role="alert">{error}</p>}
           <ConnectionBadge state={connection} />
         </form>
       </section>
@@ -247,35 +295,75 @@ export function CommandComposer({ onSend }: { onSend(command: string): void }) {
 }
 
 function WorldPane({ latest, send }: { latest: ReadonlyMap<string, CommandResultPayload>; send(command: string): void }) {
+  const scene = resultData<SceneView>(latest.get("look"), "scene");
+  const map = resultData<MapView>(latest.get("map"), "map");
+  const [mapOpen, setMapOpen] = useState(false);
+  const [selectedRoom, setSelectedRoom] = useState<string | null>(null);
+  const selected = map?.rooms.find(room => room.id === selectedRoom) ?? map?.rooms.find(room => room.current);
+  const directExit = scene?.exits.find(exit => exit.targetId === selected?.id);
   return (
     <section className="pane world-pane" aria-label="场景">
       <div className="pane-heading">
         <div><Compass size={18} /><h2>当前场景</h2></div>
         <IconCommand title="刷新场景" onClick={() => send("look")}><RefreshCw size={17} /></IconCommand>
       </div>
-      <ResultBlock result={latest.get("look")} empty="正在读取场景…" />
-      <div className="direction-pad" aria-label="移动方向">
-        <button type="button" onClick={() => send("go northwest")}>西北</button>
-        <button type="button" onClick={() => send("go north")}>北</button>
-        <button type="button" onClick={() => send("go northeast")}>东北</button>
-        <button type="button" onClick={() => send("go west")}>西</button>
-        <button type="button" className="center" title="观察周围" aria-label="观察周围" onClick={() => send("scan")}><Activity size={17} /></button>
-        <button type="button" onClick={() => send("go east")}>东</button>
-        <button type="button" onClick={() => send("go southwest")}>西南</button>
-        <button type="button" onClick={() => send("go south")}>南</button>
-        <button type="button" onClick={() => send("go southeast")}>东南</button>
-      </div>
+      {scene ? (
+        <div className="scene-view">
+          <div className="scene-title-row">
+            <div><h3>{scene.name}</h3><p>{scene.areaId}</p></div>
+            <span>灵气 {scene.aura.toFixed(1)} · 危险 {scene.danger}</span>
+          </div>
+          <p>{scene.description}</p>
+          <div className="exit-list" aria-label="场景出口">
+            {scene.exits.map(exit => (
+              <button key={`${exit.direction}:${exit.targetId}`} type="button" onClick={() => send(`go ${exit.direction}`)}>
+                <span>{exit.direction}</span><strong>{exit.targetName}</strong><ChevronRight size={15} />
+              </button>
+            ))}
+          </div>
+          {(scene.npcs.length > 0 || scene.objects.length > 0) && (
+            <div className="scene-actors">
+              {scene.npcs.map(npc => <button key={npc.id} type="button" onClick={() => send(`talk ${npc.id}`)}><UserRound size={14} />{npc.name}</button>)}
+              {scene.objects.map(object => <button key={object.id} type="button" onClick={() => send(`interact ${object.id}`)}><Sparkles size={14} />{object.name}</button>)}
+            </div>
+          )}
+        </div>
+      ) : <ResultBlock result={latest.get("look")} empty="正在读取场景…" />}
       <div className="quick-list">
-        <button type="button" onClick={() => send("map")}><Map size={16} />地图</button>
+        <button type="button" onClick={() => { setMapOpen(value => !value); if (!map) send("map"); }}><Map size={16} />地图</button>
         <button type="button" onClick={() => send("players")}><Users size={16} />附近</button>
         <button type="button" onClick={() => send("events list")}><Sparkles size={16} />事件</button>
       </div>
+      {mapOpen && (
+        <section className="map-explorer" aria-label="交互地图">
+          <header><h3>九州灵网地图</h3><IconCommand title="关闭地图" onClick={() => setMapOpen(false)}><X size={16} /></IconCommand></header>
+          <div className="map-room-list">
+            {map?.rooms.map(room => (
+              <button
+                key={room.id}
+                type="button"
+                className={`${room.current ? "current" : ""} ${room.id === selected?.id ? "selected" : ""}`}
+                onClick={() => setSelectedRoom(room.id)}
+              >
+                <span>{room.areaId}</span><strong>{room.name}</strong><small>险 {room.danger}</small>
+              </button>
+            )) ?? <p className="empty-state">正在载入地图…</p>}
+          </div>
+          {selected && (
+            <footer>
+              <div><strong>{selected.name}</strong><span>灵气 {selected.aura.toFixed(1)} · 危险 {selected.danger}</span></div>
+              {directExit && <button type="button" onClick={() => send(`go ${directExit.direction}`)}>前往<ChevronRight size={15} /></button>}
+            </footer>
+          )}
+        </section>
+      )}
     </section>
   );
 }
 
-function TerminalPane({ entries, send }: { entries: FeedEntry[]; send(command: string): void }) {
+function TerminalPane({ entries, combat, send }: { entries: FeedEntry[]; combat?: CommandResultPayload; send(command: string): void }) {
   const [channel, setChannel] = useState<FeedEntry["channel"]>("all");
+  const [mode, setMode] = useState<"network" | "combat">("network");
   const output = useRef<HTMLDivElement>(null);
   const filtered = channel === "all" ? entries : entries.filter(entry => entry.channel === channel);
   useEffect(() => {
@@ -284,30 +372,217 @@ function TerminalPane({ entries, send }: { entries: FeedEntry[]; send(command: s
   const tabs: Array<{ value: FeedEntry["channel"]; label: string }> = [
     { value: "all", label: "全部" },
     { value: "world", label: "世界" },
+    { value: "city", label: "城市" },
     { value: "nearby", label: "附近" },
     { value: "group", label: "群组" },
     { value: "private", label: "私聊" },
+    { value: "combat", label: "战斗" },
     { value: "system", label: "系统" },
   ];
   return (
     <section className="pane terminal-pane" aria-label="灵网消息">
-      <div className="channel-tabs" role="tablist" aria-label="消息频道">
-        {tabs.map(tab => (
-          <button key={tab.value} type="button" role="tab" aria-selected={channel === tab.value} className={channel === tab.value ? "active" : ""} onClick={() => setChannel(tab.value)}>
-            {tab.label}
-          </button>
-        ))}
+      <div className="terminal-view-tabs" role="tablist" aria-label="中央视图">
+        <button type="button" role="tab" aria-selected={mode === "network"} className={mode === "network" ? "active" : ""} onClick={() => setMode("network")}><MessageCircle size={15} />灵网</button>
+        <button type="button" role="tab" aria-selected={mode === "combat"} className={mode === "combat" ? "active" : ""} onClick={() => setMode("combat")}><Swords size={15} />战斗</button>
       </div>
-      <div className="feed" ref={output} aria-live="polite" aria-relevant="additions">
-        {filtered.length ? filtered.map(entry => (
-          <article key={entry.id} className={`feed-entry ${entry.kind}`}>
-            <time>{entry.occurredAt.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}</time>
-            {entry.command && <p className="echo">› {entry.command}</p>}
-            <div>{entry.text.split("\n").map((line, index) => <p key={index}>{line}</p>)}</div>
-          </article>
-        )) : <p className="empty-state">当前频道暂无消息。</p>}
+      <div className="terminal-body">
+        {mode === "network" ? (
+          <div className="network-view">
+            <div className="channel-tabs" role="tablist" aria-label="消息频道">
+              {tabs.map(tab => (
+                <button key={tab.value} type="button" role="tab" aria-selected={channel === tab.value} className={channel === tab.value ? "active" : ""} onClick={() => setChannel(tab.value)}>
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            <div className="feed" ref={output} aria-live="polite" aria-relevant="additions">
+              {filtered.length ? filtered.map(entry => (
+                <article key={entry.id} className={`feed-entry ${entry.kind}`}>
+                  <time>{entry.occurredAt.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}</time>
+                  {entry.command && <p className="echo">› {entry.command}</p>}
+                  <div>{entry.text.split("\n").map((line, index) => <p key={index}>{line}</p>)}</div>
+                </article>
+              )) : <p className="empty-state">当前频道暂无消息。</p>}
+            </div>
+          </div>
+        ) : <CombatLogPanel result={combat} send={send} />}
       </div>
       <CommandComposer onSend={send} />
+    </section>
+  );
+}
+
+function CharacterPanel({
+  status,
+  vitals,
+}: {
+  status?: CommandResultPayload;
+  vitals?: CommandResultPayload;
+}) {
+  const data = resultData<CharacterView>(status, "character");
+  if (!data) return <><ResultBlock result={status} /><ResultBlock result={vitals} /></>;
+  return (
+    <div className="character-dashboard">
+      <header><div><strong>{data.character.name}</strong><span>{data.character.publicId}</span></div><b>论道 {data.character.rank}</b></header>
+      <dl className="stat-grid">
+        <div><dt>体力</dt><dd>{data.character.energy}</dd></div>
+        <div><dt>学识</dt><dd>{data.character.knowledge}</dd></div>
+      </dl>
+      <div className="wallet-grid">
+        {data.wallets.map(wallet => <div key={wallet.currency}><span>{wallet.label}</span><strong>{wallet.balance}</strong></div>)}
+      </div>
+      <ResultBlock result={vitals} />
+    </div>
+  );
+}
+
+function InventoryPanel({
+  inventory,
+  equipment,
+  send,
+}: {
+  inventory?: CommandResultPayload;
+  equipment?: CommandResultPayload;
+  send(command: string): void;
+}) {
+  const data = resultData<InventoryView>(inventory, "inventory");
+  const equipped = resultData<EquipmentView>(equipment, "equipment");
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("ALL");
+  const [sort, setSort] = useState("name");
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const categories = [...new Set(data?.items.map(item => item.category) ?? [])].sort();
+  const items = useMemo(() => {
+    const normalized = query.trim().toLocaleLowerCase("zh-CN");
+    const output = (data?.items ?? []).filter(item =>
+      (category === "ALL" || item.category === category) &&
+      (!normalized || item.name.toLocaleLowerCase("zh-CN").includes(normalized) || item.itemId.toLocaleLowerCase("en-US").includes(normalized)),
+    );
+    return [...output].sort((left, right) => {
+      if (sort === "quantity") return right.quantity - left.quantity;
+      if (sort === "quality") return String(left.quality).localeCompare(String(right.quality));
+      return left.name.localeCompare(right.name, "zh-CN");
+    });
+  }, [category, data?.items, query, sort]);
+  const keyOf = (item: InventoryView["items"][number]) => item.instanceId ?? item.itemId;
+  const toggle = (key: string) => setSelected(current => {
+    const next = new Set(current);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    return next;
+  });
+  const selectedItems = (data?.items ?? []).filter(item => selected.has(keyOf(item)));
+  const inspectSelected = () => selectedItems.forEach(item => send(`inspect ${item.itemId}`));
+  const useSelected = () => {
+    selectedItems.filter(item => item.category === "CONSUMABLE").forEach(item => send(`use ${item.itemId} 1`));
+    send("inventory");
+  };
+
+  if (!data) return <><ResultBlock result={inventory} /><ResultBlock result={equipment} /></>;
+  return (
+    <div className="inventory-workspace">
+      <div className="inventory-tools">
+        <label><Search size={14} /><input aria-label="搜索背包" value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索物品" /></label>
+        <select aria-label="背包分类" value={category} onChange={event => setCategory(event.target.value)}>
+          <option value="ALL">全部分类</option>
+          {categories.map(value => <option key={value} value={value}>{value}</option>)}
+        </select>
+        <select aria-label="背包排序" value={sort} onChange={event => setSort(event.target.value)}>
+          <option value="name">名称</option><option value="quantity">数量</option><option value="quality">品质</option>
+        </select>
+      </div>
+      <div className="inventory-list" aria-label="背包物品">
+        {items.map(item => {
+          const key = keyOf(item);
+          return (
+            <label key={key} className={selected.has(key) ? "selected" : ""}>
+              <input type="checkbox" checked={selected.has(key)} onChange={() => toggle(key)} />
+              <span className={`quality-swatch quality-${String(item.quality ?? "MUNDANE").toLocaleLowerCase("en-US")}`} aria-hidden="true" />
+              <span><strong>{item.name}</strong><small>{item.category} · {item.quality ?? "MUNDANE"}</small></span>
+              <b>{item.quantity}{item.unit}</b>
+            </label>
+          );
+        })}
+        {!items.length && <p className="empty-state">没有匹配的物品。</p>}
+      </div>
+      {selected.size > 0 && (
+        <div className="batch-actions" role="toolbar" aria-label="批量背包操作">
+          <span>已选 {selected.size}</span>
+          <button type="button" onClick={inspectSelected}>鉴定</button>
+          <button type="button" onClick={useSelected} disabled={!selectedItems.some(item => item.category === "CONSUMABLE")}>使用</button>
+          <IconCommand title="清除选择" onClick={() => setSelected(new Set())}><X size={15} /></IconCommand>
+        </div>
+      )}
+      <section className="equipment-strip" aria-label="当前装备">
+        <h3>当前装备</h3>
+        {equipped?.equipment.length
+          ? equipped.equipment.map(item => <button type="button" key={item.slot} onClick={() => send(`inspect ${item.itemId}`)}><span>{item.slot}</span><strong>{item.name}</strong></button>)
+          : <p className="empty-state">尚未装备物品。</p>}
+      </section>
+    </div>
+  );
+}
+
+function QuestPanel({ result, send }: { result?: CommandResultPayload; send(command: string): void }) {
+  const data = resultData<QuestView>(result, "quests");
+  const [tracked, setTracked] = useState(() => localStorage.getItem("cultivation-mud-tracked-quest"));
+  const track = (id: string) => {
+    setTracked(id);
+    localStorage.setItem("cultivation-mud-tracked-quest", id);
+  };
+  if (!data) return <ResultBlock result={result} />;
+  const sorted = [...data.quests].sort((left, right) =>
+    Number(right.id === tracked) - Number(left.id === tracked) ||
+    ["ACTIVE", "READY", "AVAILABLE", "COMPLETED", "ABANDONED"].indexOf(left.status) -
+      ["ACTIVE", "READY", "AVAILABLE", "COMPLETED", "ABANDONED"].indexOf(right.status),
+  );
+  return (
+    <div className="quest-tracker">
+      {sorted.map(quest => (
+        <article key={quest.id} className={quest.id === tracked ? "tracked" : ""}>
+          <header><div><span>{quest.category}</span><h3>{quest.title}</h3></div><button type="button" aria-label={`追踪${quest.title}`} onClick={() => track(quest.id)}>{quest.id === tracked ? <CheckCircle2 size={17} /> : <Check size={17} />}</button></header>
+          <p>{quest.description}</p>
+          <div className="quest-steps">
+            {quest.steps.map(step => (
+              <div key={step.id} className={step.complete ? "complete" : ""}>
+                <span>{step.complete ? <Check size={13} /> : null}{step.text}</span>
+                <progress max={step.required} value={step.current} aria-label={`${step.text}进度`} />
+                <small>{step.current}/{step.required}</small>
+              </div>
+            ))}
+          </div>
+          <footer>
+            {quest.status === "AVAILABLE" && <button type="button" onClick={() => send(`accept ${quest.id}`)}>接取</button>}
+            {quest.status === "READY" && <button type="button" onClick={() => send(`submit ${quest.id}`)}>提交</button>}
+            {quest.status === "ACTIVE" && <button type="button" onClick={() => send(`abandon ${quest.id}`)}>放弃</button>}
+            <span>{quest.status}</span>
+          </footer>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+function SessionsPanel({ result, send }: { result?: CommandResultPayload; send(command: string): void }) {
+  const data = resultData<SessionView>(result, "sessions");
+  if (!data) return <ResultBlock result={result} empty="正在读取浏览器会话…" />;
+  const revoke = (id: string) => {
+    send(`sessions revoke ${id}`);
+    send("sessions list");
+  };
+  return (
+    <section className="session-manager" aria-label="浏览器会话">
+      <header><h3>浏览器会话</h3><button type="button" onClick={() => { send("sessions all"); send("sessions list"); }}>撤销其他设备</button></header>
+      <div>
+        {data.sessions.map(session => (
+          <article key={session.id}>
+            <div><strong>{session.deviceName}</strong><span>{session.remoteAddress}</span><small>有效至 {new Date(session.expiresAt).toLocaleString("zh-CN")}</small></div>
+            {session.current
+              ? <b>当前</b>
+              : <button type="button" onClick={() => revoke(session.id)}>撤销</button>}
+          </article>
+        ))}
+      </div>
     </section>
   );
 }
@@ -326,7 +601,7 @@ function InspectorPane({ latest, send }: { latest: ReadonlyMap<string, CommandRe
     inventory: { commands: ["inventory", "equipment status", "mail list"], results: ["inventory", "equipment", "mail"] },
     quests: { commands: ["quests", "events list", "guide"], results: ["quests", "events", "guide"] },
     growth: { commands: ["cultivate", "techniques", "martialarts", "daoheart"], results: ["cultivate", "techniques", "martialarts", "daoheart"] },
-    social: { commands: ["friend list", "group members", "sect status", "mentor list"], results: ["friend", "group", "sect", "mentor"] },
+    social: { commands: ["friend list", "group members", "sect status", "sessions list"], results: ["friend", "group", "sect", "mentor"] },
   };
   const view = views[tab]!;
   return (
@@ -338,7 +613,11 @@ function InspectorPane({ latest, send }: { latest: ReadonlyMap<string, CommandRe
         })}
       </div>
       <div className="inspector-content">
-        {view.results.map(key => <ResultBlock key={key} result={latest.get(key)} />)}
+        {tab === "character" && <CharacterPanel status={latest.get("status")} vitals={latest.get("vitals")} />}
+        {tab === "inventory" && <InventoryPanel inventory={latest.get("inventory")} equipment={latest.get("equipment")} send={send} />}
+        {tab === "quests" && <QuestPanel result={latest.get("quests")} send={send} />}
+        {tab === "growth" && view.results.map(key => <ResultBlock key={key} result={latest.get(key)} />)}
+        {tab === "social" && <>{view.results.map(key => <ResultBlock key={key} result={latest.get(key)} />)}<SessionsPanel result={latest.get("sessions")} send={send} /></>}
       </div>
       <div className="panel-actions">
         {view.commands.map(command => <button type="button" key={command} onClick={() => send(command)}>{command}</button>)}
@@ -348,7 +627,19 @@ function InspectorPane({ latest, send }: { latest: ReadonlyMap<string, CommandRe
 }
 
 function CommandDrawer({ open, onClose, send }: { open: boolean; onClose(): void; send(command: string): void }) {
+  const [custom, setCustom] = useState<string[]>(() => readJson<string[]>(QUICK_COMMANDS_KEY, ["status", "vitals"]));
+  const [value, setValue] = useState("");
   if (!open) return null;
+  const save = (commands: string[]) => {
+    setCustom(commands);
+    localStorage.setItem(QUICK_COMMANDS_KEY, JSON.stringify(commands));
+  };
+  const add = () => {
+    const command = value.trim();
+    if (!command || custom.includes(command)) return;
+    save([...custom, command].slice(-12));
+    setValue("");
+  };
   return (
     <aside className="command-drawer" aria-label="快捷命令">
       <div className="drawer-heading"><h2>快捷命令</h2><IconCommand title="关闭" onClick={onClose}><X size={18} /></IconCommand></div>
@@ -361,38 +652,142 @@ function CommandDrawer({ open, onClose, send }: { open: boolean; onClose(): void
           </section>
         );
       })}
+      <section className="custom-commands">
+        <h3><Settings size={16} />自定义</h3>
+        <div>
+          {custom.map(command => (
+            <span key={command}>
+              <button type="button" onClick={() => { send(command); onClose(); }}>{command}</button>
+              <button type="button" title={`移除 ${command}`} aria-label={`移除 ${command}`} onClick={() => save(custom.filter(item => item !== command))}><Trash2 size={13} /></button>
+            </span>
+          ))}
+        </div>
+        <form onSubmit={event => { event.preventDefault(); add(); }}>
+          <input aria-label="自定义快捷命令" value={value} onChange={event => setValue(event.target.value)} maxLength={120} />
+          <button type="submit" title="添加快捷命令" aria-label="添加快捷命令"><Plus size={16} /></button>
+        </form>
+      </section>
+    </aside>
+  );
+}
+
+function CommandPalette({ open, close, send }: { open: boolean; close(): void; send(command: string): void }) {
+  const [query, setQuery] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (open) window.setTimeout(() => input.current?.focus(), 0);
+    else setQuery("");
+  }, [open]);
+  if (!open) return null;
+  const commands = COMMANDS.filter(command => command.toLocaleLowerCase("en-US").includes(query.toLocaleLowerCase("en-US"))).slice(0, 18);
+  const run = (command: string) => { send(command); close(); };
+  return (
+    <div className="modal-backdrop palette-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) close(); }}>
+      <section className="command-palette" role="dialog" aria-modal="true" aria-label="命令面板">
+        <label><Search size={18} /><input ref={input} aria-label="搜索命令" value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === "Escape") close(); if (event.key === "Enter" && commands[0]) run(commands[0]); }} /></label>
+        <div>{commands.map(command => <button key={command} type="button" onClick={() => run(command)}><span>{command}</span><ChevronRight size={15} /></button>)}</div>
+      </section>
+    </div>
+  );
+}
+
+function SettingsPanel({ open, close }: { open: boolean; close(): void }) {
+  const [settings, setSettings] = useState<UiSettings>(() => ({ ...DEFAULT_SETTINGS, ...readJson<Partial<UiSettings>>(UI_SETTINGS_KEY, {}) }));
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = settings.theme;
+    root.classList.toggle("high-contrast", settings.highContrast);
+    root.classList.toggle("reduce-motion", settings.reducedMotion);
+    root.style.setProperty("--font-scale", `${settings.fontSize / 100}`);
+    localStorage.setItem(UI_SETTINGS_KEY, JSON.stringify(settings));
+  }, [settings]);
+  if (!open) return null;
+  return (
+    <aside className="settings-panel" aria-label="显示设置">
+      <header><h2>显示设置</h2><IconCommand title="关闭设置" onClick={close}><X size={18} /></IconCommand></header>
+      <fieldset><legend>主题</legend><div className="setting-segmented">
+        <button type="button" className={settings.theme === "light" ? "active" : ""} onClick={() => setSettings(current => ({ ...current, theme: "light" }))}><Sun size={16} />浅色</button>
+        <button type="button" className={settings.theme === "dark" ? "active" : ""} onClick={() => setSettings(current => ({ ...current, theme: "dark" }))}><Moon size={16} />深色</button>
+        <button type="button" className={settings.theme === "system" ? "active" : ""} onClick={() => setSettings(current => ({ ...current, theme: "system" }))}><Monitor size={16} />系统</button>
+      </div></fieldset>
+      <label className="range-setting"><span>字号 <b>{settings.fontSize}%</b></span><input type="range" min="85" max="130" step="5" value={settings.fontSize} onChange={event => setSettings(current => ({ ...current, fontSize: Number(event.target.value) }))} /></label>
+      <label className="toggle-setting"><span>减少动效</span><input type="checkbox" role="switch" checked={settings.reducedMotion} onChange={event => setSettings(current => ({ ...current, reducedMotion: event.target.checked }))} /></label>
+      <label className="toggle-setting"><span>高对比度</span><input type="checkbox" role="switch" checked={settings.highContrast} onChange={event => setSettings(current => ({ ...current, highContrast: event.target.checked }))} /></label>
+    </aside>
+  );
+}
+
+function OnboardingPanel({
+  open,
+  close,
+  latest,
+  send,
+}: {
+  open: boolean;
+  close(): void;
+  latest: ReadonlyMap<string, CommandResultPayload>;
+  send(command: string): void;
+}) {
+  const tasks = [
+    { id: "scene", label: "确认当前场景", command: "look", done: Boolean(resultData<SceneView>(latest.get("look"), "scene")) },
+    { id: "character", label: "查看角色状态", command: "status", done: Boolean(resultData<CharacterView>(latest.get("status"), "character")) },
+    { id: "map", label: "载入九州地图", command: "map", done: Boolean(resultData<MapView>(latest.get("map"), "map")) },
+    { id: "quests", label: "选择修行任务", command: "quests", done: Boolean(resultData<QuestView>(latest.get("quests"), "quests")) },
+  ];
+  const completed = tasks.filter(task => task.done).length;
+  useEffect(() => {
+    if (completed === tasks.length) localStorage.setItem(ONBOARDING_KEY, JSON.stringify({ dismissed: true, completed: true }));
+  }, [completed, tasks.length]);
+  if (!open) return null;
+  return (
+    <aside className="onboarding-panel" aria-label="新手引导">
+      <header><div><span>入门行程</span><h2>{completed}/{tasks.length}</h2></div><IconCommand title="跳过引导" onClick={() => { localStorage.setItem(ONBOARDING_KEY, JSON.stringify({ dismissed: true })); close(); }}><X size={18} /></IconCommand></header>
+      <progress max={tasks.length} value={completed} aria-label="新手引导进度" />
+      <ol>{tasks.map(task => <li key={task.id} className={task.done ? "done" : ""}><button type="button" onClick={() => send(task.command)}>{task.done ? <CheckCircle2 size={17} /> : <span>{tasks.indexOf(task) + 1}</span>}<strong>{task.label}</strong><ChevronRight size={15} /></button></li>)}</ol>
     </aside>
   );
 }
 
 export function App() {
   const game = useGameSocket();
-  const [pendingAccount, setPendingAccount] = useState("");
   const [drawer, setDrawer] = useState(false);
+  const [palette, setPalette] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [onboarding, setOnboarding] = useState(() => !readJson<{ dismissed?: boolean }>(ONBOARDING_KEY, {}).dismissed);
   const [mobilePane, setMobilePane] = useState<"world" | "terminal" | "inspector">("terminal");
   const submitAuth = (mode: "login" | "register", account: string, value: string) => {
-    setPendingAccount(account);
-    if (mode === "login") {
-      rememberSession(account, value);
-      game.send(`login ${account} ${value}`);
-    } else {
-      game.send(`register ${account} ${value}`);
-    }
+    game.authenticate(mode, account, value);
   };
   const finishRecovery = () => {
-    if (game.recoverySecret && pendingAccount) rememberSession(pendingAccount, game.recoverySecret);
     game.clearRecoverySecret();
   };
   const title = useMemo(() => {
-    const scene = game.latest.get("look")?.lines[0] ?? "九州灵网";
-    return scene.replace(/[【】]/gu, "");
+    return resultData<SceneView>(game.latest.get("look"), "scene")?.name ?? "九州灵网";
   }, [game.latest]);
+  useEffect(() => {
+    const keydown = (event: globalThis.KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLocaleLowerCase("en-US") === "k") {
+        event.preventDefault();
+        setPalette(value => !value);
+      }
+      if (event.key === "Escape") {
+        setPalette(false);
+        setDrawer(false);
+        setSettings(false);
+      }
+    };
+    window.addEventListener("keydown", keydown);
+    return () => window.removeEventListener("keydown", keydown);
+  }, []);
+  const latency = game.network.latencyMs;
+  const networkLabel = latency === null ? "等待心跳" : latency < 120 ? `良好 ${latency}ms` : latency < 350 ? `一般 ${latency}ms` : `较差 ${latency}ms`;
 
   if (!game.authenticated) {
     return (
       <>
-        <AuthView connection={game.connection} onSubmit={submitAuth} />
+        <AuthView connection={game.connection} error={game.authError} onSubmit={submitAuth} />
         {game.recoverySecret && <RecoveryModal secret={game.recoverySecret} onDone={finishRecovery} />}
+        <SettingsPanel open={false} close={() => undefined} />
       </>
     );
   }
@@ -403,14 +798,18 @@ export function App() {
         <div className="compact-brand"><span>灵</span><div><strong>修真聊天群 MUD</strong><small>{title}</small></div></div>
         <div className="header-actions">
           <ConnectionBadge state={game.connection} />
-          <IconCommand title="帮助" onClick={() => game.send("help")}><CircleHelp size={18} /></IconCommand>
+          <span className="network-quality" title={`网络质量：${networkLabel}`}>{networkLabel}</span>
+          {game.pendingCount > 0 && <span className="pending-count" aria-label={`${game.pendingCount} 条命令处理中`}>{game.pendingCount}</span>}
+          <IconCommand title="新手引导" onClick={() => setOnboarding(true)}><CircleHelp size={18} /></IconCommand>
+          <IconCommand title="命令面板" onClick={() => setPalette(true)}><Search size={18} /></IconCommand>
           <IconCommand title="快捷命令" onClick={() => setDrawer(true)}><Menu size={18} /></IconCommand>
+          <IconCommand title="显示设置" onClick={() => setSettings(true)}><Settings size={18} /></IconCommand>
           <IconCommand title="退出" onClick={game.logout}><LogOut size={18} /></IconCommand>
         </div>
       </header>
       <main className={`game-layout mobile-${mobilePane}`}>
         <WorldPane latest={game.latest} send={game.send} />
-        <TerminalPane entries={game.entries} send={game.send} />
+        <TerminalPane entries={game.entries} combat={game.latest.get("combat")} send={game.send} />
         <InspectorPane latest={game.latest} send={game.send} />
       </main>
       <nav className="mobile-nav" aria-label="移动端主视图">
@@ -419,6 +818,9 @@ export function App() {
         <button type="button" className={mobilePane === "inspector" ? "active" : ""} onClick={() => setMobilePane("inspector")}><HeartPulse size={19} />角色</button>
       </nav>
       <CommandDrawer open={drawer} onClose={() => setDrawer(false)} send={game.send} />
+      <CommandPalette open={palette} close={() => setPalette(false)} send={game.send} />
+      <SettingsPanel open={settings} close={() => setSettings(false)} />
+      <OnboardingPanel open={onboarding && !game.recoverySecret} close={() => setOnboarding(false)} latest={game.latest} send={game.send} />
       {game.recoverySecret && <RecoveryModal secret={game.recoverySecret} onDone={finishRecovery} />}
     </div>
   );

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="九州灵网">
+  <rect width="512" height="512" fill="#101512"/>
+  <rect x="48" y="48" width="416" height="416" fill="#17251d" stroke="#d9bd70" stroke-width="18"/>
+  <path d="M96 118h320M96 394h320" stroke="#2f7c54" stroke-width="12"/>
+  <text x="256" y="340" fill="#f2df9b" font-family="KaiTi, STKaiti, serif" font-size="250" text-anchor="middle">灵</text>
+</svg>
