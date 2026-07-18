@@ -71,7 +71,7 @@ export class OperationsGateway {
     }
     if (path === "/metrics") {
       const memory = process.memoryUsage();
-      const version = process.env.APP_VERSION ?? "1.4.0";
+      const version = process.env.APP_VERSION ?? "1.5.0";
       const counts = this.state.connectionCounts();
       const totalConnections = Object.values(counts).reduce(
         (total, count) => total + count,

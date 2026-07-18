@@ -1,0 +1,939 @@
+{
+  "$schema": "../schema/content-pack-v2.schema.json",
+  "schemaVersion": 2,
+  "packId": "v15_endgame",
+  "packVersion": "1.5.0",
+  "gameVersion": ">=1.5.0 <2.0.0",
+  "name": "天阶星海终局",
+  "description": "连接云岫、天阶城、星海边疆与道墟的长期终局内容，包含四重境界、三座秘境、赛季任务、团队首领和完整结算规则。",
+  "dependencies": [
+    { "packId": "v13_multiplayer_world", "version": "^1.0.0" }
+  ],
+  "loadAfter": ["v13_multiplayer_world"],
+  "roomExtensions": [
+    {
+      "roomId": "ascension_terrace",
+      "exits": [{ "direction": "up", "target": "heaven_gate_transit" }]
+    }
+  ],
+  "realms": [
+    {
+      "id": "dao_integration",
+      "name": "合道",
+      "order": 8,
+      "stages": ["初合", "融法", "万象", "归一"],
+      "breakthrough": { "cultivation": "180000000", "mind": 180, "body": 160 }
+    },
+    {
+      "id": "mahayana",
+      "name": "大乘",
+      "order": 9,
+      "stages": ["法舟", "彼岸", "圆明", "无碍"],
+      "breakthrough": { "cultivation": "900000000", "mind": 230, "body": 210 }
+    },
+    {
+      "id": "tribulation_crossing",
+      "name": "渡劫",
+      "order": 10,
+      "stages": ["风劫", "火劫", "心劫", "天劫"],
+      "breakthrough": { "cultivation": "4500000000", "mind": 300, "body": 280 }
+    },
+    {
+      "id": "true_immortal",
+      "name": "真仙",
+      "order": 11,
+      "stages": ["登真", "游天", "掌律", "证果"],
+      "breakthrough": null
+    }
+  ],
+  "breakthroughEvents": [
+    {
+      "id": "void_to_dao_confluence",
+      "fromRealmId": "void_refining",
+      "toRealmId": "dao_integration",
+      "chanceModifier": 0.02,
+      "successText": "虚境诸法汇成一线，你在天门观测台完成了第一次合道。",
+      "failureText": "法则回声尚未同频，需重整心神再叩天门。"
+    },
+    {
+      "id": "dao_to_mahayana_crossing",
+      "fromRealmId": "dao_integration",
+      "toRealmId": "mahayana",
+      "chanceModifier": 0.01,
+      "successText": "法舟越过星海彼岸，万象不再成为道途阻碍。",
+      "failureText": "法舟在因果潮中回转，本次彼岸试渡未能完成。"
+    },
+    {
+      "id": "mahayana_to_tribulation_oath",
+      "fromRealmId": "mahayana",
+      "toRealmId": "tribulation_crossing",
+      "chanceModifier": 0,
+      "successText": "你在量天台立下渡劫道誓，四重劫序同时显现。",
+      "failureText": "道誓未能承住天衡，需要继续补全法身与心境。"
+    },
+    {
+      "id": "tribulation_to_immortal_gate",
+      "fromRealmId": "tribulation_crossing",
+      "toRealmId": "true_immortal",
+      "chanceModifier": -0.02,
+      "successText": "最后一道天雷散作仙光，登真台为你录下不灭道印。",
+      "failureText": "天雷退去而仙门未开，本源尚可保全，来日仍能再渡。"
+    }
+  ],
+  "rooms": [
+    {
+      "id": "heaven_gate_transit",
+      "areaId": "celestial_ladder_city",
+      "name": "天门换乘台",
+      "description": "观劫台上方的跨域阵列将凡城灵轨接入天阶城，来往者必须在此校验道籍。",
+      "aura": 18,
+      "danger": 1,
+      "exits": [
+        { "direction": "down", "target": "ascension_terrace" },
+        { "direction": "north", "target": "ninefold_lobby" }
+      ],
+      "npcs": [{ "id": "ladder_registrar", "name": "天阶录事", "description": "负责核验高阶修士的跨域道籍。", "dialogue": "先完成天门登记，再进入星海航线。" }],
+      "objects": [{ "id": "transit_array", "name": "九环换乘阵", "description": "九层阵环分别校验灵压、道心与因果签名。" }]
+    },
+    {
+      "id": "ninefold_lobby",
+      "areaId": "celestial_ladder_city",
+      "name": "九重天阶厅",
+      "description": "天阶城的公共中枢，功勋、交易、论道与远航事务在九面光壁上同步流转。",
+      "aura": 20,
+      "danger": 1,
+      "exits": [
+        { "direction": "south", "target": "heaven_gate_transit" },
+        { "direction": "east", "target": "merit_archive" },
+        { "direction": "west", "target": "dao_market" },
+        { "direction": "north", "target": "season_hall" }
+      ],
+      "npcs": [{ "id": "celestial_guide", "name": "天阶引路人", "description": "熟悉城中每一条公共阵路。", "dialogue": "星港在北，道市在西，切莫带未封存的劫气入城。" }],
+      "objects": []
+    },
+    {
+      "id": "merit_archive",
+      "areaId": "celestial_ladder_city",
+      "name": "诸界功勋库",
+      "description": "跨服救援、世界首领与宗门协作记录在此留档，任何补记都需要双人复核。",
+      "aura": 19,
+      "danger": 0,
+      "exits": [
+        { "direction": "west", "target": "ninefold_lobby" },
+        { "direction": "north", "target": "sky_library" }
+      ],
+      "npcs": [{ "id": "merit_auditor", "name": "功勋审录官", "description": "逐条核对贡献记录与重放日志。", "dialogue": "可验证的贡献才会进入功勋账。" }],
+      "objects": [{ "id": "merit_wall", "name": "留名壁", "description": "壁上只显示已经完成结算的历史名次。" }]
+    },
+    {
+      "id": "dao_market",
+      "areaId": "celestial_ladder_city",
+      "name": "万法公议市",
+      "description": "来自不同修行方向的材料以公开税率成交，禁止售卖绑定道具与未鉴定因果物。",
+      "aura": 17,
+      "danger": 1,
+      "exits": [
+        { "direction": "east", "target": "ninefold_lobby" },
+        { "direction": "north", "target": "ascendant_clinic" }
+      ],
+      "npcs": [{ "id": "dao_broker", "name": "万法经纪", "description": "只撮合有完整来源凭证的材料。", "dialogue": "星海材料波动大，先看供需再落单。" }],
+      "objects": []
+    },
+    {
+      "id": "sky_library",
+      "areaId": "celestial_ladder_city",
+      "name": "天律阅览院",
+      "description": "公开法则观测报告依照风险等级分层陈列，阅览者只能带走经过脱敏的副本。",
+      "aura": 24,
+      "danger": 0,
+      "exits": [
+        { "direction": "south", "target": "merit_archive" },
+        { "direction": "east", "target": "void_observatory" }
+      ],
+      "npcs": [{ "id": "law_librarian", "name": "天律司书", "description": "整理跨纪元的法则误差记录。", "dialogue": "高阶功法先理解边界，再谈威力。" }],
+      "objects": [{ "id": "law_index", "name": "天律索引", "description": "索引记录每条法则的观测来源与版本。" }]
+    },
+    {
+      "id": "ascendant_clinic",
+      "areaId": "celestial_ladder_city",
+      "name": "劫后调息院",
+      "description": "医修在此处理高阶雷伤、法则灼痕与因果紊乱，不承诺抹除渡劫代价。",
+      "aura": 22,
+      "danger": 0,
+      "exits": [
+        { "direction": "south", "target": "dao_market" },
+        { "direction": "east", "target": "celestial_arena" }
+      ],
+      "npcs": [{ "id": "tribulation_physician", "name": "劫伤医师", "description": "擅长让失衡法身恢复到可继续修炼的状态。", "dialogue": "能治的是伤，不是逃避天劫的侥幸。" }],
+      "objects": []
+    },
+    {
+      "id": "celestial_arena",
+      "areaId": "celestial_ladder_city",
+      "name": "天衡论道场",
+      "description": "赛季排位使用隔离阵幕复现战斗，胜负只改变公开积分，不损伤真实法身。",
+      "aura": 21,
+      "danger": 2,
+      "exits": [
+        { "direction": "west", "target": "ascendant_clinic" },
+        { "direction": "north", "target": "season_hall" }
+      ],
+      "npcs": [{ "id": "arena_referee", "name": "天衡裁判", "description": "核对战斗种子、战术快照与回合重放。", "dialogue": "赛季胜负可复验，任何付费凭证都不能改写战力。" }],
+      "objects": [{ "id": "ranking_obelisk", "name": "排位天碑", "description": "当前榜与历史结算榜分区保存。" }]
+    },
+    {
+      "id": "season_hall",
+      "areaId": "celestial_ladder_city",
+      "name": "巡天赛季厅",
+      "description": "赛季规则、任务、世界事件与结算窗口都在此公告，规则版本一经启用即留存。",
+      "aura": 20,
+      "danger": 0,
+      "exits": [
+        { "direction": "south", "target": "ninefold_lobby" },
+        { "direction": "east", "target": "void_observatory" },
+        { "direction": "west", "target": "celestial_arena" },
+        { "direction": "north", "target": "starship_dock" }
+      ],
+      "npcs": [{ "id": "season_steward", "name": "巡天赛季使", "description": "负责发布任务并解释继承、衰减与补偿规则。", "dialogue": "切换、回滚与补偿都有审计记录，不会抹去旧榜。" }],
+      "objects": []
+    },
+    {
+      "id": "void_observatory",
+      "areaId": "celestial_ladder_city",
+      "name": "虚境观测台",
+      "description": "炼虚至合道的法则汇流在透明穹顶上呈现，任何异常都可追溯到观测批次。",
+      "aura": 28,
+      "danger": 2,
+      "exits": [
+        { "direction": "west", "target": "sky_library" },
+        { "direction": "south", "target": "season_hall" }
+      ],
+      "npcs": [{ "id": "void_observer", "name": "虚境观测师", "description": "记录合道前最细微的法则偏差。", "dialogue": "先让万法同频，再尝试归一。" }],
+      "objects": [{ "id": "confluence_scope", "name": "万法汇流镜", "description": "镜面同时显示十二条稳定法则轨迹。" }]
+    },
+    {
+      "id": "starship_dock",
+      "areaId": "celestial_ladder_city",
+      "name": "巡天星港",
+      "description": "星舟从这里驶向边疆，航次、补给与撤离窗口均由数据库时间统一记录。",
+      "aura": 16,
+      "danger": 2,
+      "exits": [
+        { "direction": "south", "target": "season_hall" },
+        { "direction": "east", "target": "star_sea_beacon" }
+      ],
+      "npcs": [{ "id": "starship_dispatcher", "name": "星舟调度使", "description": "安排边疆航次与失联撤离。", "dialogue": "每次远航都有固定种子和结算时限。" }],
+      "objects": [{ "id": "departure_board", "name": "星港航次屏", "description": "显示秘境开放阶段和预计返航时间。" }]
+    },
+    {
+      "id": "star_sea_beacon",
+      "areaId": "star_sea_frontier",
+      "name": "星海一号信标",
+      "description": "天阶城外第一座稳定锚点，边疆救援以这里的授时信号为准。",
+      "aura": 15,
+      "danger": 3,
+      "exits": [
+        { "direction": "west", "target": "starship_dock" },
+        { "direction": "east", "target": "nebula_ferry" },
+        { "direction": "south", "target": "spirit_sail_yard" }
+      ],
+      "npcs": [{ "id": "beacon_keeper", "name": "信标守望者", "description": "维护跨域时钟和救援广播。", "dialogue": "先同步时钟，星海里一息误差就会错过航道。" }],
+      "objects": []
+    },
+    {
+      "id": "nebula_ferry",
+      "areaId": "star_sea_frontier",
+      "name": "流霞渡口",
+      "description": "稀薄星云在两座引力锚之间缓慢流动，渡舟按潮汐窗口单向通行。",
+      "aura": 17,
+      "danger": 4,
+      "exits": [
+        { "direction": "west", "target": "star_sea_beacon" },
+        { "direction": "east", "target": "silent_moon_outpost" },
+        { "direction": "north", "target": "comet_mine" }
+      ],
+      "npcs": [{ "id": "nebula_ferryman", "name": "流霞舟师", "description": "能从星云色差判断暗流方向。", "dialogue": "别追逐看似更亮的流霞，那往往是回旋潮。" }],
+      "objects": []
+    },
+    {
+      "id": "silent_moon_outpost",
+      "areaId": "star_sea_frontier",
+      "name": "寂月前哨",
+      "description": "无声月影遮蔽灵讯，前哨以实体接力方式维持边疆通信。",
+      "aura": 13,
+      "danger": 5,
+      "exits": [
+        { "direction": "west", "target": "nebula_ferry" },
+        { "direction": "east", "target": "broken_constellation" },
+        { "direction": "south", "target": "boundary_watch" }
+      ],
+      "npcs": [{ "id": "moon_relay_keeper", "name": "寂月接力员", "description": "用封存玉匣搬运无法远传的情报。", "dialogue": "下一枚玉匣必须在月影转向前送出。" }],
+      "objects": [{ "id": "silent_relay", "name": "静默接力阵", "description": "阵法不发出灵波，只在本地刻录时间戳。" }]
+    },
+    {
+      "id": "comet_mine",
+      "areaId": "star_sea_frontier",
+      "name": "彗核采掘带",
+      "description": "矿场随彗核自转移动，采掘线必须依照实时裂隙图调整。",
+      "aura": 14,
+      "danger": 6,
+      "exits": [
+        { "direction": "south", "target": "nebula_ferry" },
+        { "direction": "east", "target": "primordial_current" }
+      ],
+      "npcs": [{ "id": "comet_foreman", "name": "彗核领班", "description": "把安全线画在每次自转后的新位置。", "dialogue": "先复测裂隙，再动星铁。" }],
+      "objects": []
+    },
+    {
+      "id": "spirit_sail_yard",
+      "areaId": "star_sea_frontier",
+      "name": "灵帆修造坞",
+      "description": "受损星舟在这里拆换灵帆与阵骨，所有旧件都要登记来源。",
+      "aura": 16,
+      "danger": 3,
+      "exits": [
+        { "direction": "north", "target": "star_sea_beacon" },
+        { "direction": "east", "target": "star_whale_grave" }
+      ],
+      "npcs": [{ "id": "sailwright", "name": "灵帆匠", "description": "擅长在不卸载主阵的情况下更换帆骨。", "dialogue": "每一道补缀都要承受下一次星潮。" }],
+      "objects": []
+    },
+    {
+      "id": "broken_constellation",
+      "areaId": "star_sea_frontier",
+      "name": "断星阵列",
+      "description": "古代导航阵列失去三处节点，错误坐标仍在星海中周期广播。",
+      "aura": 20,
+      "danger": 7,
+      "exits": [
+        { "direction": "west", "target": "silent_moon_outpost" },
+        { "direction": "north", "target": "primordial_current" },
+        { "direction": "east", "target": "time_sandbank" }
+      ],
+      "npcs": [{ "id": "constellation_engineer", "name": "星阵工程师", "description": "逐点排除错误坐标而不关闭救援广播。", "dialogue": "修复顺序错一步，整条航线都会漂移。" }],
+      "objects": [{ "id": "broken_node", "name": "失谐星节点", "description": "节点仍在重复最后一组错误坐标。" }]
+    },
+    {
+      "id": "primordial_current",
+      "areaId": "star_sea_frontier",
+      "name": "太初灵流",
+      "description": "未经分化的灵流横贯星海，炼化不当会同时扰乱多种属性。",
+      "aura": 32,
+      "danger": 8,
+      "exits": [
+        { "direction": "west", "target": "comet_mine" },
+        { "direction": "south", "target": "broken_constellation" },
+        { "direction": "east", "target": "time_sandbank" }
+      ],
+      "npcs": [],
+      "objects": [{ "id": "primordial_sampler", "name": "太初取样器", "description": "以分层阵膜截取不同时刻的灵流样本。" }]
+    },
+    {
+      "id": "time_sandbank",
+      "areaId": "star_sea_frontier",
+      "name": "时砂浅滩",
+      "description": "细碎时砂让脚步与影子产生短暂错位，航行记录必须使用外部授时。",
+      "aura": 23,
+      "danger": 8,
+      "exits": [
+        { "direction": "west", "target": "primordial_current" },
+        { "direction": "south", "target": "broken_constellation" },
+        { "direction": "east", "target": "boundary_watch" }
+      ],
+      "npcs": [{ "id": "time_surveyor", "name": "时砂测绘员", "description": "用多枚独立时钟校正浅滩边界。", "dialogue": "只信数据库授时，不要信自己的影子。" }],
+      "objects": []
+    },
+    {
+      "id": "boundary_watch",
+      "areaId": "star_sea_frontier",
+      "name": "界膜守望站",
+      "description": "星海与道墟之间的界膜在此变薄，守望者持续记录裂隙扩张速度。",
+      "aura": 18,
+      "danger": 9,
+      "exits": [
+        { "direction": "north", "target": "silent_moon_outpost" },
+        { "direction": "west", "target": "time_sandbank" },
+        { "direction": "south", "target": "star_whale_grave" },
+        { "direction": "east", "target": "dao_ruins_gate" }
+      ],
+      "npcs": [{ "id": "boundary_warden", "name": "界膜守望者", "description": "负责赛季边疆巡查与裂隙预警。", "dialogue": "巡查不是刷次数，每个裂隙都要带回可核验读数。" }],
+      "objects": []
+    },
+    {
+      "id": "star_whale_grave",
+      "areaId": "star_sea_frontier",
+      "name": "星鲸归眠地",
+      "description": "古老星鲸在此留下骨架与迁徙回声，采集受到严格纪念区规则约束。",
+      "aura": 26,
+      "danger": 6,
+      "exits": [
+        { "direction": "west", "target": "spirit_sail_yard" },
+        { "direction": "north", "target": "boundary_watch" }
+      ],
+      "npcs": [{ "id": "whale_memorialist", "name": "星鲸纪念官", "description": "记录迁徙回声并阻止破坏性采集。", "dialogue": "可以研究遗骨，但不要带走仍有回声的部分。" }],
+      "objects": [{ "id": "whale_echo", "name": "星鲸回声碑", "description": "碑中保存着跨越数千年的迁徙节律。" }]
+    },
+    {
+      "id": "dao_ruins_gate",
+      "areaId": "dao_ruins",
+      "name": "道墟封界门",
+      "description": "破碎法则在门后彼此冲突，团队必须完成角色确认才能共同进入。",
+      "aura": 30,
+      "danger": 10,
+      "exits": [
+        { "direction": "west", "target": "boundary_watch" },
+        { "direction": "east", "target": "law_fragment_court" }
+      ],
+      "npcs": [{ "id": "ruins_gatekeeper", "name": "道墟守门人", "description": "检查小队定位、准备状态与撤离符。", "dialogue": "前锋、攻坚、支援缺一不可，未准备者不得入内。" }],
+      "objects": []
+    },
+    {
+      "id": "law_fragment_court",
+      "areaId": "dao_ruins",
+      "name": "残律回廊",
+      "description": "互相矛盾的法则碎片在回廊中轮换占据主导，通路随阶段改变。",
+      "aura": 34,
+      "danger": 11,
+      "exits": [
+        { "direction": "west", "target": "dao_ruins_gate" },
+        { "direction": "east", "target": "causality_bridge" },
+        { "direction": "north", "target": "myriad_mirror_hall" }
+      ],
+      "npcs": [],
+      "objects": [{ "id": "law_fragment", "name": "残律晶簇", "description": "晶簇在攻击、守御与静止法则之间切换。" }]
+    },
+    {
+      "id": "causality_bridge",
+      "areaId": "dao_ruins",
+      "name": "因果悬桥",
+      "description": "每一步都会显现一条行动后果，急于跳过过程的人会被送回桥首。",
+      "aura": 31,
+      "danger": 12,
+      "exits": [
+        { "direction": "west", "target": "law_fragment_court" },
+        { "direction": "east", "target": "samsara_well" }
+      ],
+      "npcs": [{ "id": "causality_witness", "name": "因果见证者", "description": "只记录选择，不替任何人承担结果。", "dialogue": "桥不会惩罚选择，只会拒绝没有过程的结果。" }],
+      "objects": []
+    },
+    {
+      "id": "samsara_well",
+      "areaId": "dao_ruins",
+      "name": "轮回古井",
+      "description": "古井映出被遗忘的战斗与承诺，取回记忆必须保留原始时间顺序。",
+      "aura": 36,
+      "danger": 12,
+      "exits": [
+        { "direction": "west", "target": "causality_bridge" },
+        { "direction": "east", "target": "nameless_tablet_forest" },
+        { "direction": "north", "target": "myriad_mirror_hall" }
+      ],
+      "npcs": [{ "id": "memory_diver", "name": "古井潜忆者", "description": "帮助修士辨别自己的记忆与道墟回声。", "dialogue": "不要改写记忆，只取回缺失的顺序。" }],
+      "objects": []
+    },
+    {
+      "id": "myriad_mirror_hall",
+      "areaId": "dao_ruins",
+      "name": "万象镜殿",
+      "description": "镜殿复制队伍的战术倾向，只有及时调整角色协作才能越过镜阵。",
+      "aura": 38,
+      "danger": 13,
+      "exits": [
+        { "direction": "south", "target": "law_fragment_court" },
+        { "direction": "west", "target": "samsara_well" },
+        { "direction": "east", "target": "heaven_measure_terrace" }
+      ],
+      "npcs": [{ "id": "mirror_calibrator", "name": "镜阵校准师", "description": "在镜像失控前修正阵眼相位。", "dialogue": "镜像会学习固定套路，团队必须主动换位。" }],
+      "objects": [{ "id": "myriad_mirror", "name": "万象主镜", "description": "主镜保存每次团队重试的战术摘要。" }]
+    },
+    {
+      "id": "nameless_tablet_forest",
+      "areaId": "dao_ruins",
+      "name": "无名碑林",
+      "description": "碑上没有姓名，只有失败方案与后来者留下的修正注记。",
+      "aura": 29,
+      "danger": 11,
+      "exits": [
+        { "direction": "west", "target": "samsara_well" },
+        { "direction": "east", "target": "heaven_measure_terrace" },
+        { "direction": "south", "target": "origin_furnace" }
+      ],
+      "npcs": [{ "id": "tablet_keeper", "name": "碑林守录者", "description": "把失败经过整理成可复验的路线。", "dialogue": "留下过程，比留下胜者名字更有用。" }],
+      "objects": []
+    },
+    {
+      "id": "heaven_measure_terrace",
+      "areaId": "dao_ruins",
+      "name": "量天古台",
+      "description": "古台以不偏不倚的天衡校验法身、道心与外来增益，拒绝付费数值加成。",
+      "aura": 40,
+      "danger": 14,
+      "exits": [
+        { "direction": "west", "target": "myriad_mirror_hall" },
+        { "direction": "south", "target": "nameless_tablet_forest" },
+        { "direction": "east", "target": "origin_furnace" }
+      ],
+      "npcs": [{ "id": "heaven_measure_auditor", "name": "量天审衡使", "description": "复核高阶试炼的属性来源与权限边界。", "dialogue": "所有战力都必须来自可追溯的玩法状态。" }],
+      "objects": [{ "id": "heaven_balance", "name": "量天衡", "description": "天衡会排除未被规则承认的临时数值。" }]
+    },
+    {
+      "id": "origin_furnace",
+      "areaId": "dao_ruins",
+      "name": "太初法炉",
+      "description": "法炉重组残律而不抹去来源，团队需要在过热前完成三阶段稳定。",
+      "aura": 45,
+      "danger": 15,
+      "exits": [
+        { "direction": "west", "target": "heaven_measure_terrace" },
+        { "direction": "north", "target": "final_tribulation_field" },
+        { "direction": "south", "target": "nameless_tablet_forest" }
+      ],
+      "npcs": [{ "id": "origin_furnace_keeper", "name": "太初守炉人", "description": "监督法炉稳定流程与团队撤离窗口。", "dialogue": "先稳炉心，再谈重铸法则。" }],
+      "objects": []
+    },
+    {
+      "id": "final_tribulation_field",
+      "areaId": "dao_ruins",
+      "name": "终劫试场",
+      "description": "赛季首领与渡劫投影在此接受公开挑战，每次行动都进入贡献审计。",
+      "aura": 50,
+      "danger": 18,
+      "exits": [
+        { "direction": "south", "target": "origin_furnace" },
+        { "direction": "east", "target": "ascendant_platform" }
+      ],
+      "npcs": [{ "id": "trial_marshal", "name": "终劫监军", "description": "协调世界首领阶段与反挂机检查。", "dialogue": "有效行动看贡献与节奏，不看挂机时长。" }],
+      "objects": []
+    },
+    {
+      "id": "ascendant_platform",
+      "areaId": "dao_ruins",
+      "name": "登真留印台",
+      "description": "通过终劫者在此留下稳定道印，历史赛季与服务器大事记可相互核验。",
+      "aura": 55,
+      "danger": 4,
+      "exits": [{ "direction": "west", "target": "final_tribulation_field" }],
+      "npcs": [{ "id": "ascendant_chronicler", "name": "登真史官", "description": "保存不可覆盖的结算榜与登真记录。", "dialogue": "旧榜不会因新赛季开始而消失。" }],
+      "objects": [{ "id": "immortal_imprint", "name": "登真道印", "description": "道印记录完成时间、赛季与验证摘要。" }]
+    }
+  ],
+  "items": [
+    { "id": "star_iron", "name": "星纹铁", "unit": "锭", "price": "18000", "description": "彗核深层析出的稳定星铁，是高阶兵刃的主骨。", "effect": { "type": "NONE" }, "category": "MATERIAL", "quality": "EARTH" },
+    { "id": "void_silk", "name": "虚空灵丝", "unit": "束", "price": "22000", "description": "能在空间拉伸中保持阵纹连续的灵丝。", "effect": { "type": "NONE" }, "category": "MATERIAL", "quality": "EARTH" },
+    { "id": "comet_dust", "name": "彗尾星尘", "unit": "瓶", "price": "9000", "description": "从彗尾安全带收集的细粒星尘，可用于定向引火。", "effect": { "type": "NONE" }, "category": "MATERIAL", "quality": "MYSTIC" },
+    { "id": "chrono_sand", "name": "定序时砂", "unit": "袋", "price": "32000", "description": "经外部授时校准的时砂，只保存顺序而不倒转时间。", "effect": { "type": "NONE" }, "category": "MATERIAL", "quality": "HEAVEN" },
+    { "id": "dao_bark", "name": "合道古木皮", "unit": "片", "price": "26000", "description": "可同时承载多种法则墨迹的古木外皮。", "effect": { "type": "NONE" }, "category": "MATERIAL", "quality": "EARTH" },
+    { "id": "law_crystal", "name": "残律晶核", "unit": "枚", "price": "45000", "description": "从冲突法则中分离出的稳定晶核，仍保留来源标记。", "effect": { "type": "NONE" }, "category": "MATERIAL", "quality": "HEAVEN" },
+    { "id": "causality_thread", "name": "因果明线", "unit": "缕", "price": "38000", "description": "只显现已发生行动与结果之间联系的明线。", "effect": { "type": "NONE" }, "category": "MATERIAL", "quality": "HEAVEN" },
+    { "id": "samsara_dew", "name": "轮回井露", "unit": "滴", "price": "42000", "description": "古井边缘凝结的记忆介质，不会自行改写内容。", "effect": { "type": "NONE" }, "category": "MATERIAL", "quality": "HEAVEN" },
+    { "id": "origin_ember", "name": "太初余烬", "unit": "簇", "price": "65000", "description": "法炉完成稳定阶段后留下的无主属性余烬。", "effect": { "type": "NONE" }, "category": "MATERIAL", "quality": "DAO" },
+    { "id": "nebula_pearl", "name": "流霞珠", "unit": "枚", "price": "15000", "description": "星云暗流中自然凝结的导航珠。", "effect": { "type": "NONE" }, "category": "MATERIAL", "quality": "MYSTIC" },
+    { "id": "boundary_stone", "name": "界膜定标石", "unit": "块", "price": "28000", "description": "记录界膜厚度和采样时刻的定标石。", "effect": { "type": "NONE" }, "category": "MATERIAL", "quality": "EARTH" },
+    { "id": "star_whale_bone", "name": "无声星鲸骨片", "unit": "片", "price": "30000", "description": "经纪念官确认不再承载迁徙回声的自然脱落骨片。", "effect": { "type": "NONE" }, "category": "MATERIAL", "quality": "EARTH" },
+    { "id": "mirror_shard", "name": "万象镜屑", "unit": "片", "price": "34000", "description": "镜阵校准时剥离的安全碎屑，只能复制微弱光影。", "effect": { "type": "NONE" }, "category": "MATERIAL", "quality": "HEAVEN" },
+    { "id": "nameless_rubbing", "name": "无名碑拓", "unit": "卷", "price": "12000", "description": "记录失败方案与修正注记的公开拓本。", "effect": { "type": "NONE" }, "category": "MATERIAL", "quality": "MYSTIC" },
+    { "id": "heavenly_measure_fragment", "name": "天衡校准片", "unit": "枚", "price": "50000", "description": "量天衡定期更换的校准片，保留合法属性来源摘要。", "effect": { "type": "NONE" }, "category": "MATERIAL", "quality": "DAO" },
+    { "id": "primordial_water", "name": "太初分层水", "unit": "瓶", "price": "36000", "description": "由取样器分层封存的无属性灵流。", "effect": { "type": "NONE" }, "category": "MATERIAL", "quality": "HEAVEN" },
+    { "id": "constellation_gear", "name": "星阵校相齿", "unit": "枚", "price": "21000", "description": "用于逐步修正断星节点相位的精密阵件。", "effect": { "type": "NONE" }, "category": "MATERIAL", "quality": "EARTH" },
+    { "id": "spirit_sail_canvas", "name": "叠界灵帆布", "unit": "幅", "price": "24000", "description": "能承受星潮反复折叠的多层灵帆布。", "effect": { "type": "NONE" }, "category": "MATERIAL", "quality": "EARTH" },
+    { "id": "ascendant_herb", "name": "登真还元草", "unit": "株", "price": "40000", "description": "只在劫后调息院的隔离圃中稳定生长。", "effect": { "type": "NONE" }, "category": "MATERIAL", "quality": "HEAVEN" },
+    { "id": "tribulation_glass", "name": "劫光琉璃", "unit": "片", "price": "48000", "description": "终劫试场阵幕吸收余雷后形成的透明琉璃。", "effect": { "type": "NONE" }, "category": "MATERIAL", "quality": "HEAVEN" },
+    { "id": "merit_insignia", "name": "协作功勋章", "unit": "枚", "price": "0", "description": "完成可验证多人协作后发放的留档徽章。", "effect": { "type": "NONE" }, "category": "MATERIAL", "quality": "MYSTIC", "purchasable": false },
+    { "id": "arena_badge", "name": "天衡论道徽", "unit": "枚", "price": "0", "description": "完成定级赛后获得的非战斗纪念徽章。", "effect": { "type": "NONE" }, "category": "MATERIAL", "quality": "MYSTIC", "purchasable": false },
+    { "id": "seasonal_laurel", "name": "巡天桂冠叶", "unit": "片", "price": "0", "description": "赛季结算留念，只证明历史成绩，不提供战斗属性。", "effect": { "type": "NONE" }, "category": "MATERIAL", "quality": "HEAVEN", "purchasable": false },
+    { "id": "immortal_jade", "name": "登真留印玉", "unit": "枚", "price": "0", "description": "登真台签发的服务器历史凭证，不可用于数值强化。", "effect": { "type": "NONE" }, "category": "MATERIAL", "quality": "DAO", "purchasable": false },
+    { "id": "starsea_ration", "name": "星海行粮", "unit": "份", "price": "8000", "description": "远航途中恢复 80 点体力的密封行粮。", "effect": { "type": "ENERGY", "amount": 80 }, "category": "CONSUMABLE", "quality": "MYSTIC" },
+    { "id": "void_mind_tea", "name": "虚境明心茶", "unit": "盏", "price": "12000", "description": "观测后整理思绪，增加 120 点学识。", "effect": { "type": "KNOWLEDGE", "amount": "120" }, "category": "CONSUMABLE", "quality": "MYSTIC" },
+    { "id": "causal_elixir", "name": "因果定息露", "unit": "瓶", "price": "20000", "description": "稳定因果紊乱并恢复 150 点体力。", "effect": { "type": "ENERGY", "amount": 150 }, "category": "CONSUMABLE", "quality": "EARTH" },
+    { "id": "dao_insight_slip", "name": "合道观想简", "unit": "枚", "price": "28000", "description": "复盘法则汇流记录，增加 300 点学识。", "effect": { "type": "KNOWLEDGE", "amount": "300" }, "category": "CONSUMABLE", "quality": "EARTH" },
+    { "id": "tribulation_guard_pill", "name": "劫后护元丹", "unit": "枚", "price": "42000", "description": "在劫后调息阶段恢复 250 点体力。", "effect": { "type": "ENERGY", "amount": 250 }, "category": "CONSUMABLE", "quality": "HEAVEN" },
+    { "id": "samsara_memory_incense", "name": "轮回续忆香", "unit": "支", "price": "50000", "description": "按原始顺序整理记忆，增加 500 点学识。", "effect": { "type": "KNOWLEDGE", "amount": "500" }, "category": "CONSUMABLE", "quality": "HEAVEN" },
+    { "id": "celestial_merit_draught", "name": "天衡论道酿", "unit": "杯", "price": "60000", "description": "公开活动纪念酿，可增加 2 点论道星级。", "effect": { "type": "RANK", "amount": 2 }, "category": "CONSUMABLE", "quality": "HEAVEN" },
+    { "id": "season_recovery_talisman", "name": "赛季调息符", "unit": "张", "price": "0", "description": "回滚补偿用调息符，可恢复 120 点体力。", "effect": { "type": "ENERGY", "amount": 120 }, "category": "CONSUMABLE", "quality": "MYSTIC", "purchasable": false },
+    { "id": "starforged_sword", "name": "星铸巡天剑", "unit": "柄", "price": "180000", "description": "星纹铁锻成的巡天剑，攻击 +45、身法 +8。", "effect": { "type": "NONE" }, "category": "EQUIPMENT", "quality": "EARTH", "equipment": { "slot": "WEAPON", "bonuses": { "attack": 45, "speed": 8 } } },
+    { "id": "voidweave_robe", "name": "虚织定界袍", "unit": "件", "price": "190000", "description": "虚空灵丝织成，防御 +35、生命 +120。", "effect": { "type": "NONE" }, "category": "EQUIPMENT", "quality": "EARTH", "equipment": { "slot": "ARMOR", "bonuses": { "defense": 35, "maxHealth": 120 } } },
+    { "id": "comet_boots", "name": "彗行履", "unit": "双", "price": "165000", "description": "适应移动矿带，身法 +30、防御 +10。", "effect": { "type": "NONE" }, "category": "EQUIPMENT", "quality": "EARTH", "equipment": { "slot": "FOOTWEAR", "bonuses": { "speed": 30, "defense": 10 } } },
+    { "id": "causal_jade", "name": "因果照明佩", "unit": "枚", "price": "210000", "description": "显现行动链路，灵力 +45。", "effect": { "type": "NONE" }, "category": "EQUIPMENT", "quality": "HEAVEN", "equipment": { "slot": "ACCESSORY", "bonuses": { "spiritualPower": 45 } } },
+    { "id": "origin_blade", "name": "太初分律刃", "unit": "柄", "price": "360000", "description": "太初余烬重铸，攻击 +70、灵力 +25。", "effect": { "type": "NONE" }, "category": "EQUIPMENT", "quality": "HEAVEN", "equipment": { "slot": "WEAPON", "bonuses": { "attack": 70, "spiritualPower": 25 } } },
+    { "id": "law_armor", "name": "残律合璧甲", "unit": "件", "price": "380000", "description": "冲突法则稳定合璧，防御 +55、生命 +200。", "effect": { "type": "NONE" }, "category": "EQUIPMENT", "quality": "HEAVEN", "equipment": { "slot": "ARMOR", "bonuses": { "defense": 55, "maxHealth": 200 } } },
+    { "id": "timewalk_boots", "name": "时序踏界履", "unit": "双", "price": "330000", "description": "依照外部授时移动，身法 +50。", "effect": { "type": "NONE" }, "category": "EQUIPMENT", "quality": "HEAVEN", "equipment": { "slot": "FOOTWEAR", "bonuses": { "speed": 50 } } },
+    { "id": "samsara_ring", "name": "续忆轮回环", "unit": "枚", "price": "350000", "description": "稳定记忆回声，灵力 +60、生命 +80。", "effect": { "type": "NONE" }, "category": "EQUIPMENT", "quality": "HEAVEN", "equipment": { "slot": "ACCESSORY", "bonuses": { "spiritualPower": 60, "maxHealth": 80 } } },
+    { "id": "heaven_measure_sword", "name": "量天正衡剑", "unit": "柄", "price": "720000", "description": "量天台校准的终劫兵刃，攻击 +95。", "effect": { "type": "NONE" }, "category": "EQUIPMENT", "quality": "DAO", "equipment": { "slot": "WEAPON", "bonuses": { "attack": 95 } } },
+    { "id": "immortal_cloud_robe", "name": "登真流云袍", "unit": "件", "price": "760000", "description": "登真道印织入流云，防御 +80、生命 +300。", "effect": { "type": "NONE" }, "category": "EQUIPMENT", "quality": "DAO", "equipment": { "slot": "ARMOR", "bonuses": { "defense": 80, "maxHealth": 300 } } },
+    { "id": "ascendant_steps", "name": "登真游天履", "unit": "双", "price": "690000", "description": "跨界仍保持落点稳定，身法 +65、防御 +30。", "effect": { "type": "NONE" }, "category": "EQUIPMENT", "quality": "DAO", "equipment": { "slot": "FOOTWEAR", "bonuses": { "speed": 65, "defense": 30 } } },
+    { "id": "daoheart_seal", "name": "万法同心印", "unit": "枚", "price": "800000", "description": "万法归一而不相互吞噬，灵力 +90、攻击 +20。", "effect": { "type": "NONE" }, "category": "EQUIPMENT", "quality": "DAO", "equipment": { "slot": "ACCESSORY", "bonuses": { "spiritualPower": 90, "attack": 20 } } },
+    { "id": "starsea_pass", "name": "星海航行证", "unit": "枚", "price": "0", "description": "完成天门登记后签发的星海航线凭证。", "effect": { "type": "NONE" }, "category": "KEY", "purchasable": false },
+    { "id": "dao_ruins_sigil", "name": "道墟协作印", "unit": "枚", "price": "0", "description": "记录团队角色确认与准备状态的入墟凭证。", "effect": { "type": "NONE" }, "category": "KEY", "purchasable": false },
+    { "id": "season_challenger_token", "name": "巡天挑战签", "unit": "枚", "price": "0", "description": "完成赛季定级任务的纪念签，不提供战斗数值。", "effect": { "type": "NONE" }, "category": "KEY", "purchasable": false },
+    { "id": "ascendant_writ", "name": "登真核验文牒", "unit": "份", "price": "0", "description": "通过终劫审衡后生成的稳定身份文牒。", "effect": { "type": "NONE" }, "category": "KEY", "purchasable": false }
+  ],
+  "techniques": [
+    { "id": "void_star_sutra", "name": "虚星归航经", "path": "SWORD", "realmRequired": "void_refining", "efficiency": 2.2, "kind": "PRIMARY", "description": "以星海信标校准剑意，在虚境中保持归航坐标。" },
+    { "id": "heavenly_law_resonance", "name": "天律同频篇", "path": "MAGIC", "realmRequired": "dao_integration", "efficiency": 2.35, "kind": "PRIMARY", "description": "令多条法则在不互相覆盖的前提下同步共振。" },
+    { "id": "unbroken_dao_body", "name": "无断合道身", "path": "BODY", "realmRequired": "dao_integration", "efficiency": 2.3, "kind": "PRIMARY", "description": "以连续法则轨迹淬炼法身，承受界膜震荡。" },
+    { "id": "ninefold_constellation_array", "name": "九重星枢阵典", "path": "FORMATION", "realmRequired": "dao_integration", "efficiency": 2.4, "kind": "PRIMARY", "description": "将断星节点重组为九重容错导航阵。" },
+    { "id": "causal_compiler", "name": "因果编译总纲", "path": "TECHNOLOGY", "realmRequired": "dao_integration", "efficiency": 2.45, "kind": "PRIMARY", "description": "将行动、状态与结果编译成可验证的因果执行图。" },
+    { "id": "samsara_lamp_method", "name": "轮回照忆灯法", "path": "GHOST", "realmRequired": "mahayana", "efficiency": 2.55, "kind": "PRIMARY", "description": "照见缺失记忆的原始顺序，而不召回不属于自己的残魂。" },
+    { "id": "star_whale_breath", "name": "星鲸长息诀", "path": "BEAST", "realmRequired": "mahayana", "efficiency": 2.5, "kind": "PRIMARY", "description": "模拟星鲸跨域迁徙的悠长吐纳节律。" },
+    { "id": "origin_furnace_treatise", "name": "太初守炉丹卷", "path": "ALCHEMY", "realmRequired": "mahayana", "efficiency": 2.6, "kind": "PRIMARY", "description": "在属性分化前稳定炉温与药性来源。" },
+    { "id": "myriad_artifact_mind", "name": "万器同源心录", "path": "ARTIFACT", "realmRequired": "mahayana", "efficiency": 2.65, "kind": "PRIMARY", "description": "让多件法器共享校准基准而不共享故障。" },
+    { "id": "heaven_measure_talisman", "name": "量天正符真解", "path": "TALISMAN", "realmRequired": "tribulation_crossing", "efficiency": 2.8, "kind": "PRIMARY", "description": "以天衡校验符力来源，排除未获规则承认的增益。" },
+    { "id": "boundary_stillness", "name": "界膜不动心", "path": "MAGIC", "realmRequired": "dao_integration", "efficiency": 1.8, "kind": "PASSIVE", "combatBonuses": { "defense": 30, "maxHealth": 100 }, "description": "在界膜震荡中维持定力，被动提升防御与生命。" },
+    { "id": "celestial_sword_intent", "name": "巡天无偏剑意", "path": "SWORD", "realmRequired": "mahayana", "efficiency": 1.9, "kind": "PASSIVE", "combatBonuses": { "attack": 40, "skillPower": 20 }, "description": "剑意只循公开战术与可验证目标，被动强化攻击。" },
+    { "id": "immortal_body_echo", "name": "登真法身回响", "path": "BODY", "realmRequired": "tribulation_crossing", "efficiency": 2.0, "kind": "PASSIVE", "combatBonuses": { "maxHealth": 250, "defense": 50 }, "description": "劫后法身形成稳定回响，被动提升生命与防御。" },
+    { "id": "time_stop_formula", "name": "时序锁相式", "path": "TECHNOLOGY", "realmRequired": "mahayana", "efficiency": 2.1, "kind": "ACTIVE", "activation": { "spiritualPowerCost": 80, "cooldownMinutes": 30, "durationMinutes": 8 }, "combatBonuses": { "speed": 80, "skillPower": 35 }, "description": "短时锁定自身行动序列，不改变服务器时间。" },
+    { "id": "myriad_mirror_shift", "name": "万象换位阵", "path": "FORMATION", "realmRequired": "tribulation_crossing", "efficiency": 2.15, "kind": "ACTIVE", "activation": { "spiritualPowerCost": 95, "cooldownMinutes": 40, "durationMinutes": 10 }, "combatBonuses": { "defense": 70, "spiritualPower": 45 }, "description": "主动重排阵中角色映射，以协作换位抵御镜像攻势。" }
+  ],
+  "martialArts": [
+    { "id": "starsea_homing_slash", "name": "星海归标斩", "path": "SWORD", "realmRequired": "void_refining", "techniqueRequired": "void_star_sutra", "energyCost": 42, "power": 88, "description": "剑势始终以最近信标为归点，避免在虚境迷失。" },
+    { "id": "law_chorus_burst", "name": "万律和鸣", "path": "MAGIC", "realmRequired": "dao_integration", "techniqueRequired": "heavenly_law_resonance", "energyCost": 50, "power": 102, "description": "多条法则按固定次序共鸣，形成可控冲击。" },
+    { "id": "boundary_shoulder", "name": "界膜镇肩", "path": "BODY", "realmRequired": "dao_integration", "techniqueRequired": "unbroken_dao_body", "energyCost": 35, "power": 98, "description": "以法身稳定界膜后发起沉重近身冲撞。" },
+    { "id": "constellation_lock", "name": "九星锁域", "path": "FORMATION", "realmRequired": "dao_integration", "techniqueRequired": "ninefold_constellation_array", "energyCost": 58, "power": 110, "description": "九枚星枢依序闭合，限制目标的逃逸路径。" },
+    { "id": "causal_trace_strike", "name": "因果追迹式", "path": "TECHNOLOGY", "realmRequired": "dao_integration", "techniqueRequired": "causal_compiler", "energyCost": 54, "power": 108, "description": "沿已经发生的攻击链追迹，不预判未发生的结果。" },
+    { "id": "samsara_lantern_wave", "name": "照忆灯潮", "path": "GHOST", "realmRequired": "mahayana", "techniqueRequired": "samsara_lamp_method", "energyCost": 62, "power": 125, "description": "灯潮冲刷伪造回声，只留下可核验记忆。" },
+    { "id": "whale_crossing_roar", "name": "星鲸越界吟", "path": "BEAST", "realmRequired": "mahayana", "techniqueRequired": "star_whale_breath", "energyCost": 60, "power": 128, "description": "以悠长吐纳释放跨域震波。" },
+    { "id": "origin_furnace_palm", "name": "太初稳炉掌", "path": "ALCHEMY", "realmRequired": "mahayana", "techniqueRequired": "origin_furnace_treatise", "energyCost": 66, "power": 132, "description": "先稳定目标周围灵压，再以炉火掌劲集中爆发。" },
+    { "id": "heaven_measure_seal", "name": "量天审衡印", "path": "TALISMAN", "realmRequired": "tribulation_crossing", "techniqueRequired": "heaven_measure_talisman", "energyCost": 78, "power": 150, "description": "排除非法增益后，以目标真实状态结算符印威力。" },
+    { "id": "immortal_gate_step", "name": "登真破劫步", "path": "BODY", "realmRequired": "tribulation_crossing", "techniqueRequired": "immortal_body_echo", "energyCost": 72, "power": 145, "description": "借劫后法身回响连续踏破四层雷幕。" }
+  ],
+  "enemies": [
+    { "id": "void_devourer", "name": "噬界虚兽", "realmId": "void_refining", "maxHealth": 1800, "attack": 145, "spiritualPower": 130, "defense": 95, "speed": 82, "martialArtId": "starsea_homing_slash", "description": "沿损坏信标轨迹吞噬空间边缘的虚兽。" },
+    { "id": "causal_wraith", "name": "逆序因果影", "realmId": "dao_integration", "maxHealth": 2600, "attack": 185, "spiritualPower": 210, "defense": 125, "speed": 105, "martialArtId": "causal_trace_strike", "description": "试图把结果置于行动之前的道墟残影。" },
+    { "id": "star_whale_guardian", "name": "星鲸守忆灵", "realmId": "mahayana", "maxHealth": 3600, "attack": 225, "spiritualPower": 245, "defense": 170, "speed": 88, "martialArtId": "whale_crossing_roar", "description": "守护迁徙回声、驱逐破坏性采集者的古灵。" },
+    { "id": "law_colossus", "name": "残律合璧巨像", "realmId": "mahayana", "maxHealth": 5200, "attack": 255, "spiritualPower": 280, "defense": 230, "speed": 65, "martialArtId": "origin_furnace_palm", "description": "太初法炉过热时由冲突法则凝成的巨像。" },
+    { "id": "heaven_trial_avatar", "name": "终劫审衡化身", "realmId": "tribulation_crossing", "maxHealth": 9000, "attack": 330, "spiritualPower": 360, "defense": 290, "speed": 120, "martialArtId": "heaven_measure_seal", "description": "赛季终劫中核验团队协作与真实战力的公开化身。" }
+  ],
+  "expeditions": [
+    {
+      "id": "broken_constellation_recovery",
+      "name": "断星坐标回收",
+      "entryRoomId": "broken_constellation",
+      "realmRequired": "void_refining",
+      "durationMinutes": 75,
+      "description": "在错误广播扩散前依序回收三处失谐节点。",
+      "stages": [
+        { "id": "trace", "name": "追踪漂移坐标", "unlockMinute": 0, "danger": 7, "enemyId": "void_devourer", "rewards": [{ "itemId": "constellation_gear", "quantity": 1, "chance": 0.8 }], "description": "利用固定信标区分真实与漂移坐标。" },
+        { "id": "isolate", "name": "隔离错误广播", "unlockMinute": 20, "danger": 8, "enemyId": "void_devourer", "rewards": [{ "itemId": "nebula_pearl", "quantity": 2, "chance": 0.7 }], "description": "保留救援信号并隔离错误坐标。" },
+        { "id": "restore", "name": "恢复星枢", "unlockMinute": 45, "danger": 9, "rewards": [{ "itemId": "star_iron", "quantity": 2, "chance": 1 }], "description": "按校准顺序恢复三座星枢。" }
+      ]
+    },
+    {
+      "id": "samsara_memory_dive",
+      "name": "轮回古井潜忆",
+      "entryRoomId": "samsara_well",
+      "realmRequired": "dao_integration",
+      "durationMinutes": 90,
+      "description": "在不改写记忆的前提下取回一段缺失战斗顺序。",
+      "stages": [
+        { "id": "anchor", "name": "建立记忆锚", "unlockMinute": 0, "danger": 10, "enemyId": "causal_wraith", "rewards": [{ "itemId": "samsara_dew", "quantity": 1, "chance": 0.65 }], "description": "记录潜入前的身份与时间锚。" },
+        { "id": "sequence", "name": "重排原始顺序", "unlockMinute": 30, "danger": 12, "enemyId": "causal_wraith", "rewards": [{ "itemId": "causality_thread", "quantity": 1, "chance": 0.75 }], "description": "排除把结果放在行动之前的伪影。" },
+        { "id": "surface", "name": "携忆上浮", "unlockMinute": 65, "danger": 11, "rewards": [{ "itemId": "samsara_memory_incense", "quantity": 1, "chance": 0.5 }], "description": "保持原始时间顺序撤离古井。" }
+      ]
+    },
+    {
+      "id": "origin_furnace_stabilization",
+      "name": "太初法炉稳定",
+      "entryRoomId": "origin_furnace",
+      "realmRequired": "mahayana",
+      "durationMinutes": 120,
+      "description": "在法炉过热前完成分流、合璧与冷却三阶段。",
+      "stages": [
+        { "id": "divert", "name": "分流残律", "unlockMinute": 0, "danger": 13, "enemyId": "law_colossus", "rewards": [{ "itemId": "law_crystal", "quantity": 1, "chance": 0.7 }], "description": "把冲突法则导入独立回路。" },
+        { "id": "merge", "name": "稳定合璧", "unlockMinute": 40, "danger": 15, "enemyId": "law_colossus", "rewards": [{ "itemId": "origin_ember", "quantity": 1, "chance": 0.45 }], "description": "只合并已完成来源核验的残律。" },
+        { "id": "cool", "name": "法炉冷却", "unlockMinute": 85, "danger": 14, "rewards": [{ "itemId": "primordial_water", "quantity": 2, "chance": 0.8 }], "description": "以分层太初水逐段冷却。" }
+      ]
+    }
+  ],
+  "teamRaids": [
+    {
+      "id": "dao_ruins_origin_furnace",
+      "name": "道墟·太初法炉联衡",
+      "entryRoomId": "dao_ruins_gate",
+      "realmRequired": "dao_integration",
+      "minPlayers": 3,
+      "maxPlayers": 6,
+      "durationMinutes": 150,
+      "requiredRoles": ["VANGUARD", "STRIKER", "SUPPORT"],
+      "description": "三阶段协作稳定法炉、击破巨像并接受终劫审衡。",
+      "stages": [
+        { "id": "mirror_roles", "name": "万象换位", "enemyId": "causal_wraith", "targetContribution": 900, "maxRounds": 12, "mechanics": ["镜像学习连续同类行动", "前锋与支援需在标记后换位"], "rewards": [{ "itemId": "mirror_shard", "quantity": 2, "chanceBps": 8500 }], "description": "用主动换位破除镜像对固定套路的复制。" },
+        { "id": "furnace_balance", "name": "法炉联衡", "enemyId": "law_colossus", "targetContribution": 1600, "maxRounds": 16, "mechanics": ["三路残律必须在同一回合降至阈值", "过热时支援需要稳定炉心"], "rewards": [{ "itemId": "origin_ember", "quantity": 1, "chanceBps": 6500 }], "description": "同步控制三路残律并击破合璧巨像。" },
+        { "id": "heaven_audit", "name": "终劫审衡", "enemyId": "heaven_trial_avatar", "targetContribution": 2400, "maxRounds": 20, "mechanics": ["只计算有效且有间隔的贡献", "每四回合重新核验角色定位", "团灭后保留可验证重放并允许重试"], "rewards": [{ "itemId": "heavenly_measure_fragment", "quantity": 1, "chanceBps": 7000 }, { "itemId": "immortal_jade", "quantity": 1, "chanceBps": 1800 }], "description": "以真实状态和团队协作通过最终审衡。" }
+      ]
+    }
+  ],
+  "worldEvents": [
+    {
+      "id": "celestial_boundary_convergence",
+      "name": "巡天界膜会流",
+      "durationMinutes": 180,
+      "phases": [
+        { "id": "survey", "name": "全域测绘", "startsAfterMinutes": 0, "description": "各区域提交带数据库时间的界膜读数。" },
+        { "id": "reinforce", "name": "协作加固", "startsAfterMinutes": 60, "description": "宗门、队伍与散修分段加固薄弱点。" },
+        { "id": "audit", "name": "结果复核", "startsAfterMinutes": 140, "description": "排除重复与挂机贡献，生成公开结算摘要。" }
+      ],
+      "rewards": { "spiritStone": "30", "items": [{ "itemId": "merit_insignia", "quantity": 1 }] },
+      "description": "当前赛季的跨区域世界事件，以可验证读数和有效协作为目标。"
+    }
+  ],
+  "worldBosses": [
+    {
+      "id": "heaven_trial_season_boss",
+      "name": "终劫审衡化身",
+      "enemyId": "heaven_trial_avatar",
+      "roomIds": ["final_tribulation_field", "ascendant_platform"],
+      "durationMinutes": 120,
+      "targetContribution": "18000",
+      "minActions": 5,
+      "actionCooldownSeconds": 8,
+      "rewards": {
+        "spiritStone": "80",
+        "items": [{ "itemId": "tribulation_glass", "quantity": 2 }, { "itemId": "seasonal_laurel", "quantity": 1 }]
+      },
+      "description": "当前赛季公开首领，按有效行动、阶段协作与反挂机规则结算。"
+    }
+  ],
+  "quests": [
+    {
+      "id": "heaven_gate_registration",
+      "title": "天门道籍复核",
+      "category": "LONG",
+      "description": "完成天门、天律院与星港三处复核，取得合法星海航行证。",
+      "startRoom": "heaven_gate_transit",
+      "steps": [
+        { "id": "register", "type": "TALK", "target": "ladder_registrar", "amount": 1, "text": "提交高阶道籍。" },
+        { "id": "read_law", "type": "VISIT", "target": "sky_library", "amount": 1, "text": "查阅星海行动边界。" },
+        { "id": "dispatch", "type": "TALK", "target": "starship_dispatcher", "amount": 1, "text": "完成航次安全说明。" }
+      ],
+      "rewards": { "mundane": "120000", "items": [{ "itemId": "starsea_pass", "quantity": 1 }] }
+    },
+    {
+      "id": "starsea_navigation",
+      "title": "信标与流霞",
+      "category": "NORMAL",
+      "description": "同步边疆时钟，并沿安全流霞航道抵达寂月前哨。",
+      "startRoom": "star_sea_beacon",
+      "steps": [
+        { "id": "sync", "type": "TALK", "target": "beacon_keeper", "amount": 1, "text": "同步外部授时。" },
+        { "id": "ferry", "type": "VISIT", "target": "nebula_ferry", "amount": 1, "text": "通过流霞渡口。" },
+        { "id": "outpost", "type": "VISIT", "target": "silent_moon_outpost", "amount": 1, "text": "抵达寂月前哨。" }
+      ],
+      "rewards": { "mundane": "80000", "items": [{ "itemId": "nebula_pearl", "quantity": 2 }] }
+    },
+    {
+      "id": "comet_mining_safety",
+      "title": "移动矿带安全线",
+      "category": "NORMAL",
+      "description": "复测彗核裂隙后采集星纹铁，拒绝沿用旧安全线。",
+      "startRoom": "comet_mine",
+      "steps": [
+        { "id": "brief", "type": "TALK", "target": "comet_foreman", "amount": 1, "text": "领取本次自转裂隙图。" },
+        { "id": "survey", "type": "INTERACT", "target": "comet_crack", "amount": 3, "text": "复测三处裂隙。" }
+      ],
+      "rewards": { "mundane": "95000", "items": [{ "itemId": "star_iron", "quantity": 2 }, { "itemId": "comet_dust", "quantity": 2 }] }
+    },
+    {
+      "id": "silent_moon_relay",
+      "title": "寂月实体接力",
+      "category": "NORMAL",
+      "description": "在灵讯静默区用实体玉匣完成一次可追溯情报接力。",
+      "startRoom": "silent_moon_outpost",
+      "steps": [
+        { "id": "collect", "type": "TALK", "target": "moon_relay_keeper", "amount": 1, "text": "领取带时间戳的玉匣。" },
+        { "id": "deliver", "type": "VISIT", "target": "star_sea_beacon", "amount": 1, "text": "将玉匣送回信标。" }
+      ],
+      "rewards": { "mundane": "90000", "items": [{ "itemId": "void_silk", "quantity": 1 }] }
+    },
+    {
+      "id": "broken_constellation_repair",
+      "title": "断星三点校相",
+      "category": "LONG",
+      "description": "按确定顺序修复断星阵列，不中断仍在工作的救援广播。",
+      "startRoom": "broken_constellation",
+      "steps": [
+        { "id": "plan", "type": "TALK", "target": "constellation_engineer", "amount": 1, "text": "确认三点校相顺序。" },
+        { "id": "repair", "type": "INTERACT", "target": "broken_node", "amount": 3, "text": "依次恢复三处节点。" }
+      ],
+      "rewards": { "spiritStone": "35", "items": [{ "itemId": "constellation_gear", "quantity": 3 }] }
+    },
+    {
+      "id": "star_whale_memorial",
+      "title": "迁徙回声纪念录",
+      "category": "NORMAL",
+      "description": "记录星鲸迁徙节律，并遵守纪念区非破坏性研究规则。",
+      "startRoom": "star_whale_grave",
+      "steps": [
+        { "id": "rules", "type": "TALK", "target": "whale_memorialist", "amount": 1, "text": "确认纪念区规则。" },
+        { "id": "echo", "type": "INTERACT", "target": "whale_echo", "amount": 1, "text": "记录迁徙回声。" }
+      ],
+      "rewards": { "mundane": "110000", "items": [{ "itemId": "star_whale_bone", "quantity": 1 }] }
+    },
+    {
+      "id": "dao_ruins_entry",
+      "title": "入墟角色确认",
+      "category": "GROUP",
+      "description": "完成前锋、攻坚、支援定位与准备状态检查。",
+      "startRoom": "dao_ruins_gate",
+      "steps": [
+        { "id": "brief", "type": "TALK", "target": "ruins_gatekeeper", "amount": 1, "text": "接受团队角色说明。" },
+        { "id": "court", "type": "VISIT", "target": "law_fragment_court", "amount": 1, "text": "团队共同进入残律回廊。" }
+      ],
+      "rewards": { "items": [{ "itemId": "dao_ruins_sigil", "quantity": 1 }] }
+    },
+    {
+      "id": "causality_bridge_trial",
+      "title": "一步一果",
+      "category": "NORMAL",
+      "description": "在因果悬桥保留完整行动过程，不以结果替代步骤。",
+      "startRoom": "causality_bridge",
+      "steps": [
+        { "id": "witness", "type": "TALK", "target": "causality_witness", "amount": 1, "text": "登记试桥选择。" },
+        { "id": "cross", "type": "VISIT", "target": "samsara_well", "amount": 1, "text": "按顺序走完悬桥。" }
+      ],
+      "rewards": { "spiritStone": "40", "items": [{ "itemId": "causality_thread", "quantity": 1 }] }
+    },
+    {
+      "id": "samsara_memory_recovery",
+      "title": "只取回缺失顺序",
+      "category": "LONG",
+      "description": "辨别自身记忆与道墟回声，保存原始时间顺序。",
+      "startRoom": "samsara_well",
+      "steps": [
+        { "id": "anchor", "type": "TALK", "target": "memory_diver", "amount": 1, "text": "建立身份与时间锚。" },
+        { "id": "recover", "type": "MEDITATE", "target": "memory_sequence", "amount": 3, "text": "整理三段缺失顺序。" }
+      ],
+      "rewards": { "spiritStone": "55", "items": [{ "itemId": "samsara_dew", "quantity": 2 }] }
+    },
+    {
+      "id": "myriad_mirror_calibration",
+      "title": "镜像不会只打一套",
+      "category": "GROUP",
+      "description": "通过换位与战术变化校准万象主镜。",
+      "startRoom": "myriad_mirror_hall",
+      "steps": [
+        { "id": "brief", "type": "TALK", "target": "mirror_calibrator", "amount": 1, "text": "确认换位信号。" },
+        { "id": "calibrate", "type": "INTERACT", "target": "myriad_mirror", "amount": 3, "text": "用三种行动校准主镜。" }
+      ],
+      "rewards": { "spiritStone": "60", "items": [{ "itemId": "mirror_shard", "quantity": 2 }] }
+    },
+    {
+      "id": "heaven_measure_audit",
+      "title": "真实战力来源",
+      "category": "NORMAL",
+      "description": "在量天台核验装备、功法与临时状态的合法来源。",
+      "startRoom": "heaven_measure_terrace",
+      "steps": [
+        { "id": "audit", "type": "TALK", "target": "heaven_measure_auditor", "amount": 1, "text": "提交属性来源摘要。" },
+        { "id": "balance", "type": "INTERACT", "target": "heaven_balance", "amount": 1, "text": "完成天衡校准。" }
+      ],
+      "rewards": { "items": [{ "itemId": "heavenly_measure_fragment", "quantity": 1 }] }
+    },
+    {
+      "id": "origin_furnace_vigil",
+      "title": "太初守炉三阶段",
+      "category": "GROUP",
+      "description": "按分流、合璧、冷却顺序完成一次守炉演练。",
+      "startRoom": "origin_furnace",
+      "steps": [
+        { "id": "brief", "type": "TALK", "target": "origin_furnace_keeper", "amount": 1, "text": "确认守炉阶段。" },
+        { "id": "stabilize", "type": "EVENT", "target": "origin_furnace_stabilization", "amount": 3, "text": "完成三阶段稳定。" }
+      ],
+      "rewards": { "spiritStone": "90", "items": [{ "itemId": "origin_ember", "quantity": 1 }] }
+    },
+    {
+      "id": "season_ladder_placement",
+      "title": "巡天定级：五场可复验论道",
+      "category": "WEEKLY",
+      "description": "完成当前赛季定级，并查看至少一次结构化赛季状态。",
+      "startRoom": "season_hall",
+      "steps": [
+        { "id": "rules", "type": "TALK", "target": "season_steward", "amount": 1, "text": "阅读定级、衰减与继承规则。" },
+        { "id": "matches", "type": "COMBAT", "target": "ranked", "amount": 5, "text": "完成五场论道。" }
+      ],
+      "rewards": { "items": [{ "itemId": "season_challenger_token", "quantity": 1 }, { "itemId": "arena_badge", "quantity": 1 }] }
+    },
+    {
+      "id": "season_boundary_patrol",
+      "title": "巡天赛季：界膜三点读数",
+      "category": "WEEKLY",
+      "description": "在边疆提交三个带数据库时间的有效界膜读数。",
+      "startRoom": "boundary_watch",
+      "steps": [
+        { "id": "brief", "type": "TALK", "target": "boundary_warden", "amount": 1, "text": "领取本周裂隙列表。" },
+        { "id": "readings", "type": "INTERACT", "target": "boundary_reading", "amount": 3, "text": "提交三处界膜读数。" }
+      ],
+      "rewards": { "spiritStone": "18", "items": [{ "itemId": "boundary_stone", "quantity": 2 }] }
+    },
+    {
+      "id": "season_heaven_trial",
+      "title": "巡天赛季：终劫协作",
+      "category": "WORLD",
+      "description": "参与终劫审衡化身挑战并达到有效行动门槛。",
+      "startRoom": "final_tribulation_field",
+      "steps": [
+        { "id": "marshal", "type": "TALK", "target": "trial_marshal", "amount": 1, "text": "确认首领阶段与反挂机规则。" },
+        { "id": "actions", "type": "EVENT", "target": "heaven_trial_season_boss", "amount": 5, "text": "完成五次有效协作行动。" }
+      ],
+      "rewards": { "spiritStone": "75", "items": [{ "itemId": "seasonal_laurel", "quantity": 1 }] }
+    }
+  ],
+  "seasons": [
+    {
+      "id": "v15_celestial_ladder",
+      "name": "巡天问衡",
+      "current": true,
+      "startingPoints": 1200,
+      "winPoints": 30,
+      "lossPoints": 22,
+      "startsAt": "2026-07-18T00:00:00.000Z",
+      "endsAt": "2027-01-18T00:00:00.000Z",
+      "placement": { "matches": 5, "winPoints": 45, "lossPoints": 12 },
+      "divisions": [
+        { "id": "celestial_dust", "name": "星尘", "minimumPoints": 0 },
+        { "id": "celestial_beacon", "name": "信标", "minimumPoints": 1200 },
+        { "id": "celestial_constellation", "name": "列宿", "minimumPoints": 1450 },
+        { "id": "celestial_law", "name": "合律", "minimumPoints": 1750 },
+        { "id": "celestial_heaven", "name": "问天", "minimumPoints": 2100 }
+      ],
+      "decay": { "graceHours": 240, "intervalHours": 168, "pointsPerInterval": 25, "minimumPoints": 1450 },
+      "inheritance": { "carryBps": 3000, "minimumPoints": 1200, "maximumPoints": 1500 },
+      "questIds": ["season_ladder_placement", "season_boundary_patrol", "season_heaven_trial"],
+      "worldEventIds": ["celestial_boundary_convergence"],
+      "worldBossIds": ["heaven_trial_season_boss"],
+      "rewardTiers": [
+        {
+          "id": "celestial_participant",
+          "name": "巡天留名",
+          "minimumPoints": 0,
+          "rewards": {
+            "currencies": [{ "currency": "NETWORK_CREDIT", "amount": "300" }],
+            "items": [{ "itemId": "seasonal_laurel", "quantity": 1 }]
+          }
+        },
+        {
+          "id": "celestial_constellation_reward",
+          "name": "列宿嘉奖",
+          "minimumPoints": 1450,
+          "rewards": {
+            "currencies": [{ "currency": "MERIT", "amount": "500" }, { "currency": "NETWORK_CREDIT", "amount": "1000" }],
+            "items": [{ "itemId": "seasonal_laurel", "quantity": 2 }]
+          }
+        },
+        {
+          "id": "celestial_heaven_reward",
+          "name": "问天桂冠",
+          "minimumPoints": 2100,
+          "rewards": {
+            "currencies": [{ "currency": "MERIT", "amount": "1500" }, { "currency": "NETWORK_CREDIT", "amount": "3000" }],
+            "items": [{ "itemId": "seasonal_laurel", "quantity": 5 }, { "itemId": "immortal_jade", "quantity": 1 }]
+          }
+        }
+      ],
+      "rollbackCompensation": {
+        "currencies": [{ "currency": "NETWORK_CREDIT", "amount": "250" }],
+        "items": [{ "itemId": "season_recovery_talisman", "quantity": 1 }]
+      },
+      "description": "以可复验论道、边疆协作和终劫首领为主线的正式运营赛季；奖励不含付费战斗优势。"
+    }
+  ]
+}

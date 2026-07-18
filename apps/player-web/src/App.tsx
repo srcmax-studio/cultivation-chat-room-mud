@@ -57,7 +57,7 @@ const COMMANDS = [
   "help", "look", "go north", "go east", "go south", "go west", "map", "scan",
   "status", "vitals", "inventory", "equipment status", "quests", "guide", "mail list",
   "cultivate", "techniques", "martialarts", "daoheart", "recipes", "craft status",
-  "events list", "combat log", "rank", "leaderboard realm", "expedition list",
+  "events list", "combat log", "rank", "season status", "leaderboard realm", "expedition list",
   "friend list", "group members", "sect status", "mentor list", "company status",
   "trade list", "auction list", "achievements", "history", "time", "discord status", "sessions list",
 ];
@@ -66,7 +66,7 @@ const QUICK_GROUPS = [
   { label: "探索", icon: Compass, commands: ["look", "scan", "map", "players"] },
   { label: "成长", icon: Sparkles, commands: ["cultivate", "techniques", "daoheart", "vitals"] },
   { label: "事务", icon: Backpack, commands: ["inventory", "quests", "mail list", "sessions list"] },
-  { label: "多人", icon: Users, commands: ["who", "group members", "sect status", "leaderboard realm"] },
+  { label: "多人", icon: Users, commands: ["who", "group members", "sect status", "season status", "leaderboard realm"] },
   { label: "战斗", icon: Swords, commands: ["combat log", "rank", "expedition list", "events list"] },
 ];
 

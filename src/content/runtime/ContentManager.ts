@@ -86,7 +86,7 @@ export class ContentManager {
     private readonly catalog: ContentCatalog,
     private readonly database: Database,
     private readonly logger: AppLogger,
-    private readonly gameVersion = "1.4.0",
+    private readonly gameVersion = "1.5.0",
   ) {}
 
   async initialize(): Promise<void> {
@@ -494,6 +494,12 @@ export class ContentManager {
       ["tribulations", "world_event_instances", "definition_id", "status = 'ACTIVE' AND scope = 'TRIBULATION'"],
       ["caveDwellings", "character_caves", "definition_id", "1 = 1"],
       ["seasons", "ranked_profiles", "season_id", "1 = 1"],
+      ["seasons", "season_runtime_states", "current_season_id", "1 = 1"],
+      ["seasons", "season_runtime_states", "previous_season_id", "previous_season_id IS NOT NULL"],
+      ["seasons", "season_settlements", "season_id", "1 = 1"],
+      ["seasons", "season_compensations", "season_id", "1 = 1"],
+      ["seasons", "season_switches", "from_season_id", "from_season_id IS NOT NULL"],
+      ["seasons", "season_switches", "to_season_id", "1 = 1"],
       ["sectFacilities", "sect_queue_jobs", "definition_id", "status = 'ACTIVE'"],
       ["sectResearch", "sect_queue_jobs", "definition_id", "status = 'ACTIVE'"],
       ["sectTasks", "sect_task_progress", "task_id", "status = 'ACTIVE'"],

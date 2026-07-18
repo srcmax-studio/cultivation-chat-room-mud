@@ -10,6 +10,7 @@ import type {
   ContentDiagnostic,
   GameContentData,
   QuestStepDefinition,
+  SeasonDefinition,
 } from "./ContentTypes.js";
 import { ContentPackResolver } from "./ContentPackResolver.js";
 import { FormalContentSchema } from "./FormalContentSchema.js";
@@ -101,11 +102,11 @@ export class ContentLoader {
     const validatedPacks = packs.map((pack) => this.validatePackShape(pack));
     const orderedPacks = new ContentPackResolver().resolve(
       validatedPacks,
-      options.gameVersion ?? "1.4.0",
+      options.gameVersion ?? "1.5.0",
     );
     const composed = new ContentComposer().compose(base, orderedPacks);
     const validated = this.validateShape(composed.data);
-    const gameVersion = options.gameVersion ?? "1.4.0";
+    const gameVersion = options.gameVersion ?? "1.5.0";
     this.validateReferences(
       validated,
       options.enforceReleaseQuotas ?? false,
@@ -704,13 +705,42 @@ export class ContentLoader {
       ) problems.push(`洞府 ${cave.id} 的字段不完整。`);
     }
     for (const season of data.seasons ?? []) {
+      const placement = season.placement;
+      const decay = season.decay;
+      const inheritance = season.inheritance;
       if (
         typeof season.name !== "string" ||
         typeof season.description !== "string" ||
         typeof season.current !== "boolean" ||
         ![season.startingPoints, season.winPoints, season.lossPoints].every(
           value => typeof value === "number",
-        )
+        ) ||
+        (season.startsAt !== undefined && typeof season.startsAt !== "string") ||
+        (season.endsAt !== undefined && typeof season.endsAt !== "string") ||
+        (placement !== undefined &&
+          (!isRecord(placement) ||
+            ![placement.matches, placement.winPoints, placement.lossPoints]
+              .every(value => typeof value === "number"))) ||
+        (season.divisions !== undefined &&
+          (!Array.isArray(season.divisions) ||
+            !season.divisions.every(division =>
+              isRecord(division) &&
+              typeof division.id === "string" &&
+              typeof division.name === "string" &&
+              typeof division.minimumPoints === "number",
+            ))) ||
+        (decay !== undefined &&
+          (!isRecord(decay) ||
+            ![decay.graceHours, decay.intervalHours, decay.pointsPerInterval, decay.minimumPoints]
+              .every(value => typeof value === "number"))) ||
+        (inheritance !== undefined &&
+          (!isRecord(inheritance) ||
+            ![inheritance.carryBps, inheritance.minimumPoints, inheritance.maximumPoints]
+              .every(value => typeof value === "number"))) ||
+        (season.questIds !== undefined && !Array.isArray(season.questIds)) ||
+        (season.worldEventIds !== undefined && !Array.isArray(season.worldEventIds)) ||
+        (season.worldBossIds !== undefined && !Array.isArray(season.worldBossIds)) ||
+        (season.rewardTiers !== undefined && !Array.isArray(season.rewardTiers))
       ) problems.push(`赛季 ${season.id} 的字段不完整。`);
     }
     for (const zone of data.gatheringZones ?? []) {
@@ -1573,6 +1603,75 @@ export class ContentLoader {
         season.lossPoints < 0,
       )
     ) problems.push("赛季必须且只能有一个当前定义，积分规则必须是有效整数。");
+    const seasonRewardValid = (reward: SeasonDefinition["rollbackCompensation"]): boolean =>
+      reward !== undefined &&
+      ((reward.currencies?.length ?? 0) + (reward.items?.length ?? 0) > 0) &&
+      (reward.currencies ?? []).every(entry =>
+        supportedCurrencies.has(entry.currency) &&
+        /^\d+$/u.test(entry.amount) &&
+        BigInt(entry.amount) > 0n,
+      ) &&
+      new Set((reward.currencies ?? []).map(entry => entry.currency)).size ===
+        (reward.currencies ?? []).length &&
+      (reward.items ?? []).every(entry => itemIds.has(entry.itemId) && entry.quantity > 0);
+    for (const season of seasons) {
+      const divisions = [...(season.divisions ?? [])].sort(
+        (left, right) => left.minimumPoints - right.minimumPoints,
+      );
+      const rewardTiers = [...(season.rewardTiers ?? [])].sort(
+        (left, right) => left.minimumPoints - right.minimumPoints,
+      );
+      const startsAt = season.startsAt ? Date.parse(season.startsAt) : Number.NaN;
+      const endsAt = season.endsAt ? Date.parse(season.endsAt) : Number.NaN;
+      if (
+        (season.startsAt !== undefined && !Number.isFinite(startsAt)) ||
+        (season.endsAt !== undefined && !Number.isFinite(endsAt)) ||
+        (Number.isFinite(startsAt) && Number.isFinite(endsAt) && startsAt >= endsAt) ||
+        (season.placement !== undefined &&
+          (!Number.isSafeInteger(season.placement.matches) ||
+            season.placement.matches < 1 ||
+            season.placement.matches > 20 ||
+            !Number.isSafeInteger(season.placement.winPoints) ||
+            season.placement.winPoints < 1 ||
+            !Number.isSafeInteger(season.placement.lossPoints) ||
+            season.placement.lossPoints < 0)) ||
+        divisions.some((division, index) =>
+          !Number.isSafeInteger(division.minimumPoints) ||
+          division.minimumPoints < 0 ||
+          (index > 0 && division.minimumPoints === divisions[index - 1]!.minimumPoints),
+        ) ||
+        new Set(divisions.map(division => division.id)).size !== divisions.length ||
+        (season.decay !== undefined &&
+          (!Number.isSafeInteger(season.decay.graceHours) ||
+            season.decay.graceHours < 1 ||
+            !Number.isSafeInteger(season.decay.intervalHours) ||
+            season.decay.intervalHours < 1 ||
+            !Number.isSafeInteger(season.decay.pointsPerInterval) ||
+            season.decay.pointsPerInterval < 1 ||
+            !Number.isSafeInteger(season.decay.minimumPoints) ||
+            season.decay.minimumPoints < 0)) ||
+        (season.inheritance !== undefined &&
+          (!Number.isSafeInteger(season.inheritance.carryBps) ||
+            season.inheritance.carryBps < 0 ||
+            season.inheritance.carryBps > 10_000 ||
+            !Number.isSafeInteger(season.inheritance.minimumPoints) ||
+            !Number.isSafeInteger(season.inheritance.maximumPoints) ||
+            season.inheritance.minimumPoints < 0 ||
+            season.inheritance.maximumPoints < season.inheritance.minimumPoints)) ||
+        (season.questIds ?? []).some(id => !data.quests.some(quest => quest.id === id)) ||
+        (season.worldEventIds ?? []).some(id => !worldEvents.some(event => event.id === id)) ||
+        (season.worldBossIds ?? []).some(id => !worldBosses.some(boss => boss.id === id)) ||
+        rewardTiers.some((tier, index) =>
+          !Number.isSafeInteger(tier.minimumPoints) ||
+          tier.minimumPoints < 0 ||
+          !seasonRewardValid(tier.rewards) ||
+          (index > 0 && tier.minimumPoints === rewardTiers[index - 1]!.minimumPoints),
+        ) ||
+        new Set(rewardTiers.map(tier => tier.id)).size !== rewardTiers.length ||
+        (season.rollbackCompensation !== undefined &&
+          !seasonRewardValid(season.rollbackCompensation))
+      ) problems.push(`赛季 ${season.id} 的时间、段位、衰减、继承、内容引用或奖励规则无效。`);
+    }
     for (const facility of facilities) {
       if (
         facility.maxLevel < 1 ||
@@ -1647,7 +1746,44 @@ export class ContentLoader {
         multiplayerEvents.length < 6)
     ) {
       problems.push("v1.3 宗门成长、团队秘境、世界首领或多人事件内容配额未达标。");
-    } else if (
+    }
+    if (
+      enforceReleaseQuotas &&
+      semver.gte(releaseVersion, "1.5.0") &&
+      (data.realms.length < 12 ||
+        new Set(data.techniques.map(technique => technique.path)).size < 9 ||
+        data.rooms.length < 80 ||
+        data.items.length < 150 ||
+        data.techniques.length < 50 ||
+        data.martialArts.length < 30 ||
+        data.quests.length < 45 ||
+        data.enemies.length < 15 ||
+        data.expeditions.length < 6 ||
+        teamRaids.length < 3 ||
+        worldBosses.length < 3 ||
+        !(["ALCHEMY", "ARTIFACT", "TALISMAN", "FORMATION"] as const)
+          .every(category => professions.some(profession => profession.category === category)) ||
+        !caveDwellings.some(cave => cave.levels.length >= 3) ||
+        seasons.length < 2 ||
+        !seasons.some(season => !season.current) ||
+        currentSeasons.length !== 1 ||
+        seasons.some(season =>
+          !season.startsAt ||
+          !season.endsAt ||
+          !season.placement ||
+          !season.divisions?.length ||
+          !season.decay ||
+          !season.inheritance ||
+          !season.questIds?.length ||
+          !season.worldEventIds?.length ||
+          !season.worldBossIds?.length ||
+          !season.rewardTiers?.length ||
+          !season.rollbackCompensation,
+        ))
+    ) {
+      problems.push("v1.5 境界、修行方向、地图、物品、功法、武技、任务、秘境、团队、洞府或完整赛季内容配额未达标。");
+    }
+    if (
       enforceReleaseQuotas &&
       semver.lt(releaseVersion, "1.2.0") &&
       (data.rooms.length < 20 ||

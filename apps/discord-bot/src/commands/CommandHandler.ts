@@ -4,7 +4,7 @@ import type { DiscordInteraction } from "../discord/DiscordPorts.js";
 import type { BotLogger } from "../logging.js";
 import { renderCommandResponse, splitDiscordMessage } from "./presentation.js";
 
-const COMMANDS = new Set(["绑定", "解绑", "帮助", "状态", "签到", "任务", "背包", "排行榜", "命令"]);
+const COMMANDS = new Set(["绑定", "解绑", "帮助", "状态", "签到", "任务", "背包", "赛季", "排行榜", "命令"]);
 const BLOCKED_GENERIC_COMMAND = /^(?:register|login|recover|注册|登录|恢复)(?:\s|$)/iu;
 
 class UserRateLimits {
@@ -130,6 +130,14 @@ export class DiscordCommandHandler {
     if (interaction.commandName === "签到") return "sign";
     if (interaction.commandName === "任务") return "quests";
     if (interaction.commandName === "背包") return "inventory";
+    if (interaction.commandName === "赛季") {
+      const action = interaction.stringOption("操作") ?? "status";
+      if (!new Set(["status", "tasks", "history", "leaderboard"]).has(action)) {
+        throw new Error("赛季操作无效。");
+      }
+      const seasonId = interaction.stringOption("赛季id")?.trim();
+      return `season ${action}${action === "leaderboard" && seasonId ? ` ${seasonId}` : ""}`;
+    }
     if (interaction.commandName === "排行榜") {
       const category = interaction.stringOption("类别") ?? "rank";
       if (!new Set(["rank", "realm", "quest", "expedition"]).has(category)) {
@@ -152,7 +160,7 @@ export class DiscordCommandHandler {
       "**修真聊天群 MUD Discord 命令**",
       "/绑定 绑定码：绑定游戏角色（绑定码由游戏内 `discord code` 生成）",
       "/解绑 确认：撤销身份绑定",
-      "/状态、/签到、/任务、/背包、/排行榜：常用游戏操作",
+      "/状态、/签到、/任务、/背包、/赛季、/排行榜：常用游戏操作",
       "/命令 内容：执行其他正式游戏命令，例如 `party status`、`raid status`、`mp list` 或 `mail`",
       "所有角色信息均以临时可见消息返回；机器人不会索取玩家恢复密钥。",
     ].join("\n");

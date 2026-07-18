@@ -58,6 +58,7 @@ import { ContentReleaseService } from "../application/operations/ContentReleaseS
 import { OperationsCalendarService } from "../application/operations/OperationsCalendarService.js";
 import { RiskControlService } from "../application/operations/RiskControlService.js";
 import { createContentCatalogRouter } from "../content/runtime/ContentCatalogRouter.js";
+import { SeasonService } from "../application/season/SeasonService.js";
 
 export class Application {
   private readonly logger = new AppLogger({
@@ -79,6 +80,7 @@ export class Application {
   private readonly operationsCalendar: OperationsCalendarService;
   private readonly contentRelease: ContentReleaseService;
   private readonly riskControl: RiskControlService;
+  private readonly seasons: SeasonService;
   private operationsTimer: ReturnType<typeof setInterval> | undefined;
   private operationsReconcileRunning = false;
   private started = false;
@@ -122,6 +124,14 @@ export class Application {
     const academy = new AcademyService(gameplayCatalog);
     const connections = new ConnectionRegistry();
     const targets = new TargetResolver();
+    const admin = new AdminService(this.database, ledger, targets);
+    this.seasons = new SeasonService(
+      gameplayCatalog,
+      this.database,
+      ledger,
+      inventory,
+      admin,
+    );
     const discordBindings = new DiscordBindingService();
     const progression = new ProgressionService(gameplayCatalog, ledger, inventory);
     const abilities = new AbilityService(gameplayCatalog, progression);
@@ -144,7 +154,7 @@ export class Application {
     const multiplayerWorld = new MultiplayerWorldService(gameplayCatalog, organizations);
     const trade = new TradeService(gameplayCatalog, inventory, ledger, targets);
     const tribulation = new TribulationService(gameplayCatalog, inventory);
-    const combat = new CombatService(gameplayCatalog, targets, equipment);
+    const combat = new CombatService(gameplayCatalog, targets, equipment, this.seasons);
     registerAllCommands(registry, {
       core: {
         config: this.config,
@@ -173,7 +183,8 @@ export class Application {
       m4: {
         combat,
         expedition: new ExpeditionService(gameplayCatalog, inventory, combat),
-        leaderboard: new LeaderboardService(gameplayCatalog),
+        leaderboard: new LeaderboardService(gameplayCatalog, this.seasons),
+        season: this.seasons,
         company: new CompanyService(gameplayCatalog, ledger, targets),
       },
       v1: {
@@ -206,7 +217,6 @@ export class Application {
       rolloutRuntime,
     );
     const adminAuth = new AdminAuthService(this.config.api);
-    const admin = new AdminService(this.database, ledger, targets);
     this.operationsCalendar = new OperationsCalendarService(
       this.database,
       gameplayCatalog,
@@ -253,6 +263,7 @@ export class Application {
         this.operationsCalendar,
         this.contentRelease,
         this.riskControl,
+        this.seasons,
         this.database,
         () => this.gateways.connectionCounts(),
         this.logger,
@@ -268,6 +279,7 @@ export class Application {
         operationalMetrics: async () => [
           ...await this.contentRelease.prometheusLines(),
           ...await this.riskControl.prometheusLines(),
+          ...await this.seasons.prometheusLines(),
         ],
       },
       this.logger,
@@ -281,6 +293,7 @@ export class Application {
     this.logger.info("正在连接数据库。");
     await this.database.connect();
     await this.contentManager.initialize();
+    await this.seasons.initialize();
     await this.contentRelease.reconcile();
     await this.operationsCalendar.reconcile();
     await this.riskControl.expireCases();

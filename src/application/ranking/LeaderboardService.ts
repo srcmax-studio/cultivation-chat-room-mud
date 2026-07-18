@@ -5,14 +5,25 @@ import { ExpeditionInstance } from "../../infrastructure/database/models/Expedit
 import { QuestInstance } from "../../infrastructure/database/models/QuestInstance.js";
 import { RankedProfile } from "../../infrastructure/database/models/RankedProfile.js";
 import { ServerHistory } from "../../infrastructure/database/models/ServerHistory.js";
+import type { SeasonService } from "../season/SeasonService.js";
 export class LeaderboardService {
-  constructor(private readonly catalog: ContentCatalog) {}
+  constructor(
+    private readonly catalog: ContentCatalog,
+    private readonly seasons?: SeasonService,
+  ) {}
   private async names(ids: string[]): Promise<Map<string, string>> {
     const chars = await Character.findAll({ where: { id: ids } });
     return new Map(chars.map((c) => [c.id, `${c.name}(${c.publicId})`]));
   }
-  async list(type: string): Promise<string[]> {
+  async list(type: string, seasonQuery?: string): Promise<string[]> {
     if (type === "rank") {
+      if (this.seasons) {
+        const rows = await this.seasons.leaderboard(seasonQuery);
+        const output = rows.map(row =>
+          `${row.rank}. ${row.characterName}(${row.publicId}) — ${row.points}分 ${row.wins}胜${row.settled ? " [已结算]" : ""}`,
+        );
+        return output.length ? output : ["暂无论道排行记录。"];
+      }
       const season = this.catalog.currentSeason();
       if (!season) return ["当前没有启用的论道赛季。"];
       const rows = await RankedProfile.findAll({

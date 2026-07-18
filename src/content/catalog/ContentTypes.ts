@@ -180,6 +180,43 @@ export interface CaveDwellingDefinition {
   description: string;
 }
 
+export interface SeasonPlacementDefinition {
+  matches: number;
+  winPoints: number;
+  lossPoints: number;
+}
+
+export interface SeasonDivisionDefinition {
+  id: string;
+  name: string;
+  minimumPoints: number;
+}
+
+export interface SeasonDecayDefinition {
+  graceHours: number;
+  intervalHours: number;
+  pointsPerInterval: number;
+  minimumPoints: number;
+}
+
+export interface SeasonInheritanceDefinition {
+  carryBps: number;
+  minimumPoints: number;
+  maximumPoints: number;
+}
+
+export interface SeasonRewardDefinition {
+  currencies?: Array<{ currency: ContentCurrency; amount: string }>;
+  items?: Array<{ itemId: string; quantity: number }>;
+}
+
+export interface SeasonRewardTierDefinition {
+  id: string;
+  name: string;
+  minimumPoints: number;
+  rewards: SeasonRewardDefinition;
+}
+
 export interface SeasonDefinition {
   id: string;
   name: string;
@@ -187,6 +224,17 @@ export interface SeasonDefinition {
   startingPoints: number;
   winPoints: number;
   lossPoints: number;
+  startsAt?: string;
+  endsAt?: string;
+  placement?: SeasonPlacementDefinition;
+  divisions?: SeasonDivisionDefinition[];
+  decay?: SeasonDecayDefinition;
+  inheritance?: SeasonInheritanceDefinition;
+  questIds?: string[];
+  worldEventIds?: string[];
+  worldBossIds?: string[];
+  rewardTiers?: SeasonRewardTierDefinition[];
+  rollbackCompensation?: SeasonRewardDefinition;
   description: string;
 }
 

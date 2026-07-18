@@ -8,11 +8,13 @@ import type { CombatService } from "../combat/CombatService.js";
 import type { CompanyService } from "../company/CompanyService.js";
 import type { ExpeditionService } from "../expedition/ExpeditionService.js";
 import type { LeaderboardService } from "../ranking/LeaderboardService.js";
+import type { SeasonService } from "../season/SeasonService.js";
 export interface M4CommandDependencies {
   combat: CombatService;
   company: CompanyService;
   expedition: ExpeditionService;
   leaderboard: LeaderboardService;
+  season: SeasonService;
 }
 const aliases: Record<string, string> = {
   接受: "accept",
@@ -31,6 +33,10 @@ const aliases: Record<string, string> = {
   订单: "order",
   结算: "settle",
   任命: "appoint",
+  赛况: "status",
+  任务: "tasks",
+  历史: "history",
+  榜单: "leaderboard",
 };
 const a = (v: string | undefined, d = "") =>
   aliases[v ?? ""] ?? v?.toLocaleLowerCase("en-US") ?? d;
@@ -117,13 +123,33 @@ export function registerM4Commands(
     },
   });
   r.register({
+    name: "season",
+    aliases: ["赛季", "赛年", "ssn"],
+    description: "查看当前赛季规则、任务、历史和指定赛季榜单。",
+    usage: "season <status|tasks|history|leaderboard> [赛季]",
+    mutates: (args) => a(args[0], "status") === "status",
+    async handler(c) {
+      const action = a(c.args[0], "status");
+      if (action === "status") return info(...(await d.season.status(c.session.characterId, c.transaction)));
+      if (action === "tasks") return info(...(await d.season.taskLines()));
+      if (action === "history") return info(...(await d.season.historyLines(c.session.characterId)));
+      if (action === "leaderboard") {
+        const rows = await d.season.leaderboard(c.args[1]);
+        return info(...(rows.length
+          ? rows.map(row => `${row.rank}. ${row.characterName}(${row.publicId}) — ${row.points}分 ${row.wins}胜`)
+          : ["暂无论道排行记录。"]));
+      }
+      return failure("用法：season <status|tasks|history|leaderboard> [赛季]");
+    },
+  });
+  r.register({
     name: "leaderboard",
     aliases: ["排行榜", "榜单", "lb"],
     description: "查看境界、论道、任务或秘境榜。",
     usage: "leaderboard <realm|rank|quest|expedition>",
     mutates: false,
     async handler(c) {
-      return info(...(await d.leaderboard.list(c.args[0] ?? "rank")));
+      return info(...(await d.leaderboard.list(c.args[0] ?? "rank", c.args[1])));
     },
   });
   r.register({

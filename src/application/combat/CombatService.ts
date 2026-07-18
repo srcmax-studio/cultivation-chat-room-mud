@@ -21,6 +21,7 @@ import { RankedProfile } from "../../infrastructure/database/models/RankedProfil
 import { ServerHistory } from "../../infrastructure/database/models/ServerHistory.js";
 import type { TargetResolver } from "../social/TargetResolver.js";
 import type { EquipmentService } from "../inventory/EquipmentService.js";
+import type { SeasonService } from "../season/SeasonService.js";
 
 interface CombatTechniqueBonuses {
   attack: number;
@@ -67,38 +68,14 @@ export class CombatService {
   constructor(
     private readonly catalog: ContentCatalog,
     private readonly targets: TargetResolver,
-    private readonly equipment?: EquipmentService,
+    private readonly equipment: EquipmentService | undefined,
+    private readonly seasons: SeasonService,
   ) {}
   async profile(
     characterId: string,
     transaction?: Transaction,
   ): Promise<RankedProfile> {
-    const season = this.currentSeason();
-    const [p, created] = await RankedProfile.findOrCreate({
-      where: { characterId },
-      defaults: {
-        characterId,
-        seasonId: season.id,
-        points: season.startingPoints,
-        wins: 0,
-        losses: 0,
-        tactic: "BALANCED",
-      },
-      transaction,
-    });
-    if (!created && p.seasonId !== season.id) {
-      if (transaction) {
-        await p.reload({ transaction, lock: transaction.LOCK.UPDATE });
-      }
-      if (p.seasonId !== season.id) {
-        p.seasonId = season.id;
-        p.points = season.startingPoints;
-        p.wins = 0;
-        p.losses = 0;
-        await p.save({ transaction });
-      }
-    }
-    return p;
+    return this.seasons.profile(characterId, transaction);
   }
   async setTactic(
     characterId: string,
@@ -297,23 +274,7 @@ export class CombatService {
     winner: string | null,
     transaction: Transaction,
   ): Promise<void> {
-    const [left, right] = await Promise.all([
-      this.profile(leftId, transaction),
-      this.profile(rightId, transaction),
-    ]);
-    if (winner) {
-      const season = this.currentSeason();
-      const win = winner === leftId ? left : right,
-        lose = winner === leftId ? right : left;
-      win.wins += 1;
-      win.points += season.winPoints;
-      lose.losses += 1;
-      lose.points = Math.max(0, lose.points - season.lossPoints);
-    }
-    await Promise.all([
-      left.save({ transaction }),
-      right.save({ transaction }),
-    ]);
+    await this.seasons.recordRankedMatch(leftId, rightId, winner, transaction);
   }
   async log(characterId: string, id?: string): Promise<string[]> {
     return (await this.logView(characterId, id)).entries.map(entry => entry.text);
@@ -416,7 +377,10 @@ export class CombatService {
   }
   async rank(characterId: string, transaction?: Transaction): Promise<string> {
     const p = await this.profile(characterId, transaction);
-    const season = this.currentSeason();
+    const season = this.catalog.findSeason(p.seasonId);
+    if (!season) {
+      throw new CommandError("排位资料引用的赛季不存在。", "SEASON_NOT_FOUND");
+    }
     return `赛季 ${season.name}（${p.seasonId}）：${p.points} 分，${p.wins} 胜 ${p.losses} 负，战术 ${p.tactic}。`;
   }
   async expeditionEncounter(
@@ -542,11 +506,4 @@ export class CombatService {
     });
   }
 
-  private currentSeason() {
-    const season = this.catalog.currentSeason();
-    if (!season) {
-      throw new CommandError("当前没有启用的论道赛季。", "SEASON_NOT_CONFIGURED");
-    }
-    return season;
-  }
 }

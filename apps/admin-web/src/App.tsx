@@ -34,6 +34,7 @@ type View =
   | "reports"
   | "economy"
   | "content"
+  | "seasons"
   | "calendar"
   | "rollouts"
   | "risk"
@@ -385,6 +386,33 @@ function Audit({ data }: { data: Json | null }) {
   return <div className="table-wrap"><table><thead><tr><th>时间</th><th>操作人</th><th>动作</th><th>目标</th><th>原因</th><th>请求号</th></tr></thead><tbody>{items.map(item => <tr key={String(item.id)}><td>{new Date(String(item.createdAt)).toLocaleString()}</td><td>{String(item.adminUserId)}</td><td>{String(item.action)}</td><td>{String(item.targetType)}:{String(item.targetId)}</td><td>{String(item.reason)}</td><td className="checksum">{String(item.requestId)}</td></tr>)}</tbody></table></div>;
 }
 
+export function SeasonWorkspace({ data, action }: {
+  data: Json | null;
+  action(kind: "switch" | "settle" | "rollback" | "compensate", target: string): void;
+}) {
+  const runtime = (data?.runtime ?? {}) as Json;
+  const definitions = (data?.definitions ?? []) as Json[];
+  const operations = (data?.operations ?? []) as Json[];
+  const current = String(runtime.currentSeasonId ?? "-");
+  const previous = String(runtime.previousSeasonId ?? "");
+  return <>
+    <div className="status-band">
+      <span>当前赛季 <strong>{current}</strong></span>
+      <span>上一赛季 <strong>{previous || "无"}</strong></span>
+      <span>状态修订 <strong>{String(runtime.revision ?? 0)}</strong></span>
+      <span>历史结算 <strong>{String(data?.settlements ?? 0)}</strong></span>
+      <button type="button" onClick={() => action("settle", current)}>结算当前赛季</button>
+      <button type="button" disabled={!previous} onClick={() => action("rollback", current)}><RotateCcw size={15} />回滚</button>
+    </div>
+    <div className="table-wrap"><table><thead><tr><th>赛季</th><th>周期</th><th>积分</th><th>定级/段位</th><th>任务与首领</th><th>操作</th></tr></thead><tbody>{definitions.map(item => {
+      const id = String(item.id);
+      const isCurrent = id === current;
+      return <tr key={id}><td>{String(item.name)}<small>{id}</small></td><td>{String(item.startsAt ?? "-")}<small>{String(item.endsAt ?? "-")}</small></td><td>起始 {String(item.startingPoints)}<small>胜 +{String(item.winPoints)} / 负 -{String(item.lossPoints)}</small></td><td>{String(((item.placement ?? {}) as Json).matches ?? 0)} 场<small>{((item.divisions ?? []) as Json[]).map(value => String(value.name)).join("、")}</small></td><td>{((item.questIds ?? []) as string[]).length} 任务<small>{((item.worldBossIds ?? []) as string[]).join("、")}</small></td><td>{isCurrent ? <span>运行中</span> : <button type="button" onClick={() => action("switch", id)}><ArchiveRestore size={14} />切换</button>}</td></tr>;
+    })}</tbody></table></div>
+    <div className="table-wrap"><table><thead><tr><th>时间</th><th>动作</th><th>赛季变化</th><th>结算</th><th>补偿</th><th>操作</th></tr></thead><tbody>{operations.map(item => <tr key={String(item.id)}><td>{new Date(String(item.createdAt)).toLocaleString()}</td><td>{String(item.action)}<small>{String(item.id)}</small></td><td>{String(item.fromSeasonId ?? "-")} → {String(item.toSeasonId)}</td><td>{String(item.settledCount ?? 0)}</td><td>{String(item.compensatedCount ?? 0)}</td><td>{item.action === "ROLLBACK" && <button type="button" onClick={() => action("compensate", String(item.id))}>补发补偿</button>}</td></tr>)}</tbody></table>{!operations.length && <p className="empty">暂无赛季操作记录。</p>}</div>
+  </>;
+}
+
 export function App() {
   const [identity, setIdentity] = useState<AdminIdentity | null>(() => api.identity());
   const [view, setView] = useState<View>("dashboard");
@@ -407,6 +435,7 @@ export function App() {
       if (view === "reports") setItems((await api.get<{ items: Json[] }>("/v1/admin/reports")).items);
       if (view === "economy") setData(await api.get<Json>(`/v1/admin/economy${query ? `?character=${encodeURIComponent(query)}` : ""}`));
       if (view === "content") setItems((await api.get<{ items: Json[] }>("/v1/admin/content/packs")).items);
+      if (view === "seasons") setData(await api.get<Json>("/v1/admin/seasons"));
       if (view === "calendar") setItems((await api.get<{ items: Json[] }>("/v1/admin/operations/calendar")).items);
       if (view === "rollouts") setItems((await api.get<{ items: Json[] }>("/v1/admin/operations/rollouts")).items);
       if (view === "risk") setData(await api.get<Json>("/v1/admin/risk/dashboard"));
@@ -427,6 +456,7 @@ export function App() {
     { id: "reports", label: "举报审核", icon: FileWarning },
     { id: "economy", label: "账本经济", icon: CircleDollarSign },
     { id: "content", label: "内容包", icon: Boxes },
+    { id: "seasons", label: "赛季运营", icon: ArchiveRestore },
     { id: "calendar", label: "运营日历", icon: CalendarDays },
     { id: "rollouts", label: "内容发布", icon: GitBranch },
     { id: "risk", label: "风险治理", icon: Radar },
@@ -439,6 +469,7 @@ export function App() {
     reports: "举报与申诉",
     economy: "账本与经济异常",
     content: "内容包安装",
+    seasons: "赛季结算与切换",
     calendar: "运营日历",
     rollouts: "内容灰度发布",
     risk: "运营风险治理",
@@ -457,6 +488,23 @@ export function App() {
     target: packId,
     run: async reason => { await api.post(`/v1/admin/content/packs/${encodeURIComponent(packId)}/${action}`, { reason, confirmation: packId }); await load(); },
   });
+  const seasonAction = (kind: "switch" | "settle" | "rollback" | "compensate", target: string) => {
+    const labels = { switch: "切换到赛季", settle: "结算赛季", rollback: "回滚当前赛季", compensate: "补发回滚补偿" };
+    setConfirmation({
+      title: `${labels[kind]} ${target}`,
+      target,
+      run: async reason => {
+        const path = `/v1/admin/seasons/${kind}`;
+        const payload = kind === "switch"
+          ? { targetSeasonId: target, confirmation: target, reason }
+          : kind === "compensate"
+            ? { rollbackId: target, confirmation: target, reason }
+            : { confirmation: target, reason };
+        await api.post(path, payload);
+        await load();
+      },
+    });
+  };
   const governSect = (target: string, action: string) => setConfirmation({
     title: `${action === "freeze" ? "冻结" : action === "unfreeze" ? "恢复" : "取消队列"}宗门 ${target}`,
     target,
@@ -542,9 +590,9 @@ export function App() {
 
   return (
     <div className="admin-shell">
-      <header className="topbar"><button className="mobile-menu" type="button" title="打开工作区" aria-label="打开工作区" onClick={() => setMobileNav(true)}><Menu size={19} /></button><div className="top-brand"><Shield size={19} /><strong>九州灵网管理台</strong><span>v1.4.0</span></div><div className="operator"><span>{identity.username}</span><small>{identity.role}</small><button type="button" title="退出" aria-label="退出" onClick={() => void api.logout().then(() => setIdentity(null))}><LogOut size={17} /></button></div></header>
+      <header className="topbar"><button className="mobile-menu" type="button" title="打开工作区" aria-label="打开工作区" onClick={() => setMobileNav(true)}><Menu size={19} /></button><div className="top-brand"><Shield size={19} /><strong>九州灵网管理台</strong><span>v1.5.0</span></div><div className="operator"><span>{identity.username}</span><small>{identity.role}</small><button type="button" title="退出" aria-label="退出" onClick={() => void api.logout().then(() => setIdentity(null))}><LogOut size={17} /></button></div></header>
       <aside className={`sidebar ${mobileNav ? "open" : ""}`}><div className="side-heading"><span>工作区</span><button type="button" title="关闭工作区" aria-label="关闭工作区" onClick={() => setMobileNav(false)}><X size={17} /></button></div>{navigation.map(item => { const Icon = item.icon; return <button type="button" key={item.id} className={view === item.id ? "active" : ""} onClick={() => { setView(item.id); setData(null); setItems([]); setMobileNav(false); }}><Icon size={17} />{item.label}</button>; })}<div className="side-status"><Activity size={15} />管理 API 已认证</div></aside>
-      <main className="workspace"><Toolbar title={titles[view]} busy={busy} refresh={() => void load()} />{(view === "accounts" || view === "economy") && <form className="search-bar" onSubmit={event => { event.preventDefault(); void load(); }}><Search size={17} /><input aria-label="搜索" value={query} onChange={event => setQuery(event.target.value)} placeholder="账号、昵称或永久编号" /><button type="submit">查询</button></form>}{error && <div className="error-banner" role="alert">{error}</div>}{busy && <div className="loading-bar" />}{view === "dashboard" && <Dashboard data={data} />}{view === "accounts" && <Accounts items={items} onAction={moderate} />}{view === "sects" && <Sects items={items} govern={governSect} />}{view === "reports" && <Reports items={items} resolve={id => setConfirmation({ title: `处理举报 ${id}`, target: id, run: async reason => { await api.post("/v1/admin/reports/resolve", { reportId: id, resolution: reason }); await load(); } })} />}{view === "economy" && <Economy data={data} compensate={compensate} />}{view === "content" && <ContentPacks items={items} action={contentAction} preflight={pack => api.post<Json>("/v1/admin/content/preflight", { pack })} upload={pack => void api.post("/v1/admin/content/upload", { pack, reason: "管理台上传" }).then(load).catch(caught => setError(caught instanceof Error ? caught.message : "上传失败"))} />}{view === "calendar" && <CalendarWorkspace items={items} create={createCalendar} action={calendarAction} />}{view === "rollouts" && <RolloutWorkspace items={items} create={createRollout} action={rolloutAction} />}{view === "risk" && <RiskWorkspace data={data} scan={scanRisk} apply={applyRisk} action={riskAction} />}{view === "audit" && <Audit data={data} />}</main>
+      <main className="workspace"><Toolbar title={titles[view]} busy={busy} refresh={() => void load()} />{(view === "accounts" || view === "economy") && <form className="search-bar" onSubmit={event => { event.preventDefault(); void load(); }}><Search size={17} /><input aria-label="搜索" value={query} onChange={event => setQuery(event.target.value)} placeholder="账号、昵称或永久编号" /><button type="submit">查询</button></form>}{error && <div className="error-banner" role="alert">{error}</div>}{busy && <div className="loading-bar" />}{view === "dashboard" && <Dashboard data={data} />}{view === "accounts" && <Accounts items={items} onAction={moderate} />}{view === "sects" && <Sects items={items} govern={governSect} />}{view === "reports" && <Reports items={items} resolve={id => setConfirmation({ title: `处理举报 ${id}`, target: id, run: async reason => { await api.post("/v1/admin/reports/resolve", { reportId: id, resolution: reason }); await load(); } })} />}{view === "economy" && <Economy data={data} compensate={compensate} />}{view === "content" && <ContentPacks items={items} action={contentAction} preflight={pack => api.post<Json>("/v1/admin/content/preflight", { pack })} upload={pack => void api.post("/v1/admin/content/upload", { pack, reason: "管理台上传" }).then(load).catch(caught => setError(caught instanceof Error ? caught.message : "上传失败"))} />}{view === "seasons" && <SeasonWorkspace data={data} action={seasonAction} />}{view === "calendar" && <CalendarWorkspace items={items} create={createCalendar} action={calendarAction} />}{view === "rollouts" && <RolloutWorkspace items={items} create={createRollout} action={rolloutAction} />}{view === "risk" && <RiskWorkspace data={data} scan={scanRisk} apply={applyRisk} action={riskAction} />}{view === "audit" && <Audit data={data} />}</main>
       {confirmation && <ConfirmDialog title={confirmation.title} target={confirmation.target} onCancel={() => setConfirmation(null)} onConfirm={reason => void confirmation.run(reason).then(() => setConfirmation(null)).catch(caught => setError(caught instanceof Error ? caught.message : "操作失败"))} />}
     </div>
   );

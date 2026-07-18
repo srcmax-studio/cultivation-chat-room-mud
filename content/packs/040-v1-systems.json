@@ -468,11 +468,45 @@
     {
       "id": "v1_opening_season",
       "name": "灵网初启",
-      "current": true,
+      "current": false,
       "startingPoints": 1000,
       "winPoints": 25,
       "lossPoints": 20,
-      "description": "v1.0.0 首个论道赛季；切换当前赛季后，角色排位资料会在首次访问时重置。"
+      "startsAt": "2025-07-01T00:00:00.000Z",
+      "endsAt": "2026-07-18T00:00:00.000Z",
+      "placement": { "matches": 5, "winPoints": 35, "lossPoints": 10 },
+      "divisions": [
+        { "id": "opening_bronze", "name": "初闻道", "minimumPoints": 0 },
+        { "id": "opening_jade", "name": "玉阶", "minimumPoints": 1100 },
+        { "id": "opening_cloud", "name": "凌云", "minimumPoints": 1400 },
+        { "id": "opening_heaven", "name": "问天", "minimumPoints": 1800 }
+      ],
+      "decay": { "graceHours": 336, "intervalHours": 168, "pointsPerInterval": 20, "minimumPoints": 1100 },
+      "inheritance": { "carryBps": 2500, "minimumPoints": 1000, "maximumPoints": 1350 },
+      "questIds": ["newcomer_path"],
+      "worldEventIds": ["nine_provinces_aura_tide"],
+      "worldBossIds": ["tide_dragon_world_boss"],
+      "rewardTiers": [
+        {
+          "id": "opening_participant",
+          "name": "初启留名",
+          "minimumPoints": 0,
+          "rewards": { "currencies": [{ "currency": "NETWORK_CREDIT", "amount": "200" }] }
+        },
+        {
+          "id": "opening_cloud_reward",
+          "name": "凌云纪念",
+          "minimumPoints": 1400,
+          "rewards": {
+            "currencies": [{ "currency": "NETWORK_CREDIT", "amount": "800" }],
+            "items": [{ "itemId": "dao_token", "quantity": 1 }]
+          }
+        }
+      ],
+      "rollbackCompensation": {
+        "currencies": [{ "currency": "NETWORK_CREDIT", "amount": "100" }]
+      },
+      "description": "灵网首次开放的完整历史赛季，保留定级、段位、衰减、任务、首领与结算规则供历史榜单追溯。"
     }
   ],
   "localizations": [

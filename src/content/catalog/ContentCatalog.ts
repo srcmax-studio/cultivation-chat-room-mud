@@ -122,6 +122,7 @@ export class ContentCatalog {
   private teamRaidMap: Map<string, TeamRaidDefinition>;
   private worldBossMap: Map<string, WorldBossDefinition>;
   private multiplayerEventMap: Map<string, MultiplayerEventDefinition>;
+  private seasonMap: Map<string, SeasonDefinition>;
 
   loadedPacks: readonly LoadedContentPack[];
 
@@ -205,6 +206,7 @@ export class ContentCatalog {
     this.teamRaidMap = this.indexWithNames(this.teamRaids);
     this.worldBossMap = this.indexWithNames(this.worldBosses);
     this.multiplayerEventMap = this.indexWithNames(this.multiplayerEvents);
+    this.seasonMap = this.indexWithNames(this.seasons);
     this.loadedPacks = loadedPacks;
     this.diagnostics = diagnostics;
     this.loadMetrics = loadMetrics;
@@ -337,6 +339,10 @@ export class ContentCatalog {
 
   currentSeason(): SeasonDefinition | undefined {
     return this.seasons.find(season => season.current);
+  }
+
+  findSeason(query: string): SeasonDefinition | undefined {
+    return this.seasonMap.get(this.normalize(query));
   }
 
   replaceWith(next: ContentCatalog): void {

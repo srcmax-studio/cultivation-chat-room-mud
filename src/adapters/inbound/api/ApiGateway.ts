@@ -23,6 +23,7 @@ import { ClientIpResolver } from "../shared/ClientIpResolver.js";
 import type { OperationsCalendarService } from "../../../application/operations/OperationsCalendarService.js";
 import type { ContentReleaseService } from "../../../application/operations/ContentReleaseService.js";
 import type { RiskControlService } from "../../../application/operations/RiskControlService.js";
+import type { SeasonService } from "../../../application/season/SeasonService.js";
 
 type Json = Record<string, unknown>;
 
@@ -43,6 +44,7 @@ export class ApiGateway implements AccessGateway {
     private readonly operationsCalendar: OperationsCalendarService,
     private readonly contentRelease: ContentReleaseService,
     private readonly riskControl: RiskControlService,
+    private readonly seasons: SeasonService,
     private readonly database: Database,
     private readonly connectionCounts: () => Readonly<Record<string, number>>,
     private readonly logger: AppLogger,
@@ -326,6 +328,63 @@ export class ApiGateway implements AccessGateway {
         admin: adminAudit.map(item => item.toJSON()),
         commands: commandAudit.map(item => item.toJSON()),
       });
+      return;
+    }
+    if (request.method === "GET" && url.pathname === "/v1/admin/seasons") {
+      this.adminAuth.requireRole(user, "OPERATOR");
+      this.json(response, 200, await this.seasons.adminOverview());
+      return;
+    }
+    if (request.method === "POST" && url.pathname === "/v1/admin/seasons/switch") {
+      this.adminAuth.requireRole(user, "ADMIN");
+      const body = await this.body(request);
+      const targetSeasonId = this.string(body.targetSeasonId);
+      this.confirm(body, targetSeasonId);
+      const operation = await this.seasons.switchSeason(targetSeasonId, {
+        operator: user,
+        reason: this.string(body.reason),
+        requestId: this.string(body.requestId, requestId),
+      });
+      this.json(response, 200, { operation: operation.toJSON(), requestId });
+      return;
+    }
+    if (request.method === "POST" && url.pathname === "/v1/admin/seasons/settle") {
+      this.adminAuth.requireRole(user, "ADMIN");
+      const body = await this.body(request);
+      const current = await this.seasons.currentSeason();
+      this.confirm(body, current.id);
+      const operation = await this.seasons.settleCurrent({
+        operator: user,
+        reason: this.string(body.reason),
+        requestId: this.string(body.requestId, requestId),
+      });
+      this.json(response, 200, { operation: operation.toJSON(), requestId });
+      return;
+    }
+    if (request.method === "POST" && url.pathname === "/v1/admin/seasons/rollback") {
+      this.adminAuth.requireRole(user, "ADMIN");
+      const body = await this.body(request);
+      const current = await this.seasons.currentSeason();
+      this.confirm(body, current.id);
+      const operation = await this.seasons.rollback({
+        operator: user,
+        reason: this.string(body.reason),
+        requestId: this.string(body.requestId, requestId),
+      });
+      this.json(response, 200, { operation: operation.toJSON(), requestId });
+      return;
+    }
+    if (request.method === "POST" && url.pathname === "/v1/admin/seasons/compensate") {
+      this.adminAuth.requireRole(user, "ADMIN");
+      const body = await this.body(request);
+      const rollbackId = this.string(body.rollbackId);
+      this.confirm(body, rollbackId);
+      const operation = await this.seasons.compensateRollback(rollbackId, {
+        operator: user,
+        reason: this.string(body.reason),
+        requestId: this.string(body.requestId, requestId),
+      });
+      this.json(response, 200, { operation: operation.toJSON(), requestId });
       return;
     }
     if (request.method === "GET" && url.pathname === "/v1/admin/content/packs") {

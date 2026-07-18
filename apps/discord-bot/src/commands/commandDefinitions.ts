@@ -15,6 +15,19 @@ export const slashCommandDefinitions: RESTPostAPIApplicationCommandsJSONBody[] =
   new SlashCommandBuilder().setName("任务").setDescription("查看任务目录和进度"),
   new SlashCommandBuilder().setName("背包").setDescription("查看角色背包"),
   new SlashCommandBuilder()
+    .setName("赛季")
+    .setDescription("查看当前或历史论道赛季")
+    .addStringOption(option => option
+      .setName("操作")
+      .setDescription("赛季状态、任务、历史或榜单")
+      .addChoices(
+        { name: "状态", value: "status" },
+        { name: "任务", value: "tasks" },
+        { name: "历史", value: "history" },
+        { name: "榜单", value: "leaderboard" },
+      ))
+    .addStringOption(option => option.setName("赛季id").setDescription("历史榜单的稳定赛季 ID")),
+  new SlashCommandBuilder()
     .setName("排行榜")
     .setDescription("查看服务器排行榜")
     .addStringOption(option => option
