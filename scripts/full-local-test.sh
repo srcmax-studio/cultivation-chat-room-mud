@@ -14,6 +14,7 @@ DB_PASSWORD=${LOCAL_TEST_DB_PASSWORD:-local-test-password}
 INTERNAL_SERVICE_TOKEN=${LOCAL_TEST_SERVICE_TOKEN:-local-test-service-token-change-me}
 ADMIN_USERNAME=${LOCAL_TEST_ADMIN_USERNAME:-release-admin}
 ADMIN_PASSWORD=${LOCAL_TEST_ADMIN_PASSWORD:-local-admin-password}
+APP_VERSION=$(node -p "require('./package.json').version")
 APP_PID=""
 
 cleanup() {
@@ -61,7 +62,7 @@ npm run test --workspaces --if-present
 npm audit --registry=https://registry.npmjs.org --audit-level=high
 
 NODE_ENV=test \
-APP_VERSION=1.0.0 \
+APP_VERSION="$APP_VERSION" \
 DB_HOST=127.0.0.1 \
 DB_PORT="$DB_PORT" \
 DB_NAME=cultivation_chat_room_test \

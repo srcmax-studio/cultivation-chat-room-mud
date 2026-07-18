@@ -1,6 +1,6 @@
 {
   "name": "cultivation-chat-room",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -25,11 +25,13 @@
     "start": "node dist/src/Main.js",
     "test": "npm run test:server && npm run test --workspaces --if-present",
     "test:server": "vitest run",
-    "test:coverage": "npm run test:coverage:core && npm run test:coverage:global",
+    "test:coverage": "bash scripts/test-coverage.sh",
+    "test:coverage:run": "npm run test:coverage:core && npm run test:coverage:global",
     "test:coverage:core": "vitest run --coverage",
     "test:coverage:global": "vitest run --coverage --config vitest.global.config.ts",
-    "test:e2e": "npm run test:e2e:websocket && npm run test:e2e:telnet && npm run test:e2e:contracts && npm run test:e2e:admin",
+    "test:e2e": "npm run test:e2e:websocket && npm run test:e2e:protocol-v2 && npm run test:e2e:telnet && npm run test:e2e:contracts && npm run test:e2e:admin",
     "test:e2e:websocket": "node --import tsx tests/e2e/websocket-smoke.ts",
+    "test:e2e:protocol-v2": "node --import tsx tests/e2e/protocol-v2.ts",
     "test:e2e:telnet": "node --import tsx tests/e2e/telnet-smoke.ts",
     "test:e2e:contracts": "node --import tsx tests/e2e/access-contract.ts",
     "test:e2e:admin": "node --import tsx tests/e2e/admin-api.ts",
@@ -41,6 +43,7 @@
     "test:restart": "node --import tsx tests/load/process-restart.ts",
     "backup:drill": "bash scripts/backup-restore-drill.sh",
     "verify:local": "bash scripts/full-local-test.sh",
+    "release:evidence": "tsx scripts/generate-release-evidence.ts",
     "test:watch": "vitest"
   },
   "dependencies": {

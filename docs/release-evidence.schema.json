@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://srcmax.com/schemas/cultivation-mud-release-evidence-v1.json",
+  "title": "Cultivation Chat Room MUD release evidence",
+  "type": "object",
+  "required": ["schemaVersion", "product", "version", "gitSha", "verification", "database", "content", "coverage", "dependencies", "image", "stability", "load", "recovery"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "product": { "const": "cultivation-chat-room-mud" },
+    "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "gitSha": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
+    "verification": {
+      "type": "object",
+      "required": ["startedAt", "completedAt", "durationSeconds", "results"],
+      "properties": {
+        "startedAt": { "type": "string", "format": "date-time" },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "durationSeconds": { "type": "integer", "minimum": 0 },
+        "results": { "type": "object" }
+      }
+    },
+    "database": { "type": "object" },
+    "content": { "type": "object" },
+    "coverage": { "type": "object" },
+    "dependencies": { "type": "object" },
+    "image": { "type": "object" },
+    "stability": { "type": "object" },
+    "load": { "type": "object" },
+    "recovery": { "type": "object" }
+  },
+  "additionalProperties": false
+}
