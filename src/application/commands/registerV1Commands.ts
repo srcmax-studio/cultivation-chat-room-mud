@@ -11,6 +11,9 @@ import type { AbilityService } from "../cultivation/AbilityService.js";
 import type { CaveService } from "../cultivation/CaveService.js";
 import { info, success } from "../presentation/CommandResult.js";
 import type { PlayerSessionService } from "../auth/PlayerSessionService.js";
+import type { GatheringService } from "../gathering/GatheringService.js";
+import type { ProfessionService } from "../profession/ProfessionService.js";
+import type { ProductionOrderService } from "../crafting/ProductionOrderService.js";
 
 export interface V1CommandDependencies {
   progression: ProgressionService;
@@ -23,6 +26,9 @@ export interface V1CommandDependencies {
   abilities: AbilityService;
   caves: CaveService;
   playerSessions: PlayerSessionService;
+  gathering: GatheringService;
+  professions: ProfessionService;
+  productionOrders: ProductionOrderService;
   timeZone: string;
 }
 
@@ -362,6 +368,74 @@ export function registerV1Commands(registry: CommandRegistry, d: V1CommandDepend
     mutates: false,
     async handler() {
       return info(...d.crafting.recipes());
+    },
+  });
+
+  registry.register({
+    name: "professions",
+    aliases: ["职业", "技艺", "prof"],
+    description: "查看四条生活职业线的等级和熟练度。",
+    usage: "professions",
+    mutates: false,
+    async handler(context) {
+      return info(...await d.professions.status(context.session.characterId));
+    },
+  });
+
+  registry.register({
+    name: "gather",
+    aliases: ["采集", "采掘", "gath"],
+    description: "开始、查看或结算可恢复的固定种子采集任务。",
+    usage: "gather <list|start|status|settle> [区域] [节点]",
+    mutates: args => ["start", "settle"].includes(action(args[0], "list")),
+    async handler(context) {
+      const operation = action(context.args[0], "list");
+      if (operation === "list") return info(...d.gathering.list());
+      if (operation === "status") return info(await d.gathering.status(context.session.characterId));
+      if (operation === "start") {
+        const zone = context.args[1];
+        const node = context.args[2];
+        if (!zone || !node) {
+          throw new CommandError("用法：gather start <区域> <节点>", "GATHERING_USAGE");
+        }
+        return success(await d.gathering.start(
+          context.session.characterId,
+          zone,
+          node,
+          context.requestId,
+          context.transaction!,
+        ));
+      }
+      if (operation === "settle") {
+        return success(await d.gathering.settle(
+          context.session.characterId,
+          context.transaction!,
+        ));
+      }
+      throw new CommandError("采集操作无效。", "GATHERING_ACTION_INVALID");
+    },
+  });
+
+  registry.register({
+    name: "orders",
+    aliases: ["产单", "订单", "ord"],
+    description: "查看或幂等领取账本结算的生产委托。",
+    usage: "orders <list|claim> [委托]",
+    mutates: args => action(args[0], "list") === "claim",
+    async handler(context) {
+      const operation = action(context.args[0], "list");
+      if (operation === "list") return info(...d.productionOrders.list());
+      if (operation === "claim") {
+        const query = context.args.slice(1).join(" ").trim();
+        if (!query) throw new CommandError("请指定生产委托。", "PRODUCTION_ORDER_REQUIRED");
+        return success(await d.productionOrders.claim(
+          context.session.characterId,
+          query,
+          context.requestId,
+          context.transaction!,
+        ));
+      }
+      throw new CommandError("生产委托操作无效。", "PRODUCTION_ORDER_ACTION_INVALID");
     },
   });
 

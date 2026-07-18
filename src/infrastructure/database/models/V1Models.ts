@@ -117,6 +117,7 @@ export class CraftingJob extends Model {
   declare seed: string;
   declare status: "ACTIVE" | "COMPLETED" | "FAILED";
   declare inputData: string;
+  declare definitionData: string | null;
   declare resultData: string | null;
   declare startedAt: Date;
   declare completesAt: Date;
@@ -135,6 +136,7 @@ export class CraftingJob extends Model {
         seed: { type: DataTypes.STRING(64), allowNull: false },
         status: { type: DataTypes.STRING(16), allowNull: false },
         inputData: { type: DataTypes.TEXT, allowNull: false, field: "input_data" },
+        definitionData: { type: DataTypes.TEXT("long"), allowNull: true, field: "definition_data" },
         resultData: { type: DataTypes.TEXT, allowNull: true, field: "result_data" },
         startedAt: { type: DataTypes.DATE, allowNull: false, field: "started_at" },
         completesAt: { type: DataTypes.DATE, allowNull: false, field: "completes_at" },

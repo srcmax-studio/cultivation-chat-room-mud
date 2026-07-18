@@ -58,6 +58,7 @@ import { WalletAccount } from "../../src/infrastructure/database/models/WalletAc
 import {
   CharacterProgress,
   ContentPackInstallation,
+  ContentPackVersion,
   CraftingJob,
   ItemInstance,
   MailMessage,
@@ -71,6 +72,19 @@ import { AbilityService } from "../../src/application/cultivation/AbilityService
 import { CaveService } from "../../src/application/cultivation/CaveService.js";
 import { PlayerSessionService } from "../../src/application/auth/PlayerSessionService.js";
 import { PlayerSession } from "../../src/infrastructure/database/models/PlayerSession.js";
+import { LootService } from "../../src/application/loot/LootService.js";
+import { GatheringService } from "../../src/application/gathering/GatheringService.js";
+import { ProductionOrderService } from "../../src/application/crafting/ProductionOrderService.js";
+import {
+  GatheringJob,
+  LootPityCounter,
+  LootRoll,
+  ProductionOrderClaim,
+} from "../../src/infrastructure/database/models/V12Models.js";
+import {
+  deterministicBps,
+  deterministicSeed,
+} from "../../src/domain/random/DeterministicRandom.js";
 import { RankedProfile } from "../../src/infrastructure/database/models/RankedProfile.js";
 import { ServerHistory } from "../../src/infrastructure/database/models/ServerHistory.js";
 import { AdminAuthService } from "../../src/application/admin/AdminAuthService.js";
@@ -126,6 +140,9 @@ describe.skipIf(!enabled)("reborn database integration", () => {
   let moderation: ModerationService;
   let groupResources: GroupResourceService;
   let admin: AdminService;
+  let loot: LootService;
+  let gathering: GatheringService;
+  let productionOrders: ProductionOrderService;
 
   beforeAll(async () => {
     config = {
@@ -214,7 +231,16 @@ describe.skipIf(!enabled)("reborn database integration", () => {
     company = new CompanyService(catalog, ledger, targets);
     progression = new ProgressionService(catalog, ledger, inventory);
     abilities = new AbilityService(catalog, progression);
-    crafting = new CraftingService(catalog, inventory);
+    crafting = new CraftingService(catalog, inventory, quests);
+    loot = new LootService(catalog, inventory);
+    gathering = new GatheringService(catalog, inventory, loot, quests);
+    productionOrders = new ProductionOrderService(
+      catalog,
+      inventory,
+      ledger,
+      config.timeZone,
+      quests,
+    );
     events = new EventService(catalog, ledger, inventory, config.timeZone);
     organizations = new OrganizationService(catalog, ledger, inventory, targets);
     trade = new TradeService(catalog, inventory, ledger, targets);
@@ -227,6 +253,10 @@ describe.skipIf(!enabled)("reborn database integration", () => {
   beforeEach(async () => {
     await database.sequelize.query("SET FOREIGN_KEY_CHECKS = 0");
     for (const table of [
+      "production_order_claims",
+      "loot_pity_counters",
+      "loot_rolls",
+      "gathering_jobs",
       "cave_operations",
       "character_caves",
       "internal_api_requests",
@@ -995,8 +1025,7 @@ describe.skipIf(!enabled)("reborn database integration", () => {
     let successSeed = "seed-0";
     for (let index = 0; ; index += 1) {
       const candidate = `craft-seed-${index}`;
-      const value = createHash("sha256").update(candidate).digest().readUInt32BE(0) / 0xffffffff;
-      if (value < 0.8) {
+      if (deterministicBps(candidate, "success") < 8_500) {
         successSeed = candidate;
         break;
       }
@@ -3495,8 +3524,7 @@ describe.skipIf(!enabled)("reborn database integration", () => {
     let failureSeed = "craft-failure-0";
     for (let index = 0; ; index += 1) {
       const candidate = `craft-failure-${index}`;
-      const value = createHash("sha256").update(candidate).digest().readUInt32BE(0) / 0xffffffff;
-      if (value >= 0.85) {
+      if (deterministicBps(candidate, "success") >= 8_500) {
         failureSeed = candidate;
         break;
       }
@@ -3510,7 +3538,7 @@ describe.skipIf(!enabled)("reborn database integration", () => {
     const failedMessage = await database.transaction(transaction =>
       crafting.settle(failedCrafter.character.id, transaction),
     );
-    expect(failedMessage).toContain("生产事件处理失败");
+    expect(failedMessage).toContain("生产失败");
     expect(await database.transaction(transaction =>
       crafting.settle(failedCrafter.character.id, transaction),
     )).toBe(failedMessage);
@@ -3530,8 +3558,7 @@ describe.skipIf(!enabled)("reborn database integration", () => {
     let successSeed = "craft-success-0";
     for (let index = 0; ; index += 1) {
       const candidate = `craft-success-${index}`;
-      const value = createHash("sha256").update(candidate).digest().readUInt32BE(0) / 0xffffffff;
-      if (value < 0.85) {
+      if (deterministicBps(candidate, "success") < 8_500) {
         successSeed = candidate;
         break;
       }
@@ -3626,6 +3653,390 @@ describe.skipIf(!enabled)("reborn database integration", () => {
         transaction,
       ),
     )).rejects.toThrow(/缺少工具/u);
+  });
+
+  it("v1.2 采集、掉落保底和生产委托可恢复且幂等结算", async () => {
+    const registered = await authentication.register("v12_lifecycle", "四艺行者");
+    await database.transaction(transaction => quests.accept(
+      registered.character.id,
+      "herbalists_first_cut",
+      "dawnleaf_field",
+      transaction,
+    ));
+    expect(gathering.list().join("\n")).toContain("qingluo_alchemy_fields");
+    expect(await gathering.status(registered.character.id)).toBe("暂无采集任务。");
+    await expect(database.transaction(transaction => gathering.start(
+      registered.character.id,
+      "qingluo_alchemy_fields",
+      "dawnleaf_patch",
+      "v12-wrong-room",
+      transaction,
+    ))).rejects.toThrow(/必须位于/u);
+    await CharacterProfile.update(
+      { roomId: "dawnleaf_field" },
+      { where: { characterId: registered.character.id } },
+    );
+    await expect(database.transaction(transaction => gathering.start(
+      registered.character.id,
+      "qingluo_alchemy_fields",
+      "dawnleaf_patch",
+      "v12-tool-missing",
+      transaction,
+    ))).rejects.toThrow(/缺少采集工具/u);
+    await database.transaction(async transaction => {
+      const character = await Character.findByPk(registered.character.id, {
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      inventory.add(character!, catalog.findItem("herb_sickle")!, 1);
+      await character!.save({ transaction });
+    });
+    let gatheringRequest = "v12-gathering-0";
+    for (let index = 0; ; index += 1) {
+      const candidate = `v12-gathering-${index}`;
+      const seed = deterministicSeed(
+        "gathering",
+        registered.character.id,
+        "dawnleaf_patch",
+        candidate,
+      );
+      if (deterministicBps(seed, "success") < 9_400) {
+        gatheringRequest = candidate;
+        break;
+      }
+    }
+    const started = await database.transaction(transaction => gathering.start(
+      registered.character.id,
+      "qingluo_alchemy_fields",
+      "dawnleaf_patch",
+      gatheringRequest,
+      transaction,
+    ));
+    expect(started).toContain("采集任务已开始");
+    expect(await database.transaction(transaction => gathering.start(
+      registered.character.id,
+      "qingluo_alchemy_fields",
+      "dawnleaf_patch",
+      gatheringRequest,
+      transaction,
+    ))).toContain("采集任务已开始");
+    await expect(database.transaction(transaction => gathering.start(
+      registered.character.id,
+      "qingluo_alchemy_fields",
+      "moonroot_bed",
+      gatheringRequest,
+      transaction,
+    ))).rejects.toThrow(/requestId 已用于不同/u);
+    await expect(database.transaction(transaction => gathering.start(
+      registered.character.id,
+      "qingluo_alchemy_fields",
+      "dawnleaf_patch",
+      "v12-active-conflict",
+      transaction,
+    ))).rejects.toThrow(/已有采集任务/u);
+    expect(await GatheringJob.count()).toBe(1);
+    const gatheringJob = await GatheringJob.findOne({
+      where: { characterId: registered.character.id },
+    });
+    await expect(database.transaction(transaction =>
+      gathering.settle(registered.character.id, transaction),
+    )).rejects.toThrow(/尚未到完成时间/u);
+    gatheringJob!.completesAt = new Date(Date.now() - 1_000);
+    await gatheringJob!.save();
+    const gatheringResult = await database.transaction(transaction =>
+      gathering.settle(registered.character.id, transaction),
+    );
+    expect(gatheringResult).toContain("采集完成");
+    expect(await database.transaction(transaction =>
+      gathering.settle(registered.character.id, transaction),
+    )).toBe(gatheringResult);
+    expect((await GatheringJob.findByPk(gatheringJob!.id))?.status).toBe("COMPLETED");
+    expect(await gathering.status(registered.character.id)).toContain("COMPLETED");
+    expect(
+      inventory.list((await Character.findByPk(registered.character.id))!)
+        .find(item => item.itemId === "dawnleaf")?.quantity,
+    ).toBeGreaterThan(0);
+    const gatheringQuest = (await quests.view(registered.character.id))
+      .find(quest => quest.id === "herbalists_first_cut")!;
+    expect(gatheringQuest.steps.find(step => step.id === "craft_leaf_batch")?.current)
+      .toBeGreaterThan(0);
+
+    await expect(database.transaction(transaction => loot.roll(
+      registered.character.id,
+      "missing_loot_table",
+      "INTEGRATION",
+      "missing-context",
+      "missing-loot-request",
+      "missing-seed",
+      transaction,
+    ))).rejects.toThrow(/掉落表不存在/u);
+    let fifthResult: Awaited<ReturnType<LootService["roll"]>> | undefined;
+    for (let rollIndex = 1; rollIndex <= 5; rollIndex += 1) {
+      let seed = `pity-seed-${rollIndex}-0`;
+      for (let sample = 0; ; sample += 1) {
+        const candidate = `pity-seed-${rollIndex}-${sample}`;
+        if ([0, 1].every(index =>
+          deterministicBps(candidate, `chance:${index}:2`) >= 800,
+        )) {
+          seed = candidate;
+          break;
+        }
+      }
+      fifthResult = await database.transaction(transaction => loot.roll(
+        registered.character.id,
+        "qingluo_quarry_vein",
+        "INTEGRATION",
+        `pity-context-${rollIndex}`,
+        `pity-request-${rollIndex}`,
+        seed,
+        transaction,
+      ));
+      if (rollIndex < 5) expect(fifthResult.guaranteed).toBe(false);
+    }
+    expect(fifthResult).toMatchObject({ guaranteed: true, pityAfter: 0 });
+    expect(fifthResult?.items).toContainEqual({ itemId: "star_mica", quantity: 1 });
+    const fifthRoll = await LootRoll.findOne({ where: { requestId: "pity-request-5" } });
+    const beforeReplay = inventory.list((await Character.findByPk(registered.character.id))!)
+      .find(item => item.itemId === "star_mica")?.quantity;
+    const replay = await database.transaction(transaction => loot.roll(
+      registered.character.id,
+      "qingluo_quarry_vein",
+      "INTEGRATION",
+      "pity-context-5",
+      "pity-request-5",
+      fifthRoll!.seed,
+      transaction,
+    ));
+    expect(replay.duplicate).toBe(true);
+    await expect(database.transaction(transaction => loot.roll(
+      registered.character.id,
+      "qingluo_quarry_vein",
+      "INTEGRATION",
+      "changed-context",
+      "pity-request-5",
+      fifthRoll!.seed,
+      transaction,
+    ))).rejects.toThrow(/requestId 已用于不同/u);
+    expect(await LootRoll.count()).toBe(5);
+    expect((await LootPityCounter.findOne({
+      where: { characterId: registered.character.id, lootTableId: "qingluo_quarry_vein" },
+    }))?.misses).toBe(0);
+    expect(
+      inventory.list((await Character.findByPk(registered.character.id))!)
+        .find(item => item.itemId === "star_mica")?.quantity,
+    ).toBe(beforeReplay);
+    const ordinary = await database.transaction(transaction => loot.roll(
+      registered.character.id,
+      "qingluo_herb_bundle",
+      "INTEGRATION",
+      "ordinary-context",
+      "ordinary-loot-request",
+      "ordinary-seed",
+      transaction,
+    ));
+    expect(ordinary).toMatchObject({ pityBefore: 0, pityAfter: 0, guaranteed: false });
+    const snapshotPity = await database.transaction(transaction => loot.roll(
+      registered.character.id,
+      "snapshot_pity_table",
+      "INTEGRATION",
+      "snapshot-context",
+      "snapshot-loot-request",
+      "snapshot-seed",
+      transaction,
+      {
+        table: {
+          id: "snapshot_pity_table",
+          rolls: 1,
+          entries: [{ itemId: "dawnleaf", quantityMin: 1, quantityMax: 1, chance: 0 }],
+          pity: { missesBeforeGuarantee: 1, guaranteedItemId: "moonroot" },
+        },
+        items: [catalog.findItem("dawnleaf")!, catalog.findItem("moonroot")!],
+      },
+    ));
+    expect(snapshotPity).toMatchObject({ guaranteed: true });
+    expect(snapshotPity.items).toContainEqual({ itemId: "moonroot", quantity: 1 });
+
+    await database.transaction(async transaction => {
+      const character = await Character.findByPk(registered.character.id, {
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      inventory.add(character!, catalog.findItem("meridian_warming_pill")!, 2);
+      await character!.save({ transaction });
+      await quests.accept(
+        registered.character.id,
+        "logistics_daily_trial",
+        "logistics_hall",
+        transaction,
+      );
+    });
+    const walletBefore = BigInt((await ledger.getCharacterWallet(
+      registered.character.id,
+      "MUNDANE",
+    ))!.balance);
+    const orderResult = await database.transaction(transaction => productionOrders.claim(
+      registered.character.id,
+      "alchemy_daily_supply",
+      "v12-order-claim",
+      transaction,
+    ));
+    expect(orderResult).toContain("委托完成");
+    expect(productionOrders.list().join("\n")).toContain("alchemy_daily_supply");
+    expect(await database.transaction(transaction => productionOrders.claim(
+      registered.character.id,
+      "alchemy_daily_supply",
+      "v12-order-claim",
+      transaction,
+    ))).toBe(orderResult);
+    await expect(database.transaction(transaction => productionOrders.claim(
+      registered.character.id,
+      "artifact_daily_supply",
+      "v12-order-claim",
+      transaction,
+    ))).rejects.toThrow(/requestId 已用于不同/u);
+    await expect(database.transaction(transaction => productionOrders.claim(
+      registered.character.id,
+      "alchemy_daily_supply",
+      "v12-order-second-claim",
+      transaction,
+    ))).rejects.toThrow(/本期生产委托已经领取/u);
+    expect(await ProductionOrderClaim.count()).toBe(1);
+    expect(await LedgerTransaction.count({
+      where: { requestId: "v12-order-claim", reason: "PRODUCTION_ORDER_REWARD" },
+    })).toBe(1);
+    expect(BigInt((await ledger.getCharacterWallet(
+      registered.character.id,
+      "MUNDANE",
+    ))!.balance)).toBe(walletBefore + 7_200n);
+    const orderQuest = (await quests.view(registered.character.id))
+      .find(quest => quest.id === "logistics_daily_trial")!;
+    expect(orderQuest.steps.find(step => step.id === "complete_order")?.current).toBe(1);
+  });
+
+  it("v1.2 品质生产快照并持久化唯一装备词条", async () => {
+    const registered = await authentication.register("v12_affix", "百炼器师");
+    const progress = await CharacterProgress.findByPk(registered.character.id);
+    progress!.professionsData = JSON.stringify({ artifact_crafting: 500 });
+    await progress!.save();
+    await expect(database.transaction(transaction => crafting.start(
+      registered.character.id,
+      "forge_tempered_cloud_blade",
+      "v12-crafting-wrong-room",
+      transaction,
+    ))).rejects.toThrow(/只能在/u);
+    await CharacterProfile.update(
+      { roomId: "furnace_terrace" },
+      { where: { characterId: registered.character.id } },
+    );
+    await database.transaction(async transaction => {
+      const character = await Character.findByPk(registered.character.id, {
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      inventory.add(character!, catalog.findItem("cloudsteel_ingot")!, 2);
+      inventory.add(character!, catalog.findItem("star_mica")!, 1);
+      await character!.save({ transaction });
+    });
+    let requestId = "v12-masterwork-0";
+    for (let index = 0; ; index += 1) {
+      const candidate = `v12-masterwork-${index}`;
+      const seed = deterministicSeed(
+        "crafting",
+        registered.character.id,
+        "forge_tempered_cloud_blade",
+        candidate,
+      );
+      if (
+        deterministicBps(seed, "success") < 8_275 &&
+        deterministicBps(seed, "quality") >= 9_300
+      ) {
+        requestId = candidate;
+        break;
+      }
+    }
+    const started = await database.transaction(transaction => crafting.start(
+      registered.character.id,
+      "forge_tempered_cloud_blade",
+      requestId,
+      transaction,
+    ));
+    expect(started).toContain("生产任务已开始");
+    expect(await database.transaction(transaction => crafting.start(
+      registered.character.id,
+      "forge_tempered_cloud_blade",
+      requestId,
+      transaction,
+    ))).toContain("生产任务已开始");
+    await expect(database.transaction(transaction => crafting.start(
+      registered.character.id,
+      "forge_quarry_guard_armor",
+      requestId,
+      transaction,
+    ))).rejects.toThrow(/requestId 已用于不同/u);
+    expect(await CraftingJob.count({ where: { characterId: registered.character.id } })).toBe(1);
+    const job = await CraftingJob.findOne({ where: { characterId: registered.character.id } });
+    expect(job?.definitionData).toContain("qingluo_weapon_affixes");
+    job!.completesAt = new Date(Date.now() - 1_000);
+    await job!.save();
+    const result = await database.transaction(transaction =>
+      crafting.settle(registered.character.id, transaction),
+    );
+    expect(result).toContain("百炼");
+    const instance = await ItemInstance.findOne({
+      where: { characterId: registered.character.id, itemId: "tempered_cloud_blade" },
+    });
+    const properties = JSON.parse(instance!.propertiesData) as {
+      qualityTier: string;
+      affixes: Array<{ id: string }>;
+      affixBonuses: Record<string, number>;
+    };
+    expect(properties.qualityTier).toBe("masterwork");
+    expect(properties.affixes).toHaveLength(3);
+    expect(Object.keys(properties.affixBonuses).length).toBeGreaterThan(0);
+    await database.transaction(async transaction => {
+      const character = await Character.findByPk(registered.character.id, {
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      inventory.add(character!, catalog.findItem("cloudwood_sword")!, 1);
+      await character!.save({ transaction });
+      await equipment.equip(registered.character.id, "tempered_cloud_blade", transaction);
+    });
+    await instance!.reload();
+    expect(instance!.state).toBe("EQUIPPED");
+    const equippedView = (await equipment.view(registered.character.id))[0]!;
+    expect(equippedView).toMatchObject({
+      itemId: "tempered_cloud_blade",
+      instanceId: instance!.id,
+      qualityTier: "masterwork",
+    });
+    expect(equippedView.affixes).toHaveLength(3);
+    const definitionBonuses = catalog.findItem("tempered_cloud_blade")!.equipment!.bonuses;
+    const effectiveBonuses = await equipment.bonuses(registered.character.id);
+    for (const key of Object.keys(effectiveBonuses) as Array<keyof typeof effectiveBonuses>) {
+      expect(effectiveBonuses[key]).toBe(
+        (definitionBonuses[key] ?? 0) + (properties.affixBonuses[key] ?? 0),
+      );
+    }
+    await database.transaction(transaction =>
+      equipment.equip(registered.character.id, "cloudwood_sword", transaction),
+    );
+    await instance!.reload();
+    expect(instance!.state).toBe("ACTIVE");
+    await database.transaction(transaction =>
+      equipment.equip(registered.character.id, "tempered_cloud_blade", transaction),
+    );
+    await database.transaction(transaction =>
+      equipment.unequip(registered.character.id, "WEAPON", transaction),
+    );
+    await instance!.reload();
+    expect(instance!.state).toBe("ACTIVE");
+    expect(await database.transaction(transaction =>
+      crafting.settle(registered.character.id, transaction),
+    )).toBe(result);
+    expect(await ItemInstance.count({
+      where: { characterId: registered.character.id, itemId: "tempered_cloud_blade" },
+    })).toBe(1);
   });
 
   it("主动与被动术法持久化灵力、冷却并进入战斗快照", async () => {
@@ -3838,6 +4249,55 @@ describe.skipIf(!enabled)("reborn database integration", () => {
     await expect(manager.disable("m4_mvp_world")).rejects.toThrow(/缺少依赖/u);
     expect(catalog.items.length).toBe(originalItems);
     expect((await ContentPackInstallation.findByPk("m4_mvp_world"))?.enabled).toBe(true);
+  });
+
+  it("内容包预检不写库且回滚选择活动版本的上一版", async () => {
+    const manager = new ContentManager(
+      config.contentDirectory,
+      catalog,
+      database,
+      new AppLogger({ test: "content-preflight" }),
+    );
+    await manager.initialize();
+    const candidate = {
+      $schema: "../schema/content-pack-v2.schema.json",
+      schemaVersion: 2 as const,
+      packId: "integration_content_lifecycle",
+      packVersion: "1.0.0",
+      gameVersion: ">=1.2.0 <2.0.0",
+      name: "集成内容生命周期",
+      description: "验证预检、启用和旧版本回滚。",
+    };
+    const installationsBefore = await ContentPackInstallation.count();
+    const report = await manager.preflight(candidate);
+    expect(report).toMatchObject({
+      valid: true,
+      pack: { packId: candidate.packId, schemaVersion: 2 },
+    });
+    expect(report.loadMetrics.definitionCount).toBeGreaterThan(0);
+    expect(await ContentPackInstallation.count()).toBe(installationsBefore);
+
+    const first = await manager.upload(candidate, "integration-admin");
+    const second = await manager.upload({
+      ...candidate,
+      packVersion: "1.1.0",
+      description: "第二个可回滚版本。",
+    }, "integration-admin");
+    const versions = await ContentPackVersion.findAll({
+      where: { packId: candidate.packId },
+    });
+    const firstVersion = versions.find(version => version.checksum === first.checksum)!;
+    const secondVersion = versions.find(version => version.checksum === second.checksum)!;
+    firstVersion.installedAt = new Date("2026-01-01T00:00:00.000Z");
+    secondVersion.installedAt = new Date("2026-02-01T00:00:00.000Z");
+    await Promise.all([firstVersion.save(), secondVersion.save()]);
+    await manager.enable(candidate.packId, second.checksum!);
+    expect((await ContentPackInstallation.findByPk(candidate.packId))?.activeChecksum)
+      .toBe(second.checksum);
+    await manager.rollback(candidate.packId);
+    expect((await ContentPackInstallation.findByPk(candidate.packId))?.activeChecksum)
+      .toBe(first.checksum);
+    expect(catalog.loadedPacks.map(pack => pack.id)).toContain(candidate.packId);
   });
 
   it("Discord 绑定码只存哈希且内部命令按 requestId 幂等", async () => {

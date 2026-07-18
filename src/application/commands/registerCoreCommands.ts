@@ -8,6 +8,7 @@ import type { AppConfig } from '../../bootstrap/config.js'
 import { Character } from '../../infrastructure/database/models/Character.js'
 import { CURRENCIES, type Currency, type WalletAccount } from '../../infrastructure/database/models/WalletAccount.js'
 import type { LedgerService } from '../economy/LedgerService.js'
+import type { ShopEconomyService } from '../economy/ShopEconomyService.js'
 import type { InventoryService } from '../inventory/InventoryService.js'
 import { failure, info, success } from '../presentation/CommandResult.js'
 
@@ -30,6 +31,7 @@ export interface CoreCommandDependencies {
   ledger: LedgerService
   inventory: InventoryService
   catalog: ContentCatalog
+  shop?: ShopEconomyService
 }
 
 async function loadCharacter(context: CommandContext, forUpdate = false): Promise<Character> {
@@ -295,9 +297,14 @@ export function registerCoreCommands(
     async handler() {
       return info(
         '当前商店：',
-        ...dependencies.catalog.items.filter(item => item.purchasable !== false).map(item =>
-          `${item.id.padEnd(20)} ${item.name} / ${formatAmount(item.price)} 世俗货币 / ${dependencies.inventory.describeEffect(item)} — ${item.description}`,
-        ),
+        ...dependencies.catalog.items.filter(item => item.purchasable !== false).map(item => {
+          const quote = dependencies.shop?.quote(item)
+          const price = quote?.unitPrice ?? BigInt(item.price)
+          const market = quote?.economyId
+            ? ` / 供需 ${quote.supplyBps}:${quote.demandBps} / 税 ${quote.taxBps / 100}%`
+            : ''
+          return `${item.id.padEnd(20)} ${item.name} / ${formatAmount(price)} 世俗货币${market} / ${dependencies.inventory.describeEffect(item)} — ${item.description}`
+        }),
       )
     },
   })
@@ -321,7 +328,8 @@ export function registerCoreCommands(
         return failure(`「${item.name}」不在公开商店出售。`)
       }
       const quantity = parseQuantity(quantityText)
-      const price = BigInt(item.price) * BigInt(quantity)
+      const quote = dependencies.shop?.quote(item)
+      const price = (quote?.unitPrice ?? BigInt(item.price)) * BigInt(quantity)
       const transaction = context.transaction!
       const character = await loadCharacter(context, true)
       const playerWallet = await requireWallet(dependencies.ledger, character.id, 'MUNDANE', transaction)
@@ -334,7 +342,15 @@ export function registerCoreCommands(
         amount: price,
         reason: 'SHOP_PURCHASE',
         requestId: context.requestId,
-        metadata: { characterId: character.id, itemId: item.id, quantity },
+        metadata: {
+          characterId: character.id,
+          itemId: item.id,
+          quantity,
+          economyId: quote?.economyId ?? null,
+          supplyBps: quote?.supplyBps ?? 10_000,
+          demandBps: quote?.demandBps ?? 10_000,
+          taxBps: quote?.taxBps ?? 0,
+        },
       }, transaction)
       dependencies.inventory.add(character, item, quantity)
       await character.save({ transaction })

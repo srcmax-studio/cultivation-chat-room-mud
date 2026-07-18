@@ -45,6 +45,11 @@ import { CommandMetrics } from "../infrastructure/operations/CommandMetrics.js";
 import { AbilityService } from "../application/cultivation/AbilityService.js";
 import { CaveService } from "../application/cultivation/CaveService.js";
 import { PlayerSessionService } from "../application/auth/PlayerSessionService.js";
+import { LootService } from "../application/loot/LootService.js";
+import { GatheringService } from "../application/gathering/GatheringService.js";
+import { ProfessionService } from "../application/profession/ProfessionService.js";
+import { ProductionOrderService } from "../application/crafting/ProductionOrderService.js";
+import { ShopEconomyService } from "../application/economy/ShopEconomyService.js";
 
 export class Application {
   private readonly logger = new AppLogger({
@@ -96,7 +101,18 @@ export class Application {
     const discordBindings = new DiscordBindingService();
     const progression = new ProgressionService(this.catalog, ledger, inventory);
     const abilities = new AbilityService(this.catalog, progression);
-    const crafting = new CraftingService(this.catalog, inventory);
+    const crafting = new CraftingService(this.catalog, inventory, quests);
+    const loot = new LootService(this.catalog, inventory);
+    const gathering = new GatheringService(this.catalog, inventory, loot, quests);
+    const professions = new ProfessionService(this.catalog);
+    const productionOrders = new ProductionOrderService(
+      this.catalog,
+      inventory,
+      ledger,
+      this.config.timeZone,
+      quests,
+    );
+    const shop = new ShopEconomyService(this.catalog);
     const events = new EventService(this.catalog, ledger, inventory, this.config.timeZone);
     const organizations = new OrganizationService(this.catalog, ledger, inventory, targets);
     const trade = new TradeService(this.catalog, inventory, ledger, targets);
@@ -108,6 +124,7 @@ export class Application {
         ledger,
         inventory,
         catalog: this.catalog,
+        shop,
       },
       m2: {
         world,
@@ -143,6 +160,9 @@ export class Application {
         abilities,
         caves,
         playerSessions,
+        gathering,
+        professions,
+        productionOrders,
         timeZone: this.config.timeZone,
       },
     });

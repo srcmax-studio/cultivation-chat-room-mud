@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 
 const apiUrl = process.env.E2E_API_URL ?? "http://127.0.0.1:3003";
 const username = process.env.ADMIN_BOOTSTRAP_USERNAME ?? "release-admin";
@@ -149,6 +150,18 @@ pass("账本补偿与经济异常检查");
 const packs = await request("/v1/admin/content/packs");
 assert.ok((packs.body.items as unknown[]).length >= 4);
 pass("内容包管理列表");
+
+const candidatePack = JSON.parse(
+  await readFile("content/packs/050-v12-four-arts.json", "utf8"),
+) as Record<string, unknown>;
+const preflight = await request("/v1/admin/content/preflight", {
+  method: "POST",
+  body: JSON.stringify({ pack: candidatePack }),
+});
+assert.equal(preflight.body.valid, true);
+assert.equal((preflight.body.pack as Record<string, unknown>).packId, "v12_four_arts");
+assert.ok(Array.isArray(preflight.body.loadOrder));
+pass("内容包上传预检与组合校验");
 
 const reports = await request("/v1/admin/reports");
 assert.ok(Array.isArray(reports.body.items));

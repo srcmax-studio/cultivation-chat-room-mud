@@ -7,6 +7,7 @@ import type { ContentCatalog } from "../../content/catalog/ContentCatalog.js";
 import { CommandError } from "../../command/CommandError.js";
 import { Character } from "../../infrastructure/database/models/Character.js";
 import { CharacterEquipment } from "../../infrastructure/database/models/CharacterEquipment.js";
+import { ItemInstance } from "../../infrastructure/database/models/V1Models.js";
 import type { InventoryService } from "./InventoryService.js";
 
 const EMPTY_BONUSES: Required<EquipmentBonuses> = {
@@ -17,6 +18,57 @@ const EMPTY_BONUSES: Required<EquipmentBonuses> = {
   speed: 0,
   cultivationEfficiencyBps: 0,
 };
+
+interface ItemInstanceProperties {
+  quality?: string;
+  qualityTier?: string;
+  qualityName?: string;
+  affixes: Array<{ id: string; name?: string }>;
+  affixBonuses: Partial<Required<EquipmentBonuses>>;
+}
+
+function parseInstanceProperties(serialized: string): ItemInstanceProperties {
+  const output: ItemInstanceProperties = { affixes: [], affixBonuses: {} };
+  try {
+    const value = JSON.parse(serialized) as Record<string, unknown>;
+    for (const key of ["quality", "qualityTier", "qualityName"] as const) {
+      if (typeof value[key] === "string") output[key] = value[key];
+    }
+    if (Array.isArray(value.affixes)) {
+      output.affixes = value.affixes.flatMap(candidate => {
+        if (!candidate || typeof candidate !== "object") return [];
+        const affix = candidate as Record<string, unknown>;
+        if (typeof affix.id !== "string") return [];
+        return [{
+          id: affix.id,
+          ...(typeof affix.name === "string" ? { name: affix.name } : {}),
+        }];
+      });
+    }
+    if (value.affixBonuses && typeof value.affixBonuses === "object") {
+      const bonuses = value.affixBonuses as Record<string, unknown>;
+      for (const key of Object.keys(EMPTY_BONUSES) as Array<keyof EquipmentBonuses>) {
+        const amount = bonuses[key];
+        if (typeof amount === "number" && Number.isFinite(amount)) {
+          output.affixBonuses[key] = amount;
+        }
+      }
+    }
+  } catch {
+    // Legacy or damaged optional properties must not make equipment unusable.
+  }
+  return output;
+}
+
+function groupInstances(instances: ItemInstance[]): Map<string, ItemInstance[]> {
+  const output = new Map<string, ItemInstance[]>();
+  for (const instance of instances) {
+    const group = output.get(instance.itemId) ?? [];
+    group.push(instance);
+    output.set(instance.itemId, group);
+  }
+  return output;
+}
 
 export class EquipmentService {
   constructor(
@@ -33,18 +85,38 @@ export class EquipmentService {
   }
 
   async view(characterId: string) {
-    const rows = await CharacterEquipment.findAll({
-      where: { characterId },
-      order: [["slot", "ASC"]],
-    });
+    const [rows, instances] = await Promise.all([
+      CharacterEquipment.findAll({
+        where: { characterId },
+        order: [["slot", "ASC"]],
+      }),
+      ItemInstance.findAll({
+        where: { characterId, state: "EQUIPPED" },
+        order: [["createdAt", "ASC"]],
+      }),
+    ]);
+    const instancesByItem = groupInstances(instances);
     return rows.map((row) => {
       const item = this.catalog.findItem(row.itemId);
+      const instance = instancesByItem.get(row.itemId)?.shift();
+      const properties = instance
+        ? parseInstanceProperties(instance.propertiesData)
+        : { affixes: [], affixBonuses: {} } satisfies ItemInstanceProperties;
+      const affixText = properties.affixes.length
+        ? `；词条：${properties.affixes.map(affix => affix.name ?? affix.id).join("、")}`
+        : "";
       return {
         slot: row.slot,
         itemId: row.itemId,
         name: item?.name ?? row.itemId,
-        quality: item?.quality ?? "UNKNOWN",
-        effect: item ? this.inventory.describeEffect(item) : "内容已缺失",
+        quality: properties.qualityName ?? properties.qualityTier ?? properties.quality
+          ?? item?.quality ?? "UNKNOWN",
+        qualityTier: properties.qualityTier,
+        qualityName: properties.qualityName,
+        instanceId: instance?.id,
+        affixes: properties.affixes,
+        affixBonuses: properties.affixBonuses,
+        effect: item ? `${this.inventory.describeEffect(item)}${affixText}` : "内容已缺失",
         bonuses: item?.equipment?.bonuses ?? {},
       };
     });
@@ -58,12 +130,33 @@ export class EquipmentService {
       where: { characterId },
       transaction,
     });
+    const instancesByItem = groupInstances(await ItemInstance.findAll({
+      where: { characterId, state: "EQUIPPED" },
+      transaction,
+      order: [["createdAt", "ASC"]],
+    }));
     const output = { ...EMPTY_BONUSES };
     for (const row of rows) {
       const bonuses = this.catalog.findItem(row.itemId)?.equipment?.bonuses;
-      if (!bonuses) continue;
       for (const key of Object.keys(output) as Array<keyof EquipmentBonuses>) {
-        output[key] += bonuses[key] ?? 0;
+        output[key] += bonuses?.[key] ?? 0;
+      }
+      const instance = instancesByItem.get(row.itemId)?.shift();
+      if (instance) {
+        const affixBonuses = parseInstanceProperties(instance.propertiesData).affixBonuses;
+        for (const key of Object.keys(output) as Array<keyof EquipmentBonuses>) {
+          output[key] += affixBonuses[key] ?? 0;
+        }
+      }
+    }
+    const equippedItemIds = new Set(rows.map(row => row.itemId));
+    for (const set of this.catalog.equipmentSets) {
+      const pieces = set.itemIds.filter(itemId => equippedItemIds.has(itemId)).length;
+      for (const threshold of set.bonuses) {
+        if (pieces < threshold.pieces) continue;
+        for (const key of Object.keys(output) as Array<keyof EquipmentBonuses>) {
+          output[key] += threshold.bonuses[key] ?? 0;
+        }
       }
     }
     return output;
@@ -89,12 +182,37 @@ export class EquipmentService {
       lock: transaction.LOCK.UPDATE,
     });
     if (current?.itemId === item.id) return `「${item.name}」已经装备。`;
-    this.inventory.take(character, item, 1);
+    const nextInstance = item.unique
+      ? await ItemInstance.findOne({
+          where: { characterId, itemId: item.id, state: "ACTIVE" },
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+          order: [["createdAt", "ASC"]],
+        })
+      : null;
+    if (item.unique && !nextInstance) {
+      throw new CommandError(`没有可装备的「${item.name}」实例。`, "EQUIPMENT_INSTANCE_NOT_FOUND");
+    }
+    if (!item.unique) this.inventory.take(character, item, 1);
     if (current) {
       const previous = this.catalog.findItem(current.itemId);
       if (!previous)
         throw new CommandError("原装备内容不存在，已阻止替换。", "EQUIPMENT_CONTENT_MISSING");
-      this.inventory.add(character, previous, 1);
+      if (previous.unique) {
+        const previousInstance = await ItemInstance.findOne({
+          where: { characterId, itemId: previous.id, state: "EQUIPPED" },
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+          order: [["createdAt", "ASC"]],
+        });
+        if (!previousInstance) {
+          throw new CommandError("原装备实例不存在，已阻止替换。", "EQUIPMENT_INSTANCE_MISSING");
+        }
+        previousInstance.state = "ACTIVE";
+        await previousInstance.save({ transaction });
+      } else {
+        this.inventory.add(character, previous, 1);
+      }
       current.itemId = item.id;
       await current.save({ transaction });
     } else {
@@ -102,6 +220,10 @@ export class EquipmentService {
         { characterId, slot: item.equipment.slot, itemId: item.id },
         { transaction },
       );
+    }
+    if (nextInstance) {
+      nextInstance.state = "EQUIPPED";
+      await nextInstance.save({ transaction });
     }
     await character.save({ transaction });
     return `已在 ${item.equipment.slot} 槽装备「${item.name}」：${this.inventory.describeEffect(item)}。`;
@@ -126,7 +248,21 @@ export class EquipmentService {
     const item = this.catalog.findItem(row.itemId);
     if (!item)
       throw new CommandError("装备内容不存在，无法卸下。", "EQUIPMENT_CONTENT_MISSING");
-    this.inventory.add(character, item, 1);
+    if (item.unique) {
+      const instance = await ItemInstance.findOne({
+        where: { characterId, itemId: item.id, state: "EQUIPPED" },
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+        order: [["createdAt", "ASC"]],
+      });
+      if (!instance) {
+        throw new CommandError("装备实例不存在，无法卸下。", "EQUIPMENT_INSTANCE_MISSING");
+      }
+      instance.state = "ACTIVE";
+      await instance.save({ transaction });
+    } else {
+      this.inventory.add(character, item, 1);
+    }
     await row.destroy({ transaction });
     await character.save({ transaction });
     return `已卸下「${item.name}」。`;

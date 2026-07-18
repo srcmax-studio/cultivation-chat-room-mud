@@ -162,7 +162,10 @@ try {
   verify("连续 WebSocket 命令帧", framed, /pong[\s\S]*世俗货币/u);
   await run(alice, "命令元数据帮助", "help", /challenge[\s\S]*company/u);
   await run(alice, "中文帮助别名", "帮助 ping", /ping — 检查连接/u);
-  await run(alice, "内容包运行时索引", "content", /30 地点 \/ 71 物品 \/ 27 功法[\s\S]*18 任务/u);
+  await run(alice, "内容包运行时索引", "content", /50 地点 \/ 102 物品 \/ 35 功法 \/ 20 武技 \/ 30 任务/u);
+  await run(alice, "生活职业状态", "professions", /alchemy[\s\S]*artifact_crafting/u);
+  await run(alice, "采集区域目录", "gather list", /qingluo_alchemy_fields[\s\S]*dawnleaf_patch/u);
+  await run(alice, "生产委托目录", "orders list", /alchemy_daily_supply/u);
   await run(alice, "世界观词表", "lore", /九州灵网/u);
 
   await run(alice, "观察房间", "look", /长宁城·中心广场/u);

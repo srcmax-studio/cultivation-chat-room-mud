@@ -1,0 +1,1762 @@
+{
+  "$schema": "../schema/content-pack-v2.schema.json",
+  "schemaVersion": 2,
+  "packId": "v12_four_arts",
+  "packVersion": "1.2.0",
+  "gameVersion": ">=1.2.0 <2.0.0",
+  "name": "青萝四艺工坊",
+  "description": "扩展青萝工坊区、四条生活职业、持久化采集、品质生产、保底掉落、生产委托与供需经济。",
+  "author": "SrcMax Studio",
+  "license": "MIT",
+  "dependencies": [
+    { "packId": "v1_systems", "version": "^1.0.0" }
+  ],
+  "roomExtensions": [
+    {
+      "roomId": "artifact_street",
+      "exits": [{ "direction": "east", "target": "artisan_crossroads" }],
+      "npcs": [],
+      "objects": [
+        {
+          "id": "four_arts_guidepost",
+          "name": "四艺路标",
+          "description": "新漆路标指向青萝工坊区，并标明丹、器、符、阵四院的方位。"
+        }
+      ]
+    }
+  ],
+  "rooms": [
+    {
+      "id": "artisan_crossroads",
+      "areaId": "qingluo_artisan",
+      "name": "青萝工坊·四艺街口",
+      "description": "四条石板路在铜制日晷下交汇，送材车与学徒依照刻度分流，空气里混着药香、松烟和温热金属的气息。",
+      "aura": 24,
+      "danger": 0,
+      "exits": [
+        { "direction": "west", "target": "artifact_street" },
+        { "direction": "north", "target": "apothecary_lane" },
+        { "direction": "east", "target": "logistics_hall" },
+        { "direction": "south", "target": "artisan_village" }
+      ],
+      "npcs": [
+        {
+          "id": "npc_four_arts_steward",
+          "name": "四艺总管宁秋",
+          "description": "她用一册流转账簿协调四院物资，所有收发都要求留下批次与经手人。",
+          "dialogue": "先认清材料来源，再谈一炉一器的成败。"
+        }
+      ],
+      "objects": []
+    },
+    {
+      "id": "apothecary_lane",
+      "areaId": "qingluo_artisan",
+      "name": "百草药巷",
+      "description": "窄巷两侧悬着通风药匣，药童按寒热燥润分层晾晒当天送来的草木。",
+      "aura": 30,
+      "danger": 0,
+      "exits": [
+        { "direction": "south", "target": "artisan_crossroads" },
+        { "direction": "north", "target": "alchemy_court" },
+        { "direction": "east", "target": "talisman_alley" }
+      ],
+      "npcs": [],
+      "objects": [
+        { "id": "herb_drying_racks", "name": "分性药架", "description": "每层木格刻有批次、采集时辰与药性，便于追溯。" }
+      ]
+    },
+    {
+      "id": "alchemy_court",
+      "areaId": "qingluo_artisan",
+      "name": "回春丹院",
+      "description": "十二座地火丹台围绕冷却水渠排开，阵纹将每次升温曲线记录在青石壁上。",
+      "aura": 42,
+      "danger": 1,
+      "exits": [{ "direction": "south", "target": "apothecary_lane" }],
+      "npcs": [
+        {
+          "id": "npc_alchemist_lu",
+          "name": "丹师陆照微",
+          "description": "她擅长校准药性冲突，失败的炉次也会逐项记录。",
+          "dialogue": "火候只是表象，先把每味材料的偏性写明。"
+        }
+      ],
+      "objects": [
+        { "id": "alchemy_batch_wall", "name": "炉次壁录", "description": "石壁保留温度、投料顺序和成丹率，拒绝只报喜不报忧。" }
+      ]
+    },
+    {
+      "id": "talisman_alley",
+      "areaId": "qingluo_artisan",
+      "name": "朱砂符巷",
+      "description": "避风长廊内铺着吸墨青砖，符纸在恒湿阵下保持恰到好处的韧性。",
+      "aura": 34,
+      "danger": 0,
+      "exits": [
+        { "direction": "west", "target": "apothecary_lane" },
+        { "direction": "east", "target": "formation_yard" }
+      ],
+      "npcs": [
+        {
+          "id": "npc_talismanist_su",
+          "name": "符师苏问纸",
+          "description": "她先检纸纹再落笔，认为稳定比炫目的灵光更重要。",
+          "dialogue": "一笔失衡，整张符就不该流入坊市。"
+        }
+      ],
+      "objects": []
+    },
+    {
+      "id": "formation_yard",
+      "areaId": "qingluo_artisan",
+      "name": "四门阵坪",
+      "description": "宽阔石坪嵌着可替换阵槽，阵师们以不同阵眼反复验证覆盖范围与失效边界。",
+      "aura": 46,
+      "danger": 1,
+      "exits": [
+        { "direction": "west", "target": "talisman_alley" },
+        { "direction": "south", "target": "logistics_hall" }
+      ],
+      "npcs": [
+        {
+          "id": "npc_formation_keeper",
+          "name": "阵监顾衡",
+          "description": "他逐块检查阵眼磨损，并在团队入阵前确认人数与撤离路径。",
+          "dialogue": "阵法不是一张图，而是一组必须持续成立的条件。"
+        }
+      ],
+      "objects": [
+        { "id": "replaceable_array_slots", "name": "可换阵槽", "description": "阵槽带有磨损刻度，超过限值便会被封存。" }
+      ]
+    },
+    {
+      "id": "logistics_hall",
+      "areaId": "qingluo_artisan",
+      "name": "四艺转运堂",
+      "description": "柜台后的木格按订单号排列，材料入库、成品交付与奖励发放都走同一套对账流程。",
+      "aura": 22,
+      "danger": 0,
+      "exits": [
+        { "direction": "west", "target": "artisan_crossroads" },
+        { "direction": "north", "target": "formation_yard" },
+        { "direction": "east", "target": "east_outpost" }
+      ],
+      "npcs": [
+        {
+          "id": "npc_logistics_clerk",
+          "name": "转运吏程砚",
+          "description": "他核对订单周期、材料数量和账本流水，从不接受口头补记。",
+          "dialogue": "同一委托同一周期只结一次，凭号复查。"
+        }
+      ],
+      "objects": []
+    },
+    {
+      "id": "east_outpost",
+      "areaId": "qingluo_wilds",
+      "name": "青萝东哨",
+      "description": "工坊区最后一道巡检门立在山野分岔处，告示牌标注各采集地的天气与危险等级。",
+      "aura": 18,
+      "danger": 1,
+      "exits": [
+        { "direction": "west", "target": "logistics_hall" },
+        { "direction": "east", "target": "dawnleaf_field" },
+        { "direction": "south", "target": "redstone_quarry" },
+        { "direction": "north", "target": "thunderwood_grove" }
+      ],
+      "npcs": [],
+      "objects": [
+        { "id": "wilds_risk_board", "name": "山野风险牌", "description": "牌面每日更新雾气、落石与雷暴记录。" }
+      ]
+    },
+    {
+      "id": "dawnleaf_field",
+      "areaId": "qingluo_wilds",
+      "name": "朝露叶田",
+      "description": "层层梯田朝东展开，晨光落下时叶脉会短暂聚起温和阳气。",
+      "aura": 36,
+      "danger": 1,
+      "exits": [
+        { "direction": "west", "target": "east_outpost" },
+        { "direction": "east", "target": "moonroot_marsh" },
+        { "direction": "north", "target": "spring_head" }
+      ],
+      "npcs": [
+        {
+          "id": "npc_herbalist_meng",
+          "name": "采药人孟青",
+          "description": "她只剪取成熟侧叶，让母株继续积蓄下一轮药性。",
+          "dialogue": "连根拔走省一时力气，却会断掉来年的药源。"
+        }
+      ],
+      "objects": []
+    },
+    {
+      "id": "moonroot_marsh",
+      "areaId": "qingluo_wilds",
+      "name": "月根浅泽",
+      "description": "浅水下的银白根须沿月光方向生长，泥层稍一搅动便会释放寒雾。",
+      "aura": 39,
+      "danger": 2,
+      "exits": [
+        { "direction": "west", "target": "dawnleaf_field" },
+        { "direction": "south", "target": "ash_salt_flats" }
+      ],
+      "npcs": [],
+      "objects": []
+    },
+    {
+      "id": "spring_head",
+      "areaId": "qingluo_wilds",
+      "name": "青萝泉眼",
+      "description": "泉水从整块青岩的细缝中涌出，水质稳定，常被丹院用作调和介质。",
+      "aura": 44,
+      "danger": 0,
+      "exits": [
+        { "direction": "south", "target": "dawnleaf_field" },
+        { "direction": "north", "target": "quiet_jade_pool" }
+      ],
+      "npcs": [],
+      "objects": [
+        { "id": "spring_measure_marks", "name": "泉量刻线", "description": "石槽刻线记录每日取水上限，避免泉脉枯竭。" }
+      ]
+    },
+    {
+      "id": "quiet_jade_pool",
+      "areaId": "qingluo_wilds",
+      "name": "静玉潭",
+      "description": "潭底偶有静玉碎片显出微光，只有水面完全平稳时才看得清位置。",
+      "aura": 52,
+      "danger": 2,
+      "exits": [
+        { "direction": "south", "target": "spring_head" },
+        { "direction": "east", "target": "mica_cavern" }
+      ],
+      "npcs": [],
+      "objects": []
+    },
+    {
+      "id": "mica_cavern",
+      "areaId": "qingluo_wilds",
+      "name": "星云云母洞",
+      "description": "薄如鳞片的云母在洞壁折射星点，蛛丝般的裂隙让敲击方向格外讲究。",
+      "aura": 48,
+      "danger": 3,
+      "exits": [
+        { "direction": "west", "target": "quiet_jade_pool" },
+        { "direction": "south", "target": "cloudcopper_mine" }
+      ],
+      "npcs": [],
+      "objects": []
+    },
+    {
+      "id": "redstone_quarry",
+      "areaId": "qingluo_wilds",
+      "name": "赤岩采场",
+      "description": "开采面依岩层编号分段，沉重的支撑梁上标着最近一次受力检查日期。",
+      "aura": 20,
+      "danger": 3,
+      "exits": [
+        { "direction": "north", "target": "east_outpost" },
+        { "direction": "east", "target": "cloudcopper_mine" },
+        { "direction": "south", "target": "furnace_terrace" }
+      ],
+      "npcs": [
+        {
+          "id": "npc_quarry_foreman",
+          "name": "矿头韩砧",
+          "description": "他会先听岩层回声再决定落镐位置，宁可少取也不冒险塌方。",
+          "dialogue": "矿脉会说话，听不懂就别逞强。"
+        }
+      ],
+      "objects": []
+    },
+    {
+      "id": "cloudcopper_mine",
+      "areaId": "qingluo_wilds",
+      "name": "云铜支洞",
+      "description": "青铜色矿线沿支洞缓慢延伸，通风阵每隔半刻会发出一次低鸣。",
+      "aura": 27,
+      "danger": 3,
+      "exits": [
+        { "direction": "west", "target": "redstone_quarry" },
+        { "direction": "north", "target": "mica_cavern" }
+      ],
+      "npcs": [],
+      "objects": []
+    },
+    {
+      "id": "thunderwood_grove",
+      "areaId": "qingluo_wilds",
+      "name": "雷纹木林",
+      "description": "焦黑树皮下仍有蓝白纹路游走，林中避雷石按安全路线排成断续标记。",
+      "aura": 55,
+      "danger": 4,
+      "exits": [
+        { "direction": "south", "target": "east_outpost" },
+        { "direction": "east", "target": "fourcraft_ruins" }
+      ],
+      "npcs": [],
+      "objects": []
+    },
+    {
+      "id": "ash_salt_flats",
+      "areaId": "qingluo_wilds",
+      "name": "灰盐滩",
+      "description": "旧地火口留下的灰白盐壳在风中开裂，其中混有适合净化材料的细微矿盐。",
+      "aura": 16,
+      "danger": 2,
+      "exits": [
+        { "direction": "north", "target": "moonroot_marsh" },
+        { "direction": "east", "target": "seal_archive" }
+      ],
+      "npcs": [],
+      "objects": []
+    },
+    {
+      "id": "artisan_village",
+      "areaId": "qingluo_artisan",
+      "name": "匠人里",
+      "description": "低矮院落围着公共洗料池，住户门前挂着各自擅长工序的木牌。",
+      "aura": 19,
+      "danger": 0,
+      "exits": [
+        { "direction": "north", "target": "artisan_crossroads" },
+        { "direction": "east", "target": "furnace_terrace" }
+      ],
+      "npcs": [],
+      "objects": []
+    },
+    {
+      "id": "furnace_terrace",
+      "areaId": "qingluo_artisan",
+      "name": "叠焰炉台",
+      "description": "高低错落的炉台共享一条地火总管，每座炉口都有独立截断阀和冷却砂箱。",
+      "aura": 38,
+      "danger": 2,
+      "exits": [
+        { "direction": "west", "target": "artisan_village" },
+        { "direction": "north", "target": "redstone_quarry" },
+        { "direction": "east", "target": "seal_archive" }
+      ],
+      "npcs": [
+        {
+          "id": "npc_artificer_han",
+          "name": "器师韩百炼",
+          "description": "他坚持每次锻打都记录材料损耗与回火次数。",
+          "dialogue": "器物的来历写不清，威力再高也不能交付。"
+        }
+      ],
+      "objects": []
+    },
+    {
+      "id": "seal_archive",
+      "areaId": "qingluo_artisan",
+      "name": "符阵旧档库",
+      "description": "石柜内保存历代符样与阵图的失效案例，边角批注比成品图更为详尽。",
+      "aura": 41,
+      "danger": 1,
+      "exits": [
+        { "direction": "west", "target": "furnace_terrace" },
+        { "direction": "north", "target": "ash_salt_flats" },
+        { "direction": "east", "target": "fourcraft_ruins" }
+      ],
+      "npcs": [
+        {
+          "id": "npc_archive_keeper",
+          "name": "档守闻策",
+          "description": "他按故障类型整理旧档，能迅速找出相似的断纹与偏阵。",
+          "dialogue": "先读失败档，再进遗址。"
+        }
+      ],
+      "objects": []
+    },
+    {
+      "id": "fourcraft_ruins",
+      "areaId": "qingluo_wilds",
+      "name": "四艺遗坊入口",
+      "description": "半埋山腹的旧工坊仍有四股灵机轮流苏醒，门前留着最近一次勘探的撤离标线。",
+      "aura": 61,
+      "danger": 5,
+      "exits": [
+        { "direction": "west", "target": "seal_archive" },
+        { "direction": "north", "target": "thunderwood_grove" }
+      ],
+      "npcs": [
+        {
+          "id": "npc_ruins_scout",
+          "name": "遗坊斥候秦霁",
+          "description": "她负责核对遗址内的阶段标记和撤离绳结。",
+          "dialogue": "看见红绳就回头，那表示前方阵机已失稳。"
+        }
+      ],
+      "objects": []
+    }
+  ],
+  "items": [
+    {
+      "id": "herb_sickle",
+      "name": "青萝药镰",
+      "unit": "柄",
+      "price": "1800",
+      "description": "薄刃只割成熟侧茎，可使炼丹采集产量提高 5%。",
+      "effect": { "type": "NONE" },
+      "category": "MATERIAL",
+      "quality": "MUNDANE",
+      "purchasable": true,
+      "gatheringTool": { "professionIds": ["alchemy"], "tier": 1, "yieldBonusBps": 500 }
+    },
+    {
+      "id": "ore_pick",
+      "name": "听脉矿镐",
+      "unit": "柄",
+      "price": "2400",
+      "description": "镐首嵌有回声片，可使炼器采集产量提高 6%。",
+      "effect": { "type": "NONE" },
+      "category": "MATERIAL",
+      "quality": "MUNDANE",
+      "purchasable": true,
+      "gatheringTool": { "professionIds": ["artifact_crafting"], "tier": 1, "yieldBonusBps": 600 }
+    },
+    {
+      "id": "talisman_brush",
+      "name": "聚锋符笔",
+      "unit": "支",
+      "price": "2100",
+      "description": "硬毫能聚拢松烟灵气，可使制符采集产量提高 5%。",
+      "effect": { "type": "NONE" },
+      "category": "MATERIAL",
+      "quality": "MUNDANE",
+      "purchasable": true,
+      "gatheringTool": { "professionIds": ["talisman_crafting"], "tier": 1, "yieldBonusBps": 500 }
+    },
+    {
+      "id": "formation_chisel",
+      "name": "定线阵凿",
+      "unit": "把",
+      "price": "2600",
+      "description": "凿身带水平灵线，可使阵法采集产量提高 7%。",
+      "effect": { "type": "NONE" },
+      "category": "MATERIAL",
+      "quality": "MUNDANE",
+      "purchasable": true,
+      "gatheringTool": { "professionIds": ["formation_crafting"], "tier": 1, "yieldBonusBps": 700 }
+    },
+    {
+      "id": "novice_alchemy_cauldron",
+      "name": "学徒温控丹炉",
+      "unit": "座",
+      "price": "4200",
+      "description": "小型丹炉带有三段温控刻度，是回春丹院的标准入门工具。",
+      "effect": { "type": "NONE" },
+      "category": "MATERIAL",
+      "quality": "SPIRIT",
+      "purchasable": true
+    },
+    {
+      "id": "dawnleaf",
+      "name": "朝阳叶",
+      "unit": "片",
+      "price": "260",
+      "description": "只在晨光中成熟的温性灵叶，是温养经脉的基础药材。",
+      "effect": { "type": "NONE" },
+      "category": "MATERIAL",
+      "quality": "MUNDANE",
+      "purchasable": false
+    },
+    {
+      "id": "moonroot",
+      "name": "月白根",
+      "unit": "段",
+      "price": "340",
+      "description": "浅泽中生长的凉性根材，能压住炼制过程中的燥烈偏性。",
+      "effect": { "type": "NONE" },
+      "category": "MATERIAL",
+      "quality": "MUNDANE",
+      "purchasable": false
+    },
+    {
+      "id": "red_cinnabar",
+      "name": "赤脉朱砂",
+      "unit": "撮",
+      "price": "410",
+      "description": "带有细密灵脉的朱砂，必须经灰盐净化后才能稳定落符。",
+      "effect": { "type": "NONE" },
+      "category": "MATERIAL",
+      "quality": "SPIRIT",
+      "purchasable": false
+    },
+    {
+      "id": "spirit_bark",
+      "name": "聚灵树皮",
+      "unit": "片",
+      "price": "380",
+      "description": "纤维细长且导灵均匀，适合制成耐折符纸。",
+      "effect": { "type": "NONE" },
+      "category": "MATERIAL",
+      "quality": "MUNDANE",
+      "purchasable": false
+    },
+    {
+      "id": "black_iron_ore",
+      "name": "沉纹黑铁矿",
+      "unit": "块",
+      "price": "520",
+      "description": "纹理紧密的黑铁原矿，适合作为承力器胚。",
+      "effect": { "type": "NONE" },
+      "category": "MATERIAL",
+      "quality": "MUNDANE",
+      "purchasable": false
+    },
+    {
+      "id": "cloud_copper_ore",
+      "name": "云铜矿",
+      "unit": "块",
+      "price": "680",
+      "description": "含有青色导灵矿线，可改善器物内部灵力流动。",
+      "effect": { "type": "NONE" },
+      "category": "MATERIAL",
+      "quality": "SPIRIT",
+      "purchasable": false
+    },
+    {
+      "id": "star_mica",
+      "name": "星云母",
+      "unit": "片",
+      "price": "1100",
+      "description": "层状晶片能分散灵力冲击，是精细阵槽的稀有衬材。",
+      "effect": { "type": "NONE" },
+      "category": "MATERIAL",
+      "quality": "SPIRIT",
+      "purchasable": false
+    },
+    {
+      "id": "quiet_jade_shard",
+      "name": "静玉碎片",
+      "unit": "枚",
+      "price": "1600",
+      "description": "能压平细小灵力波动的玉片，常用于阵眼校准。",
+      "effect": { "type": "NONE" },
+      "category": "MATERIAL",
+      "quality": "MYSTIC",
+      "purchasable": false
+    },
+    {
+      "id": "clear_spring_water",
+      "name": "青萝清泉",
+      "unit": "瓶",
+      "price": "180",
+      "description": "性质平衡的泉水，可作为丹液和灵墨的调和介质。",
+      "effect": { "type": "NONE" },
+      "category": "MATERIAL",
+      "quality": "MUNDANE",
+      "purchasable": false
+    },
+    {
+      "id": "ash_salt",
+      "name": "地火灰盐",
+      "unit": "包",
+      "price": "230",
+      "description": "细灰盐能吸附杂质，是净化朱砂与矿料的常用辅材。",
+      "effect": { "type": "NONE" },
+      "category": "MATERIAL",
+      "quality": "MUNDANE",
+      "purchasable": false
+    },
+    {
+      "id": "thunder_wood",
+      "name": "雷纹木",
+      "unit": "段",
+      "price": "1300",
+      "description": "经历雷击仍保持生机的木材，能储存短促而稳定的雷性灵力。",
+      "effect": { "type": "NONE" },
+      "category": "MATERIAL",
+      "quality": "MYSTIC",
+      "purchasable": false
+    },
+    {
+      "id": "spirit_ink",
+      "name": "调和灵墨",
+      "unit": "瓶",
+      "price": "900",
+      "description": "朱砂、灰盐与清泉调成的稳定灵墨，适合连续绘制。",
+      "effect": { "type": "NONE" },
+      "category": "MATERIAL",
+      "quality": "SPIRIT",
+      "purchasable": false
+    },
+    {
+      "id": "refined_talisman_paper",
+      "name": "韧纹符纸",
+      "unit": "张",
+      "price": "760",
+      "description": "聚灵树皮反复捶洗后制成，折叠时不易断开灵路。",
+      "effect": { "type": "NONE" },
+      "category": "MATERIAL",
+      "quality": "SPIRIT",
+      "purchasable": false
+    },
+    {
+      "id": "meridian_warming_pill",
+      "name": "温脉丸",
+      "unit": "枚",
+      "price": "2800",
+      "description": "服用后恢复 60 点体力，药性温和，适合采集归来后调息。",
+      "effect": { "type": "ENERGY", "amount": 60 },
+      "category": "CONSUMABLE",
+      "quality": "SPIRIT",
+      "purchasable": true
+    },
+    {
+      "id": "clarity_pill",
+      "name": "澄识丹",
+      "unit": "枚",
+      "price": "3600",
+      "description": "服用后增加 30 点学识，凉温两性经过清泉调和。",
+      "effect": { "type": "KNOWLEDGE", "amount": "30" },
+      "category": "CONSUMABLE",
+      "quality": "SPIRIT",
+      "purchasable": true
+    },
+    {
+      "id": "cloudsteel_ingot",
+      "name": "云钢锭",
+      "unit": "锭",
+      "price": "2200",
+      "description": "黑铁与云铜分段熔炼形成的均匀器材，可继续锻造成装备。",
+      "effect": { "type": "NONE" },
+      "category": "MATERIAL",
+      "quality": "SPIRIT",
+      "purchasable": false
+    },
+    {
+      "id": "warding_talisman",
+      "name": "护脉符",
+      "unit": "张",
+      "price": "1900",
+      "description": "激活后恢复 25 点体力，符纹用于短时稳定经脉。",
+      "effect": { "type": "ENERGY", "amount": 25 },
+      "category": "CONSUMABLE",
+      "quality": "SPIRIT",
+      "purchasable": true
+    },
+    {
+      "id": "swift_talisman",
+      "name": "轻身符",
+      "unit": "张",
+      "price": "2100",
+      "description": "激活后恢复 20 点体力，流风符路适合长途跋涉间隙使用。",
+      "effect": { "type": "ENERGY", "amount": 20 },
+      "category": "CONSUMABLE",
+      "quality": "SPIRIT",
+      "purchasable": true
+    },
+    {
+      "id": "four_gate_anchor",
+      "name": "四门定枢",
+      "unit": "枚",
+      "price": "12800",
+      "description": "可佩戴阵枢，灵力 +12、防御 +6，并能作为四门守一阵的阵眼。",
+      "effect": { "type": "NONE" },
+      "category": "EQUIPMENT",
+      "equipment": { "slot": "ACCESSORY", "bonuses": { "spiritualPower": 12, "defense": 6 } },
+      "quality": "MYSTIC",
+      "purchasable": false,
+      "unique": true,
+      "binding": "ON_PICKUP"
+    },
+    {
+      "id": "calmwater_array_plate",
+      "name": "止水阵盘",
+      "unit": "面",
+      "price": "5200",
+      "description": "以静玉与星云母校准的阵盘，可作为止水凝神阵的阵眼。",
+      "effect": { "type": "NONE" },
+      "category": "MATERIAL",
+      "quality": "MYSTIC",
+      "purchasable": false
+    },
+    {
+      "id": "thunder_array_core",
+      "name": "雷引阵核",
+      "unit": "枚",
+      "price": "6800",
+      "description": "雷纹木与云铜构成闭合回路，可稳定释放阵法所需的短促雷流。",
+      "effect": { "type": "NONE" },
+      "category": "MATERIAL",
+      "quality": "MYSTIC",
+      "purchasable": false
+    },
+    {
+      "id": "tempered_cloud_blade",
+      "name": "百炼云锋",
+      "unit": "柄",
+      "price": "16800",
+      "description": "云钢反复回火形成的长剑，攻击 +24、身法 +3。",
+      "effect": { "type": "NONE" },
+      "category": "EQUIPMENT",
+      "equipment": { "slot": "WEAPON", "bonuses": { "attack": 24, "speed": 3 } },
+      "quality": "MYSTIC",
+      "purchasable": false,
+      "unique": true,
+      "binding": "ON_PICKUP"
+    },
+    {
+      "id": "quarry_guard_armor",
+      "name": "镇岩护甲",
+      "unit": "领",
+      "price": "15400",
+      "description": "按矿场承力结构锻成的护甲，防御 +18、生命 +90。",
+      "effect": { "type": "NONE" },
+      "category": "EQUIPMENT",
+      "equipment": { "slot": "ARMOR", "bonuses": { "defense": 18, "maxHealth": 90 } },
+      "quality": "MYSTIC",
+      "purchasable": false,
+      "unique": true,
+      "binding": "ON_PICKUP"
+    },
+    {
+      "id": "artisan_stride_boots",
+      "name": "踏火工靴",
+      "unit": "双",
+      "price": "13200",
+      "description": "隔热软甲与定步纹结合的工靴，身法 +10、防御 +4。",
+      "effect": { "type": "NONE" },
+      "category": "EQUIPMENT",
+      "equipment": { "slot": "FOOTWEAR", "bonuses": { "speed": 10, "defense": 4 } },
+      "quality": "MYSTIC",
+      "purchasable": false,
+      "unique": true,
+      "binding": "ON_PICKUP"
+    },
+    {
+      "id": "artisan_token",
+      "name": "四艺验收牌",
+      "unit": "枚",
+      "price": "500",
+      "description": "转运堂在验收合格批次后发出的木牌，可用于后续委托凭证。",
+      "effect": { "type": "NONE" },
+      "category": "MATERIAL",
+      "quality": "MUNDANE",
+      "purchasable": false
+    },
+    {
+      "id": "failure_residue",
+      "name": "失衡残料",
+      "unit": "份",
+      "price": "80",
+      "description": "生产失败后回收的可追溯残料，可供复盘但不适合直接使用。",
+      "effect": { "type": "NONE" },
+      "category": "MATERIAL",
+      "quality": "MUNDANE",
+      "purchasable": false
+    }
+  ],
+  "techniques": [
+    {
+      "id": "cauldron_breath",
+      "name": "温炉调息诀",
+      "path": "ALCHEMY",
+      "realmRequired": "breath",
+      "efficiency": 16,
+      "kind": "PRIMARY",
+      "description": "以均匀吐纳模拟丹炉升温曲线，训练对药性变化的感知。"
+    },
+    {
+      "id": "hundred_forge_method",
+      "name": "百炼听脉法",
+      "path": "ARTIFACT",
+      "realmRequired": "breath",
+      "efficiency": 17,
+      "kind": "PRIMARY",
+      "description": "在锻击回声中辨认材料内部应力，使每次落锤都有明确目的。"
+    },
+    {
+      "id": "vermilion_trace_script",
+      "name": "朱砂定锋篇",
+      "path": "TALISMAN",
+      "realmRequired": "breath",
+      "efficiency": 16,
+      "kind": "PRIMARY",
+      "description": "以呼吸稳定腕力，让符线粗细和灵墨流速保持一致。"
+    },
+    {
+      "id": "four_gate_formation_canon",
+      "name": "四门定枢经",
+      "path": "FORMATION",
+      "realmRequired": "breath",
+      "efficiency": 18,
+      "kind": "PRIMARY",
+      "description": "从阵眼、边界、参与者与持续时间四项条件理解阵法。"
+    },
+    {
+      "id": "herb_pulse_sense",
+      "name": "草木脉感",
+      "path": "ALCHEMY",
+      "realmRequired": "mortal",
+      "efficiency": 8,
+      "kind": "PASSIVE",
+      "combatBonuses": { "spiritualPower": 3 },
+      "description": "通过叶脉与根须的灵气节律判断药材成熟程度。"
+    },
+    {
+      "id": "ore_resonance_sense",
+      "name": "矿脉回响",
+      "path": "ARTIFACT",
+      "realmRequired": "mortal",
+      "efficiency": 8,
+      "kind": "PASSIVE",
+      "combatBonuses": { "defense": 3 },
+      "description": "从岩层回声辨别空腔、裂隙和可安全开采的矿线。"
+    },
+    {
+      "id": "artisan_stillness",
+      "name": "匠心守静功",
+      "path": "BODY",
+      "realmRequired": "breath",
+      "efficiency": 14,
+      "kind": "PASSIVE",
+      "combatBonuses": { "maxHealth": 20, "defense": 2 },
+      "description": "在重复工序中保持姿态稳定，减少疲劳造成的细小偏差。"
+    },
+    {
+      "id": "balanced_elements_method",
+      "name": "四象调衡法",
+      "path": "MAGIC",
+      "realmRequired": "foundation",
+      "efficiency": 25,
+      "kind": "ACTIVE",
+      "activation": { "spiritualPowerCost": 18, "cooldownMinutes": 12, "durationMinutes": 5 },
+      "combatBonuses": { "defense": 6, "spiritualPower": 8 },
+      "description": "短时校准周身四象流向，提升防御与灵力稳定性。"
+    }
+  ],
+  "martialArts": [
+    {
+      "id": "ember_measure_palm",
+      "name": "量火掌",
+      "path": "ALCHEMY",
+      "realmRequired": "breath",
+      "techniqueRequired": "cauldron_breath",
+      "energyCost": 16,
+      "power": 29,
+      "description": "掌力分三段递进，如丹炉温升，末段才集中释放。"
+    },
+    {
+      "id": "resonant_hammer_wave",
+      "name": "回响锻浪",
+      "path": "ARTIFACT",
+      "realmRequired": "breath",
+      "techniqueRequired": "hundred_forge_method",
+      "energyCost": 18,
+      "power": 33,
+      "description": "以连续短劲叠加成一次沉重冲击，节奏如百炼落锤。"
+    },
+    {
+      "id": "binding_vermilion_seal",
+      "name": "朱纹缚印",
+      "path": "TALISMAN",
+      "realmRequired": "breath",
+      "techniqueRequired": "vermilion_trace_script",
+      "energyCost": 17,
+      "power": 30,
+      "description": "以指尖勾出闭合朱纹，封住对手一瞬的灵力转折。"
+    },
+    {
+      "id": "four_gate_shift",
+      "name": "四门换位步",
+      "path": "FORMATION",
+      "realmRequired": "breath",
+      "techniqueRequired": "four_gate_formation_canon",
+      "energyCost": 15,
+      "power": 28,
+      "description": "按生、景、开、休四门变换站位，以最短路径避开正面冲击。"
+    },
+    {
+      "id": "quarry_fault_breaker",
+      "name": "断层破岩靠",
+      "path": "BODY",
+      "realmRequired": "meridian",
+      "techniqueRequired": "artisan_stillness",
+      "energyCost": 22,
+      "power": 39,
+      "description": "先辨受力薄弱处，再以肩背整劲撞入，如沿断层开石。"
+    }
+  ],
+  "enemies": [
+    {
+      "id": "dawnleaf_mite",
+      "name": "噬露叶螨",
+      "realmId": "mortal",
+      "maxHealth": 65,
+      "attack": 9,
+      "spiritualPower": 3,
+      "defense": 4,
+      "speed": 12,
+      "description": "成群啃食成熟叶缘的小型灵虫，会在晨光最强时聚集。"
+    },
+    {
+      "id": "marsh_miasma",
+      "name": "月泽寒瘴",
+      "realmId": "breath",
+      "maxHealth": 110,
+      "attack": 13,
+      "spiritualPower": 18,
+      "defense": 7,
+      "speed": 8,
+      "description": "被扰动泥层凝成的寒雾团，会追逐温热灵力。"
+    },
+    {
+      "id": "quarry_golem",
+      "name": "弃工岩傀",
+      "realmId": "breath",
+      "maxHealth": 180,
+      "attack": 20,
+      "spiritualPower": 5,
+      "defense": 18,
+      "speed": 5,
+      "martialArtId": "quarry_fault_breaker",
+      "description": "旧采场留下的搬运傀儡，核心失衡后仍按过时路线冲撞。"
+    },
+    {
+      "id": "cloudcopper_bat",
+      "name": "云铜鸣蝠",
+      "realmId": "breath",
+      "maxHealth": 95,
+      "attack": 12,
+      "spiritualPower": 14,
+      "defense": 6,
+      "speed": 18,
+      "description": "翼膜吸附细碎云铜，以尖锐回声干扰矿洞判断。"
+    },
+    {
+      "id": "mica_web_spider",
+      "name": "星网晶蛛",
+      "realmId": "meridian",
+      "maxHealth": 155,
+      "attack": 17,
+      "spiritualPower": 19,
+      "defense": 12,
+      "speed": 14,
+      "martialArtId": "binding_vermilion_seal",
+      "description": "透明蛛丝夹着云母细片，受光后会制造错位反射。"
+    },
+    {
+      "id": "thunderwood_sprite",
+      "name": "雷木游灵",
+      "realmId": "meridian",
+      "maxHealth": 170,
+      "attack": 18,
+      "spiritualPower": 25,
+      "defense": 10,
+      "speed": 16,
+      "description": "雷击木中过量电灵凝出的游光，会沿金属器具跃迁。"
+    },
+    {
+      "id": "ruined_artisan_echo",
+      "name": "遗坊匠影",
+      "realmId": "foundation",
+      "maxHealth": 280,
+      "attack": 28,
+      "spiritualPower": 31,
+      "defense": 21,
+      "speed": 13,
+      "martialArtId": "resonant_hammer_wave",
+      "description": "旧工坊防护阵记录的匠人投影，把所有闯入者当作失控炉次处理。"
+    }
+  ],
+  "expeditions": [
+    {
+      "id": "fourcraft_ruins_depths",
+      "name": "四艺遗坊深层",
+      "entryRoomId": "fourcraft_ruins",
+      "realmRequired": "breath",
+      "durationMinutes": 45,
+      "description": "依次关闭失衡的丹炉、锻台、符墙与阵枢，并在阶段标记间保留撤退路线。",
+      "stages": [
+        {
+          "id": "ruins_furnace",
+          "name": "失温丹炉",
+          "unlockMinute": 0,
+          "danger": 3,
+          "enemyId": "marsh_miasma",
+          "rewards": [{ "itemId": "failure_residue", "quantity": 2, "chance": 1 }],
+          "description": "寒热药雾交替喷出，需要先关闭错误进气。"
+        },
+        {
+          "id": "ruins_forge",
+          "name": "回响锻台",
+          "unlockMinute": 12,
+          "danger": 4,
+          "enemyId": "quarry_golem",
+          "rewards": [{ "itemId": "cloudsteel_ingot", "quantity": 1, "chance": 0.7 }],
+          "description": "无人锻锤仍按旧节奏落下，岩傀守着截断阀。"
+        },
+        {
+          "id": "ruins_core",
+          "name": "四艺总枢",
+          "unlockMinute": 28,
+          "danger": 5,
+          "enemyId": "ruined_artisan_echo",
+          "rewards": [
+            { "itemId": "quiet_jade_shard", "quantity": 1, "chance": 0.5 },
+            { "itemId": "artisan_token", "quantity": 2, "chance": 1 }
+          ],
+          "description": "总枢将四院故障叠加成一套防护流程。"
+        }
+      ]
+    },
+    {
+      "id": "thunderwood_hidden_ring",
+      "name": "雷木隐环",
+      "entryRoomId": "thunderwood_grove",
+      "realmRequired": "meridian",
+      "durationMinutes": 35,
+      "description": "沿避雷石进入林心，修复被游灵打断的环形导流阵。",
+      "stages": [
+        {
+          "id": "ring_outer",
+          "name": "焦木外环",
+          "unlockMinute": 0,
+          "danger": 4,
+          "enemyId": "thunderwood_sprite",
+          "rewards": [{ "itemId": "thunder_wood", "quantity": 1, "chance": 0.8 }],
+          "description": "游灵在断裂导线间跳跃，必须保持器具绝缘。"
+        },
+        {
+          "id": "ring_inner",
+          "name": "雷引内环",
+          "unlockMinute": 18,
+          "danger": 5,
+          "enemyId": "mica_web_spider",
+          "rewards": [
+            { "itemId": "star_mica", "quantity": 1, "chance": 0.7 },
+            { "itemId": "thunder_array_core", "quantity": 1, "chance": 0.35 }
+          ],
+          "description": "晶蛛网改变雷光路径，修复者要按相位逐段清理。"
+        }
+      ]
+    }
+  ],
+  "quests": [
+    {
+      "id": "four_arts_arrival",
+      "title": "四艺街口登记",
+      "category": "NORMAL",
+      "description": "前往青萝工坊，向总管了解材料追溯与订单规则。",
+      "startRoom": "artifact_street",
+      "steps": [
+        { "id": "visit_crossroads", "type": "VISIT", "target": "artisan_crossroads", "amount": 1, "text": "抵达四艺街口。" },
+        { "id": "talk_steward", "type": "TALK", "target": "npc_four_arts_steward", "amount": 1, "text": "向宁秋登记。" }
+      ],
+      "rewards": { "mundane": "1200", "items": [{ "itemId": "artisan_token", "quantity": 1 }] }
+    },
+    {
+      "id": "herbalists_first_cut",
+      "title": "只取成熟侧叶",
+      "category": "PRODUCTION",
+      "description": "学习可持续采药方式，并交付一批朝阳叶。",
+      "startRoom": "dawnleaf_field",
+      "steps": [
+        { "id": "talk_meng", "type": "TALK", "target": "npc_herbalist_meng", "amount": 1, "text": "听孟青讲解采法。" },
+        { "id": "craft_leaf_batch", "type": "CRAFT", "target": "dawnleaf", "amount": 2, "text": "采得两片朝阳叶。" }
+      ],
+      "rewards": { "mundane": "900", "items": [{ "itemId": "clear_spring_water", "quantity": 1 }] }
+    },
+    {
+      "id": "quarry_safe_line",
+      "title": "矿场安全线",
+      "category": "NORMAL",
+      "description": "核对赤岩采场的支撑梁与安全开采段。",
+      "startRoom": "east_outpost",
+      "steps": [
+        { "id": "visit_quarry", "type": "VISIT", "target": "redstone_quarry", "amount": 1, "text": "抵达赤岩采场。" },
+        { "id": "talk_foreman", "type": "TALK", "target": "npc_quarry_foreman", "amount": 1, "text": "向矿头确认开采段。" }
+      ],
+      "rewards": { "mundane": "1400", "items": [{ "itemId": "black_iron_ore", "quantity": 2 }] }
+    },
+    {
+      "id": "cinnabar_purification",
+      "title": "朱砂净化路线",
+      "category": "PRODUCTION",
+      "description": "从灰盐滩取辅材，完成一瓶可追溯灵墨。",
+      "startRoom": "talisman_alley",
+      "steps": [
+        { "id": "visit_salt", "type": "VISIT", "target": "ash_salt_flats", "amount": 1, "text": "调查灰盐滩。" },
+        { "id": "craft_ink", "type": "CRAFT", "target": "purify_spirit_ink", "amount": 1, "text": "调制一瓶灵墨。" }
+      ],
+      "rewards": { "mundane": "1600", "items": [{ "itemId": "red_cinnabar", "quantity": 1 }] }
+    },
+    {
+      "id": "alchemy_line_intro",
+      "title": "丹院第一炉",
+      "category": "PRODUCTION",
+      "description": "理解药性平衡并完成温脉丸。",
+      "startRoom": "alchemy_court",
+      "steps": [
+        { "id": "talk_alchemist", "type": "TALK", "target": "npc_alchemist_lu", "amount": 1, "text": "请教药性记录。" },
+        { "id": "craft_warming", "type": "CRAFT", "target": "refine_meridian_warming_pill", "amount": 1, "text": "完成一炉温脉丸。" }
+      ],
+      "rewards": { "mundane": "1800", "items": [{ "itemId": "meridian_warming_pill", "quantity": 1 }] }
+    },
+    {
+      "id": "artifact_line_intro",
+      "title": "炉台第一锭",
+      "category": "PRODUCTION",
+      "description": "按材料应力顺序熔炼一块云钢锭。",
+      "startRoom": "furnace_terrace",
+      "steps": [
+        { "id": "talk_artificer", "type": "TALK", "target": "npc_artificer_han", "amount": 1, "text": "学习回火记录。" },
+        { "id": "craft_ingot", "type": "CRAFT", "target": "smelt_cloudsteel_ingot", "amount": 1, "text": "完成一块云钢锭。" }
+      ],
+      "rewards": { "mundane": "1900", "items": [{ "itemId": "cloud_copper_ore", "quantity": 1 }] }
+    },
+    {
+      "id": "talisman_line_intro",
+      "title": "符巷第一笔",
+      "category": "PRODUCTION",
+      "description": "先制纸再落符，完成完整的护脉符工序。",
+      "startRoom": "talisman_alley",
+      "steps": [
+        { "id": "talk_talismanist", "type": "TALK", "target": "npc_talismanist_su", "amount": 1, "text": "检查纸纹与灵墨。" },
+        { "id": "craft_ward", "type": "CRAFT", "target": "draw_warding_talisman", "amount": 1, "text": "绘制一张护脉符。" }
+      ],
+      "rewards": { "mundane": "1700", "items": [{ "itemId": "warding_talisman", "quantity": 1 }] }
+    },
+    {
+      "id": "formation_line_intro",
+      "title": "阵坪第一次校准",
+      "category": "PRODUCTION",
+      "description": "理解阵眼边界并雕出止水阵盘。",
+      "startRoom": "formation_yard",
+      "steps": [
+        { "id": "talk_keeper", "type": "TALK", "target": "npc_formation_keeper", "amount": 1, "text": "确认阵法边界。" },
+        { "id": "craft_plate", "type": "CRAFT", "target": "carve_calmwater_plate", "amount": 1, "text": "雕出止水阵盘。" }
+      ],
+      "rewards": { "mundane": "2100", "items": [{ "itemId": "star_mica", "quantity": 1 }] }
+    },
+    {
+      "id": "logistics_daily_trial",
+      "title": "转运堂对账",
+      "category": "DAILY",
+      "description": "完成一笔生产委托并核对奖励流水。",
+      "startRoom": "logistics_hall",
+      "steps": [
+        { "id": "talk_clerk", "type": "TALK", "target": "npc_logistics_clerk", "amount": 1, "text": "领取今日批次。" },
+        { "id": "complete_order", "type": "CRAFT", "target": "alchemy_daily_supply", "amount": 1, "text": "完成一笔生产委托。" }
+      ],
+      "rewards": { "mundane": "4000", "items": [{ "itemId": "artisan_token", "quantity": 1 }] }
+    },
+    {
+      "id": "ruins_failure_archive",
+      "title": "遗坊故障档",
+      "category": "NORMAL",
+      "description": "阅读旧档后勘察遗坊入口的撤离标线。",
+      "startRoom": "seal_archive",
+      "steps": [
+        { "id": "talk_archive", "type": "TALK", "target": "npc_archive_keeper", "amount": 1, "text": "查阅失效案例。" },
+        { "id": "visit_ruins", "type": "VISIT", "target": "fourcraft_ruins", "amount": 1, "text": "勘察遗坊入口。" },
+        { "id": "talk_scout", "type": "TALK", "target": "npc_ruins_scout", "amount": 1, "text": "确认撤离标线。" }
+      ],
+      "rewards": { "mundane": "2400", "items": [{ "itemId": "failure_residue", "quantity": 2 }] }
+    },
+    {
+      "id": "thunderwood_phase_study",
+      "title": "雷木相位记录",
+      "category": "NORMAL",
+      "description": "观察雷纹木林并记录游灵跃迁规律。",
+      "startRoom": "east_outpost",
+      "steps": [
+        { "id": "visit_grove", "type": "VISIT", "target": "thunderwood_grove", "amount": 1, "text": "抵达雷纹木林。" },
+        { "id": "fight_sprite", "type": "COMBAT", "target": "thunderwood_sprite", "amount": 1, "text": "处理一只雷木游灵。" }
+      ],
+      "rewards": { "mundane": "2600", "items": [{ "itemId": "thunder_wood", "quantity": 1 }] }
+    },
+    {
+      "id": "four_arts_mastery_path",
+      "title": "四艺同源",
+      "category": "LONG",
+      "description": "走完四院与山野材料链，理解成品背后的完整来源。",
+      "startRoom": "artisan_crossroads",
+      "steps": [
+        { "id": "visit_alchemy", "type": "VISIT", "target": "alchemy_court", "amount": 1, "text": "参观回春丹院。" },
+        { "id": "visit_furnace", "type": "VISIT", "target": "furnace_terrace", "amount": 1, "text": "参观叠焰炉台。" },
+        { "id": "visit_talisman", "type": "VISIT", "target": "talisman_alley", "amount": 1, "text": "参观朱砂符巷。" },
+        { "id": "visit_formation", "type": "VISIT", "target": "formation_yard", "amount": 1, "text": "参观四门阵坪。" },
+        { "id": "complete_ruins", "type": "EVENT", "target": "fourcraft_ruins_depths", "amount": 1, "text": "完成四艺遗坊深层勘探。" }
+      ],
+      "rewards": { "spiritStone": "30", "items": [{ "itemId": "artisan_token", "quantity": 4 }] }
+    }
+  ],
+  "craftingProfessionExtensions": [
+    {
+      "professionId": "alchemy",
+      "levels": [
+        { "level": 1, "proficiencyRequired": 0, "successBonusBps": 0, "yieldBonusBps": 0 },
+        { "level": 2, "proficiencyRequired": 100, "successBonusBps": 300, "yieldBonusBps": 500 },
+        { "level": 3, "proficiencyRequired": 300, "successBonusBps": 650, "yieldBonusBps": 1000 },
+        { "level": 4, "proficiencyRequired": 700, "successBonusBps": 1000, "yieldBonusBps": 1500 }
+      ]
+    },
+    {
+      "professionId": "artifact_crafting",
+      "levels": [
+        { "level": 1, "proficiencyRequired": 0, "successBonusBps": 0, "yieldBonusBps": 0 },
+        { "level": 2, "proficiencyRequired": 100, "successBonusBps": 300, "yieldBonusBps": 500 },
+        { "level": 3, "proficiencyRequired": 300, "successBonusBps": 650, "yieldBonusBps": 1000 },
+        { "level": 4, "proficiencyRequired": 700, "successBonusBps": 1000, "yieldBonusBps": 1500 }
+      ]
+    },
+    {
+      "professionId": "talisman_crafting",
+      "levels": [
+        { "level": 1, "proficiencyRequired": 0, "successBonusBps": 0, "yieldBonusBps": 0 },
+        { "level": 2, "proficiencyRequired": 100, "successBonusBps": 300, "yieldBonusBps": 500 },
+        { "level": 3, "proficiencyRequired": 300, "successBonusBps": 650, "yieldBonusBps": 1000 },
+        { "level": 4, "proficiencyRequired": 700, "successBonusBps": 1000, "yieldBonusBps": 1500 }
+      ]
+    },
+    {
+      "professionId": "formation_crafting",
+      "levels": [
+        { "level": 1, "proficiencyRequired": 0, "successBonusBps": 0, "yieldBonusBps": 0 },
+        { "level": 2, "proficiencyRequired": 100, "successBonusBps": 300, "yieldBonusBps": 500 },
+        { "level": 3, "proficiencyRequired": 300, "successBonusBps": 650, "yieldBonusBps": 1000 },
+        { "level": 4, "proficiencyRequired": 700, "successBonusBps": 1000, "yieldBonusBps": 1500 }
+      ]
+    }
+  ],
+  "lootTables": [
+    {
+      "id": "qingluo_herb_bundle",
+      "rolls": 2,
+      "entries": [
+        { "itemId": "dawnleaf", "quantityMin": 1, "quantityMax": 2, "chance": 0.7 },
+        { "itemId": "moonroot", "quantityMin": 1, "quantityMax": 1, "chance": 0.4 },
+        { "itemId": "clear_spring_water", "quantityMin": 1, "quantityMax": 1, "chance": 0.25 }
+      ]
+    },
+    {
+      "id": "qingluo_quarry_vein",
+      "rolls": 2,
+      "entries": [
+        { "itemId": "black_iron_ore", "quantityMin": 1, "quantityMax": 3, "chance": 0.8 },
+        { "itemId": "cloud_copper_ore", "quantityMin": 1, "quantityMax": 2, "chance": 0.45 },
+        { "itemId": "star_mica", "quantityMin": 1, "quantityMax": 1, "chance": 0.08 }
+      ],
+      "pity": { "missesBeforeGuarantee": 5, "guaranteedItemId": "star_mica" }
+    },
+    {
+      "id": "qingluo_talisman_grove",
+      "rolls": 2,
+      "entries": [
+        { "itemId": "spirit_bark", "quantityMin": 1, "quantityMax": 2, "chance": 0.75 },
+        { "itemId": "red_cinnabar", "quantityMin": 1, "quantityMax": 1, "chance": 0.35 },
+        { "itemId": "thunder_wood", "quantityMin": 1, "quantityMax": 1, "chance": 0.12 }
+      ]
+    },
+    {
+      "id": "qingluo_formation_stones",
+      "rolls": 2,
+      "entries": [
+        { "itemId": "star_mica", "quantityMin": 1, "quantityMax": 2, "chance": 0.5 },
+        { "itemId": "quiet_jade_shard", "quantityMin": 1, "quantityMax": 1, "chance": 0.12 },
+        { "itemId": "ash_salt", "quantityMin": 1, "quantityMax": 2, "chance": 0.55 }
+      ],
+      "pity": { "missesBeforeGuarantee": 4, "guaranteedItemId": "quiet_jade_shard" }
+    }
+  ],
+  "gatheringZones": [
+    {
+      "id": "qingluo_alchemy_fields",
+      "name": "青萝药源地",
+      "professionId": "alchemy",
+      "roomIds": ["dawnleaf_field", "moonroot_marsh", "spring_head"],
+      "description": "覆盖温性叶材、凉性根材和调和泉水的基础药源地。",
+      "nodes": [
+        { "id": "dawnleaf_patch", "name": "成熟朝阳叶丛", "itemId": "dawnleaf", "quantityMin": 1, "quantityMax": 3, "durationMinutes": 1, "toolItemId": "herb_sickle", "proficiencyRequired": 0, "successBps": 9400, "description": "只剪取边缘泛金的成熟侧叶。" },
+        { "id": "moonroot_bed", "name": "月白根床", "itemId": "moonroot", "quantityMin": 1, "quantityMax": 2, "durationMinutes": 2, "toolItemId": "herb_sickle", "proficiencyRequired": 40, "successBps": 9000, "description": "沿根须走向松土，避免折断主根。" },
+        { "id": "spring_collection", "name": "清泉定量槽", "lootTableId": "qingluo_herb_bundle", "quantityMin": 1, "quantityMax": 1, "durationMinutes": 2, "toolItemId": "herb_sickle", "proficiencyRequired": 80, "successBps": 8800, "description": "在每日取水限额内收集调和材料。" }
+      ]
+    },
+    {
+      "id": "qingluo_artifact_mines",
+      "name": "青萝器矿带",
+      "professionId": "artifact_crafting",
+      "roomIds": ["redstone_quarry", "cloudcopper_mine", "mica_cavern"],
+      "description": "从承力黑铁到导灵云铜，再到精细云母的完整器矿带。",
+      "nodes": [
+        { "id": "black_iron_face", "name": "沉纹黑铁面", "itemId": "black_iron_ore", "quantityMin": 1, "quantityMax": 3, "durationMinutes": 2, "toolItemId": "ore_pick", "proficiencyRequired": 0, "successBps": 9300, "description": "沿层理短距落镐，避开空腔。" },
+        { "id": "cloud_copper_seam", "name": "云铜细脉", "itemId": "cloud_copper_ore", "quantityMin": 1, "quantityMax": 2, "durationMinutes": 3, "toolItemId": "ore_pick", "proficiencyRequired": 80, "successBps": 8800, "description": "保留导灵矿线的连续性。" },
+        { "id": "mica_mixed_vein", "name": "云母混合矿脉", "lootTableId": "qingluo_quarry_vein", "quantityMin": 1, "quantityMax": 1, "durationMinutes": 4, "toolItemId": "ore_pick", "proficiencyRequired": 160, "successBps": 8400, "description": "需要从混合岩层中辨认星云母夹层。" }
+      ]
+    },
+    {
+      "id": "qingluo_talisman_sources",
+      "name": "青萝符材源",
+      "professionId": "talisman_crafting",
+      "roomIds": ["ash_salt_flats", "thunderwood_grove", "moonroot_marsh"],
+      "description": "提供朱砂净化辅材、纸纤维和高阶雷性木材。",
+      "nodes": [
+        { "id": "ash_salt_crust", "name": "细灰盐壳", "itemId": "ash_salt", "quantityMin": 1, "quantityMax": 3, "durationMinutes": 1, "toolItemId": "talisman_brush", "proficiencyRequired": 0, "successBps": 9500, "description": "刮取未受泥水污染的上层灰盐。" },
+        { "id": "spirit_bark_stand", "name": "聚灵树皮带", "lootTableId": "qingluo_talisman_grove", "quantityMin": 1, "quantityMax": 1, "durationMinutes": 3, "toolItemId": "talisman_brush", "proficiencyRequired": 90, "successBps": 8800, "description": "只取自然脱落和可再生的外层树皮。" },
+        { "id": "red_cinnabar_bank", "name": "赤脉朱砂岸", "itemId": "red_cinnabar", "quantityMin": 1, "quantityMax": 2, "durationMinutes": 3, "toolItemId": "talisman_brush", "proficiencyRequired": 150, "successBps": 8500, "description": "从寒泽边缘筛取带灵脉的朱砂颗粒。" }
+      ]
+    },
+    {
+      "id": "qingluo_formation_sources",
+      "name": "青萝阵材源",
+      "professionId": "formation_crafting",
+      "roomIds": ["quiet_jade_pool", "mica_cavern", "ash_salt_flats"],
+      "description": "提供稳定波动、分散冲击与净化阵槽所需的阵材。",
+      "nodes": [
+        { "id": "quiet_jade_glimmer", "name": "潭底静玉微光", "lootTableId": "qingluo_formation_stones", "quantityMin": 1, "quantityMax": 1, "durationMinutes": 4, "toolItemId": "formation_chisel", "proficiencyRequired": 120, "successBps": 8300, "description": "待水面平稳后定位静玉碎片。" },
+        { "id": "star_mica_layer", "name": "星云母薄层", "itemId": "star_mica", "quantityMin": 1, "quantityMax": 2, "durationMinutes": 3, "toolItemId": "formation_chisel", "proficiencyRequired": 60, "successBps": 8800, "description": "按薄层方向完整剥离云母。" },
+        { "id": "formation_salt_sample", "name": "阵槽灰盐样", "itemId": "ash_salt", "quantityMin": 1, "quantityMax": 2, "durationMinutes": 1, "toolItemId": "formation_chisel", "proficiencyRequired": 0, "successBps": 9500, "description": "采集颗粒均匀的灰盐用于阵槽清理。" }
+      ]
+    }
+  ],
+  "alchemyProperties": [
+    { "id": "dawn_yang", "name": "朝阳温性", "itemId": "dawnleaf", "nature": "WARM", "potency": 3, "compatibleWith": ["spring_balance"], "conflictsWith": ["moon_yin"], "description": "温养经脉，但过量会产生燥性。" },
+    { "id": "moon_yin", "name": "月根凉性", "itemId": "moonroot", "nature": "COOL", "potency": 3, "compatibleWith": ["spring_balance"], "conflictsWith": ["dawn_yang"], "description": "压制燥烈，单独过量则会凝滞。" },
+    { "id": "spring_balance", "name": "清泉平性", "itemId": "clear_spring_water", "nature": "BALANCED", "potency": 2, "compatibleWith": ["dawn_yang", "moon_yin"], "description": "缓和相冲药性并稳定丹液。" },
+    { "id": "ash_catalyst", "name": "灰盐催化", "itemId": "ash_salt", "nature": "CATALYST", "potency": 2, "compatibleWith": ["cinnabar_trace"], "description": "吸附杂质并帮助朱砂均匀分散。" },
+    { "id": "cinnabar_trace", "name": "朱砂微毒", "itemId": "red_cinnabar", "nature": "TOXIC", "potency": 4, "compatibleWith": ["ash_catalyst"], "description": "未经净化会扰乱灵力，适量处理后可形成稳定符墨。" }
+  ],
+  "affixPools": [
+    {
+      "id": "qingluo_weapon_affixes",
+      "name": "青萝兵刃词条池",
+      "rolls": 1,
+      "description": "由材料回声和回火曲线确定的兵刃附加属性。",
+      "affixes": [
+        { "id": "affix_resonant_edge", "name": "回响锋", "weight": 40, "bonuses": { "attack": 5 } },
+        { "id": "affix_cloud_channel", "name": "云导", "weight": 30, "bonuses": { "spiritualPower": 6 } },
+        { "id": "affix_light_balance", "name": "轻衡", "weight": 20, "bonuses": { "speed": 3 } },
+        { "id": "affix_stable_temper", "name": "稳火", "weight": 10, "bonuses": { "attack": 3, "defense": 3 } }
+      ]
+    },
+    {
+      "id": "qingluo_armor_affixes",
+      "name": "青萝护具词条池",
+      "rolls": 1,
+      "description": "由承力结构和阵纹分布确定的护具附加属性。",
+      "affixes": [
+        { "id": "affix_rock_frame", "name": "岩架", "weight": 40, "bonuses": { "defense": 5 } },
+        { "id": "affix_breathing_lining", "name": "纳息衬", "weight": 30, "bonuses": { "maxHealth": 25 } },
+        { "id": "affix_quick_step", "name": "疾步", "weight": 20, "bonuses": { "speed": 3 } },
+        { "id": "affix_spirit_guard", "name": "护灵", "weight": 10, "bonuses": { "spiritualPower": 5, "defense": 2 } }
+      ]
+    }
+  ],
+  "formations": [
+    {
+      "id": "calmwater_focus_formation",
+      "name": "止水凝神阵",
+      "anchorItemIds": ["calmwater_array_plate"],
+      "durationMinutes": 30,
+      "maxParticipants": 4,
+      "teamEffects": [
+        { "type": "STATUS", "key": "calmwater_focus", "amount": 1, "durationMinutes": 30 },
+        { "type": "RESOURCE", "key": "spiritualPower", "amount": 8 }
+      ],
+      "description": "以静玉压平波动，帮助小队稳定灵力循环。"
+    },
+    {
+      "id": "four_gate_guard_formation",
+      "name": "四门守一阵",
+      "anchorItemIds": ["four_gate_anchor", "thunder_array_core"],
+      "durationMinutes": 20,
+      "maxParticipants": 6,
+      "teamEffects": [
+        { "type": "STATUS", "key": "four_gate_guard", "amount": 1, "durationMinutes": 20 },
+        { "type": "RESOURCE", "key": "defense", "amount": 10 }
+      ],
+      "description": "四门轮转承压，阵核负责短时补充边界灵流。"
+    }
+  ],
+  "recipes": [
+    {
+      "id": "refine_meridian_warming_pill",
+      "name": "炼制温脉丸",
+      "professionId": "alchemy",
+      "durationMinutes": 2,
+      "inputs": [
+        { "itemId": "dawnleaf", "quantity": 2 },
+        { "itemId": "moonroot", "quantity": 1 },
+        { "itemId": "clear_spring_water", "quantity": 1 }
+      ],
+      "outputs": [{ "itemId": "meridian_warming_pill", "quantity": 1 }],
+      "failureOutputs": [{ "itemId": "failure_residue", "quantity": 1 }],
+      "toolItemId": "novice_alchemy_cauldron",
+      "allowedRoomIds": ["alchemy_court"],
+      "proficiencyRequired": 0,
+      "baseSuccessBps": 8800,
+      "proficiencyGain": 12,
+      "qualityTiers": [
+        { "id": "standard", "name": "平稳", "minimumRollBps": 0, "outputMultiplierBps": 10000 },
+        { "id": "fine", "name": "凝润", "minimumRollBps": 6500, "outputMultiplierBps": 11000 },
+        { "id": "masterwork", "name": "丹纹", "minimumRollBps": 9000, "outputMultiplierBps": 12500 }
+      ],
+      "alchemyPropertyIds": ["dawn_yang", "moon_yin", "spring_balance"],
+      "description": "以清泉调和温凉两性，分段升温制成温脉丸。"
+    },
+    {
+      "id": "refine_clarity_pill",
+      "name": "炼制澄识丹",
+      "professionId": "alchemy",
+      "durationMinutes": 3,
+      "inputs": [
+        { "itemId": "moonroot", "quantity": 2 },
+        { "itemId": "dawnleaf", "quantity": 1 },
+        { "itemId": "clear_spring_water", "quantity": 2 }
+      ],
+      "outputs": [{ "itemId": "clarity_pill", "quantity": 1 }],
+      "failureOutputs": [{ "itemId": "failure_residue", "quantity": 1 }],
+      "toolItemId": "novice_alchemy_cauldron",
+      "allowedRoomIds": ["alchemy_court"],
+      "proficiencyRequired": 100,
+      "baseSuccessBps": 8200,
+      "proficiencyGain": 18,
+      "qualityTiers": [
+        { "id": "standard", "name": "清透", "minimumRollBps": 0, "outputMultiplierBps": 10000 },
+        { "id": "fine", "name": "澄明", "minimumRollBps": 7000, "outputMultiplierBps": 11000 },
+        { "id": "masterwork", "name": "无滓", "minimumRollBps": 9300, "outputMultiplierBps": 12500 }
+      ],
+      "alchemyPropertyIds": ["moon_yin", "dawn_yang", "spring_balance"],
+      "description": "以月根为主材，在低温段过滤杂质后缓慢凝丹。"
+    },
+    {
+      "id": "purify_spirit_ink",
+      "name": "调制净化灵墨",
+      "professionId": "alchemy",
+      "durationMinutes": 2,
+      "inputs": [
+        { "itemId": "red_cinnabar", "quantity": 1 },
+        { "itemId": "ash_salt", "quantity": 1 },
+        { "itemId": "clear_spring_water", "quantity": 1 }
+      ],
+      "outputs": [{ "itemId": "spirit_ink", "quantity": 2 }],
+      "failureOutputs": [{ "itemId": "failure_residue", "quantity": 1 }],
+      "toolItemId": "novice_alchemy_cauldron",
+      "allowedRoomIds": ["alchemy_court"],
+      "proficiencyRequired": 60,
+      "baseSuccessBps": 9000,
+      "proficiencyGain": 10,
+      "alchemyPropertyIds": ["cinnabar_trace", "ash_catalyst", "spring_balance"],
+      "description": "用灰盐吸附朱砂杂质，再以清泉调至稳定流速。"
+    },
+    {
+      "id": "smelt_cloudsteel_ingot",
+      "name": "熔炼云钢锭",
+      "professionId": "artifact_crafting",
+      "durationMinutes": 3,
+      "inputs": [
+        { "itemId": "black_iron_ore", "quantity": 2 },
+        { "itemId": "cloud_copper_ore", "quantity": 1 },
+        { "itemId": "ash_salt", "quantity": 1 }
+      ],
+      "outputs": [{ "itemId": "cloudsteel_ingot", "quantity": 1 }],
+      "failureOutputs": [{ "itemId": "failure_residue", "quantity": 2 }],
+      "allowedRoomIds": ["furnace_terrace"],
+      "proficiencyRequired": 0,
+      "baseSuccessBps": 9000,
+      "proficiencyGain": 12,
+      "qualityTiers": [
+        { "id": "standard", "name": "均质", "minimumRollBps": 0, "outputMultiplierBps": 10000 },
+        { "id": "fine", "name": "细晶", "minimumRollBps": 7000, "outputMultiplierBps": 12000 }
+      ],
+      "description": "先熔黑铁承力骨架，再引入云铜形成导灵矿线。"
+    },
+    {
+      "id": "forge_tempered_cloud_blade",
+      "name": "锻造百炼云锋",
+      "professionId": "artifact_crafting",
+      "durationMinutes": 5,
+      "inputs": [
+        { "itemId": "cloudsteel_ingot", "quantity": 2 },
+        { "itemId": "star_mica", "quantity": 1 }
+      ],
+      "outputs": [{ "itemId": "tempered_cloud_blade", "quantity": 1 }],
+      "failureOutputs": [{ "itemId": "failure_residue", "quantity": 2 }],
+      "allowedRoomIds": ["furnace_terrace"],
+      "proficiencyRequired": 180,
+      "baseSuccessBps": 7600,
+      "proficiencyGain": 28,
+      "qualityTiers": [
+        { "id": "standard", "name": "合格", "minimumRollBps": 0, "outputMultiplierBps": 10000, "affixRolls": 1 },
+        { "id": "fine", "name": "精锻", "minimumRollBps": 7000, "outputMultiplierBps": 10000, "affixRolls": 2 },
+        { "id": "masterwork", "name": "百炼", "minimumRollBps": 9300, "outputMultiplierBps": 10000, "affixRolls": 3 }
+      ],
+      "affixPoolId": "qingluo_weapon_affixes",
+      "description": "以星云母分散锻击冲击，完成多轮回火与应力复查。"
+    },
+    {
+      "id": "forge_quarry_guard_armor",
+      "name": "锻造镇岩护甲",
+      "professionId": "artifact_crafting",
+      "durationMinutes": 5,
+      "inputs": [
+        { "itemId": "cloudsteel_ingot", "quantity": 2 },
+        { "itemId": "black_iron_ore", "quantity": 2 }
+      ],
+      "outputs": [{ "itemId": "quarry_guard_armor", "quantity": 1 }],
+      "failureOutputs": [{ "itemId": "failure_residue", "quantity": 2 }],
+      "allowedRoomIds": ["furnace_terrace"],
+      "proficiencyRequired": 160,
+      "baseSuccessBps": 7800,
+      "proficiencyGain": 26,
+      "qualityTiers": [
+        { "id": "standard", "name": "合格", "minimumRollBps": 0, "outputMultiplierBps": 10000, "affixRolls": 1 },
+        { "id": "fine", "name": "承压", "minimumRollBps": 7200, "outputMultiplierBps": 10000, "affixRolls": 2 }
+      ],
+      "affixPoolId": "qingluo_armor_affixes",
+      "description": "按矿场支撑结构分片锻造，再以活动扣件连接。"
+    },
+    {
+      "id": "forge_artisan_stride_boots",
+      "name": "制作踏火工靴",
+      "professionId": "artifact_crafting",
+      "durationMinutes": 4,
+      "inputs": [
+        { "itemId": "cloudsteel_ingot", "quantity": 1 },
+        { "itemId": "spirit_bark", "quantity": 2 },
+        { "itemId": "star_mica", "quantity": 1 }
+      ],
+      "outputs": [{ "itemId": "artisan_stride_boots", "quantity": 1 }],
+      "failureOutputs": [{ "itemId": "failure_residue", "quantity": 1 }],
+      "allowedRoomIds": ["furnace_terrace"],
+      "proficiencyRequired": 220,
+      "baseSuccessBps": 7400,
+      "proficiencyGain": 30,
+      "qualityTiers": [
+        { "id": "standard", "name": "合脚", "minimumRollBps": 0, "outputMultiplierBps": 10000, "affixRolls": 1 },
+        { "id": "fine", "name": "轻稳", "minimumRollBps": 7500, "outputMultiplierBps": 10000, "affixRolls": 2 }
+      ],
+      "affixPoolId": "qingluo_armor_affixes",
+      "description": "以隔热云钢片、树皮软层与云母垫片构成稳定工靴。"
+    },
+    {
+      "id": "prepare_refined_talisman_paper",
+      "name": "制作韧纹符纸",
+      "professionId": "talisman_crafting",
+      "durationMinutes": 2,
+      "inputs": [
+        { "itemId": "spirit_bark", "quantity": 2 },
+        { "itemId": "clear_spring_water", "quantity": 1 }
+      ],
+      "outputs": [{ "itemId": "refined_talisman_paper", "quantity": 3 }],
+      "failureOutputs": [{ "itemId": "failure_residue", "quantity": 1 }],
+      "toolItemId": "talisman_brush",
+      "allowedRoomIds": ["talisman_alley"],
+      "proficiencyRequired": 0,
+      "baseSuccessBps": 9200,
+      "proficiencyGain": 10,
+      "description": "捶洗树皮纤维并按同一方向抄纸，保留连续导灵纹路。"
+    },
+    {
+      "id": "draw_warding_talisman",
+      "name": "绘制护脉符",
+      "professionId": "talisman_crafting",
+      "durationMinutes": 2,
+      "inputs": [
+        { "itemId": "refined_talisman_paper", "quantity": 1 },
+        { "itemId": "spirit_ink", "quantity": 1 }
+      ],
+      "outputs": [{ "itemId": "warding_talisman", "quantity": 2 }],
+      "failureOutputs": [{ "itemId": "failure_residue", "quantity": 1 }],
+      "toolItemId": "talisman_brush",
+      "allowedRoomIds": ["talisman_alley"],
+      "proficiencyRequired": 80,
+      "baseSuccessBps": 8600,
+      "proficiencyGain": 16,
+      "talisman": { "effect": { "type": "STATUS", "key": "meridian_guard", "amount": 1, "durationMinutes": 15 }, "maxUses": 1 },
+      "description": "以闭合护脉纹稳定经络，落笔后逐段检查断纹。"
+    },
+    {
+      "id": "draw_swift_talisman",
+      "name": "绘制轻身符",
+      "professionId": "talisman_crafting",
+      "durationMinutes": 3,
+      "inputs": [
+        { "itemId": "refined_talisman_paper", "quantity": 1 },
+        { "itemId": "spirit_ink", "quantity": 1 },
+        { "itemId": "thunder_wood", "quantity": 1 }
+      ],
+      "outputs": [{ "itemId": "swift_talisman", "quantity": 2 }],
+      "failureOutputs": [{ "itemId": "failure_residue", "quantity": 1 }],
+      "toolItemId": "talisman_brush",
+      "allowedRoomIds": ["talisman_alley"],
+      "proficiencyRequired": 180,
+      "baseSuccessBps": 8000,
+      "proficiencyGain": 22,
+      "talisman": { "effect": { "type": "STATUS", "key": "swift_step", "amount": 1, "durationMinutes": 10 }, "maxUses": 1 },
+      "description": "借雷木微电维持流风纹路的连续推进。"
+    },
+    {
+      "id": "carve_calmwater_plate",
+      "name": "雕制止水阵盘",
+      "professionId": "formation_crafting",
+      "durationMinutes": 4,
+      "inputs": [
+        { "itemId": "quiet_jade_shard", "quantity": 1 },
+        { "itemId": "star_mica", "quantity": 2 },
+        { "itemId": "ash_salt", "quantity": 1 }
+      ],
+      "outputs": [{ "itemId": "calmwater_array_plate", "quantity": 1 }],
+      "failureOutputs": [{ "itemId": "failure_residue", "quantity": 1 }],
+      "toolItemId": "formation_chisel",
+      "allowedRoomIds": ["formation_yard"],
+      "proficiencyRequired": 100,
+      "baseSuccessBps": 8200,
+      "proficiencyGain": 20,
+      "formationId": "calmwater_focus_formation",
+      "description": "将静玉置于中心，用星云母分散边界波动。"
+    },
+    {
+      "id": "craft_four_gate_anchor",
+      "name": "制作四门定枢",
+      "professionId": "formation_crafting",
+      "durationMinutes": 5,
+      "inputs": [
+        { "itemId": "cloudsteel_ingot", "quantity": 1 },
+        { "itemId": "quiet_jade_shard", "quantity": 1 },
+        { "itemId": "thunder_array_core", "quantity": 1 }
+      ],
+      "outputs": [{ "itemId": "four_gate_anchor", "quantity": 1 }],
+      "failureOutputs": [{ "itemId": "failure_residue", "quantity": 2 }],
+      "toolItemId": "formation_chisel",
+      "allowedRoomIds": ["formation_yard"],
+      "proficiencyRequired": 260,
+      "baseSuccessBps": 7200,
+      "proficiencyGain": 34,
+      "qualityTiers": [
+        { "id": "standard", "name": "定枢", "minimumRollBps": 0, "outputMultiplierBps": 10000, "affixRolls": 1 },
+        { "id": "fine", "name": "合门", "minimumRollBps": 7600, "outputMultiplierBps": 10000, "affixRolls": 2 }
+      ],
+      "affixPoolId": "qingluo_armor_affixes",
+      "formationId": "four_gate_guard_formation",
+      "description": "以云钢承力、静玉稳流、雷核补充边界灵机。"
+    },
+    {
+      "id": "inscribe_thunder_array_core",
+      "name": "刻制雷引阵核",
+      "professionId": "formation_crafting",
+      "durationMinutes": 4,
+      "inputs": [
+        { "itemId": "thunder_wood", "quantity": 1 },
+        { "itemId": "cloud_copper_ore", "quantity": 2 },
+        { "itemId": "star_mica", "quantity": 1 }
+      ],
+      "outputs": [{ "itemId": "thunder_array_core", "quantity": 1 }],
+      "failureOutputs": [{ "itemId": "failure_residue", "quantity": 1 }],
+      "toolItemId": "formation_chisel",
+      "allowedRoomIds": ["formation_yard"],
+      "proficiencyRequired": 180,
+      "baseSuccessBps": 7800,
+      "proficiencyGain": 26,
+      "formationId": "four_gate_guard_formation",
+      "description": "让云铜闭合雷木电流，并以云母隔开突发回冲。"
+    }
+  ],
+  "productionOrders": [
+    {
+      "id": "alchemy_daily_supply",
+      "name": "丹院温脉补给",
+      "professionId": "alchemy",
+      "period": "DAILY",
+      "inputs": [{ "itemId": "meridian_warming_pill", "quantity": 2 }],
+      "reward": { "currency": "MUNDANE", "amount": "7200" },
+      "proficiencyReward": 20,
+      "description": "向东哨巡检队提供两枚可追溯温脉丸。"
+    },
+    {
+      "id": "artifact_daily_supply",
+      "name": "矿场云钢补给",
+      "professionId": "artifact_crafting",
+      "period": "DAILY",
+      "inputs": [{ "itemId": "cloudsteel_ingot", "quantity": 2 }],
+      "reward": { "currency": "SPIRIT_STONE", "amount": "18" },
+      "proficiencyReward": 22,
+      "description": "为矿场支撑件交付两锭成分均匀的云钢。"
+    },
+    {
+      "id": "talisman_repeat_supply",
+      "name": "转运护脉符批次",
+      "professionId": "talisman_crafting",
+      "period": "REPEATABLE",
+      "inputs": [{ "itemId": "warding_talisman", "quantity": 3 }],
+      "reward": { "currency": "NETWORK_CREDIT", "amount": "45" },
+      "proficiencyReward": 16,
+      "description": "交付三张经过断纹检查的护脉符。"
+    },
+    {
+      "id": "formation_daily_supply",
+      "name": "阵坪止水阵盘",
+      "professionId": "formation_crafting",
+      "period": "DAILY",
+      "inputs": [{ "itemId": "calmwater_array_plate", "quantity": 1 }],
+      "reward": { "currency": "SECT_CONTRIBUTION", "amount": "35" },
+      "proficiencyReward": 24,
+      "description": "为公共修炼区交付一面校准合格的止水阵盘。"
+    }
+  ],
+  "dailyCommissions": [
+    { "id": "commission_alchemy_supply", "name": "今日丹院补给", "professionId": "alchemy", "orderId": "alchemy_daily_supply", "description": "按日验收温脉丸批次。" },
+    { "id": "commission_artifact_supply", "name": "今日矿场补给", "professionId": "artifact_crafting", "orderId": "artifact_daily_supply", "description": "按日验收云钢锭批次。" },
+    { "id": "commission_talisman_supply", "name": "符巷流转批次", "professionId": "talisman_crafting", "orderId": "talisman_repeat_supply", "description": "可重复交付护脉符批次。" },
+    { "id": "commission_formation_supply", "name": "今日阵坪校准", "professionId": "formation_crafting", "orderId": "formation_daily_supply", "description": "按日验收止水阵盘。" }
+  ],
+  "materialSources": [
+    { "id": "source_dawnleaf", "itemId": "dawnleaf", "sourceType": "GATHERING", "sourceId": "dawnleaf_patch", "description": "朝露叶田的成熟侧叶。" },
+    { "id": "source_moonroot", "itemId": "moonroot", "sourceType": "GATHERING", "sourceId": "moonroot_bed", "description": "月根浅泽的成熟根段。" },
+    { "id": "source_spring", "itemId": "clear_spring_water", "sourceType": "GATHERING", "sourceId": "spring_collection", "description": "青萝泉眼的定量取水槽。" },
+    { "id": "source_black_iron", "itemId": "black_iron_ore", "sourceType": "GATHERING", "sourceId": "black_iron_face", "description": "赤岩采场沉纹矿面。" },
+    { "id": "source_cloud_copper", "itemId": "cloud_copper_ore", "sourceType": "GATHERING", "sourceId": "cloud_copper_seam", "description": "云铜支洞的导灵细脉。" },
+    { "id": "source_star_mica", "itemId": "star_mica", "sourceType": "LOOT", "sourceId": "qingluo_quarry_vein", "description": "云母混合矿脉的稀有夹层并受保底保护。" },
+    { "id": "source_quiet_jade", "itemId": "quiet_jade_shard", "sourceType": "LOOT", "sourceId": "qingluo_formation_stones", "description": "静玉潭阵材采集的保底产物。" },
+    { "id": "source_ash_salt", "itemId": "ash_salt", "sourceType": "GATHERING", "sourceId": "ash_salt_crust", "description": "灰盐滩未污染的上层盐壳。" },
+    { "id": "source_spirit_bark", "itemId": "spirit_bark", "sourceType": "LOOT", "sourceId": "qingluo_talisman_grove", "description": "雷木林自然脱落的聚灵树皮。" },
+    { "id": "source_cinnabar", "itemId": "red_cinnabar", "sourceType": "GATHERING", "sourceId": "red_cinnabar_bank", "description": "寒泽边缘的赤脉朱砂岸。" },
+    { "id": "source_spirit_ink", "itemId": "spirit_ink", "sourceType": "CRAFTING", "sourceId": "purify_spirit_ink", "description": "丹院净化调制。" },
+    { "id": "source_talisman_paper", "itemId": "refined_talisman_paper", "sourceType": "CRAFTING", "sourceId": "prepare_refined_talisman_paper", "description": "符巷捶洗抄纸工序。" },
+    { "id": "source_cloudsteel", "itemId": "cloudsteel_ingot", "sourceType": "CRAFTING", "sourceId": "smelt_cloudsteel_ingot", "description": "叠焰炉台分段熔炼。" },
+    { "id": "source_calmwater_plate", "itemId": "calmwater_array_plate", "sourceType": "CRAFTING", "sourceId": "carve_calmwater_plate", "description": "四门阵坪校准雕制。" },
+    { "id": "source_thunder_core", "itemId": "thunder_array_core", "sourceType": "CRAFTING", "sourceId": "inscribe_thunder_array_core", "description": "雷木、云铜与云母组成的闭合阵核。" }
+  ],
+  "shopEconomies": [
+    {
+      "id": "qingluo_tool_market",
+      "name": "青萝工具供需",
+      "itemIds": ["herb_sickle", "ore_pick", "talisman_brush", "formation_chisel", "novice_alchemy_cauldron"],
+      "supplyBps": 11500,
+      "demandBps": 10200,
+      "taxBps": 300,
+      "sinkReason": "工坊工具维护与安全检验费",
+      "description": "标准工具供应充足，价格包含统一检验与维护回收费。"
+    },
+    {
+      "id": "qingluo_consumable_market",
+      "name": "青萝成品供需",
+      "itemIds": ["meridian_warming_pill", "clarity_pill", "warding_talisman", "swift_talisman"],
+      "supplyBps": 9500,
+      "demandBps": 11200,
+      "taxBps": 500,
+      "sinkReason": "成品抽检、废料处理与公共阵坪维护",
+      "description": "常用成品需求偏高，交易税用于抽检和生产废料回收。"
+    }
+  ],
+  "equipmentSets": [
+    {
+      "id": "qingluo_masterwork_set",
+      "name": "青萝匠心套装",
+      "itemIds": ["tempered_cloud_blade", "quarry_guard_armor", "four_gate_anchor", "artisan_stride_boots"],
+      "bonuses": [
+        { "pieces": 2, "bonuses": { "defense": 6, "maxHealth": 30 } },
+        { "pieces": 4, "bonuses": { "attack": 10, "spiritualPower": 10, "speed": 4 } }
+      ],
+      "description": "两件提高承压能力，四件形成器、甲、枢、步之间的完整导灵回路。"
+    }
+  ]
+}

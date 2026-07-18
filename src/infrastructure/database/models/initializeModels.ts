@@ -35,6 +35,7 @@ import { CharacterEquipment } from "./CharacterEquipment.js";
 import { ExpeditionParticipant } from "./ExpeditionParticipant.js";
 import { V1_MODELS } from "./V1Models.js";
 import { PlayerSession } from "./PlayerSession.js";
+import { V12_MODELS } from "./V12Models.js";
 
 export function initializeModels(sequelize: Sequelize): void {
   Account.initialize(sequelize);
@@ -73,4 +74,5 @@ export function initializeModels(sequelize: Sequelize): void {
   CharacterEquipment.initialize(sequelize);
   ExpeditionParticipant.initialize(sequelize);
   for (const model of V1_MODELS) model.initialize(sequelize);
+  for (const model of V12_MODELS) model.initialize(sequelize);
 }
