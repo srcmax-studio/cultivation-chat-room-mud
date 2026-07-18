@@ -307,7 +307,12 @@ try {
   );
   await run(alice, "秘境目录", "expedition list", /tide_ruins/u);
   await run(alice, "进入持久化秘境", "expedition enter tide_ruins", /已进入/u);
-  await run(alice, "秘境状态", "expedition status", /秘境进行中/u);
+  await run(
+    alice,
+    "秘境状态",
+    "expedition status",
+    /撤离失败率 10%（成功率 90%）/u,
+  );
   await run(alice, "秘境节点探索", "expedition explore", /完成节点|战斗失败/u);
   const expeditionResult = await alice.command("expedition extract");
   verify("秘境撤离幂等结算", expeditionResult, /撤离成功|撤离失败|战斗失败/u);

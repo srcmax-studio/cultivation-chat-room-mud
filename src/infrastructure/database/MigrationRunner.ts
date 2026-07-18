@@ -13,6 +13,7 @@ import { createV12ProfessionsMigration } from "./migrations/011-create-v12-profe
 import { createV13MultiplayerMigration } from "./migrations/012-create-v13-multiplayer.js";
 import { createV14OperationsMigration } from "./migrations/013-create-v14-operations.js";
 import { createV15SeasonsMigration } from "./migrations/014-create-v15-seasons.js";
+import { addExpeditionDefinitionSnapshotsMigration } from "./migrations/015-add-expedition-definition-snapshots.js";
 import type { Migration } from "./migrations/Migration.js";
 import type { AppLogger } from "../logging/AppLogger.js";
 
@@ -36,6 +37,7 @@ export class MigrationRunner {
     createV13MultiplayerMigration,
     createV14OperationsMigration,
     createV15SeasonsMigration,
+    addExpeditionDefinitionSnapshotsMigration,
   ];
 
   constructor(

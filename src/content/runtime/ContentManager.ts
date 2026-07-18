@@ -1,5 +1,7 @@
 import { QueryTypes, type Transaction } from "sequelize";
 import type { Database } from "../../infrastructure/database/Database.js";
+import { createExpeditionSnapshot } from "../../domain/expedition/ExpeditionSnapshot.js";
+import { ExpeditionInstance } from "../../infrastructure/database/models/ExpeditionInstance.js";
 import {
   ContentPackInstallation,
   ContentPackVersion,
@@ -137,6 +139,7 @@ export class ContentManager {
       });
     }
     await this.reload();
+    await this.backfillActiveExpeditionSnapshots();
   }
 
   async list(): Promise<ContentPackStatus[]> {
@@ -382,6 +385,39 @@ export class ContentManager {
         { where: { enabled: true } },
       );
       throw error;
+    }
+  }
+
+  private async backfillActiveExpeditionSnapshots(): Promise<void> {
+    const updated = await this.database.transaction(async (transaction) => {
+      const rows = await ExpeditionInstance.findAll({
+        where: { status: "ACTIVE", definitionData: null },
+        order: [["id", "ASC"]],
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      for (const row of rows) {
+        const definition = this.catalog.findExpedition(row.definitionId);
+        if (!definition) {
+          throw new ContentValidationError([
+            `活动秘境 ${row.id} 引用了不存在的定义：${row.definitionId}`,
+          ]);
+        }
+        try {
+          row.definitionData = JSON.stringify(
+            createExpeditionSnapshot(definition, this.catalog),
+          );
+        } catch (error) {
+          throw new ContentValidationError([
+            `活动秘境 ${row.id} 无法生成完整定义快照：${error instanceof Error ? error.message : String(error)}`,
+          ]);
+        }
+        await row.save({ transaction });
+      }
+      return rows.length;
+    });
+    if (updated > 0) {
+      this.logger.info("已固化旧活动秘境定义快照。", { count: updated });
     }
   }
 

@@ -31,6 +31,7 @@
   "glossary": [],
   "quests": [],
   "questExtensions": [],
+  "expeditionExtensions": [],
   "academyCourses": [],
   "gatheringZones": [],
   "productionOrders": [],
@@ -100,7 +101,7 @@ const catalog = new ContentLoader().loadData(core, [customPack])
 npm run content:validate
 ```
 
-校验覆盖内容版本、内容包 ID、条目 ID、房间出口、连续境界与相邻突破事件、功法前置、武技前置、敌人引用、秘境阶段与奖励、公司行业数值、旧数据映射、任务事件生产者与目标、奖励物品和最低内容配额。任何错误都会以非零状态退出并阻止服务启动。
+校验覆盖内容版本、内容包 ID、条目 ID、房间出口、连续境界与相邻突破事件、功法前置、武技前置、敌人引用、秘境阶段撤离失败率与奖励、公司行业数值、旧数据映射、任务事件生产者与目标、奖励物品和最低内容配额。任何错误都会以非零状态退出并阻止服务启动。
 
 完整工具链：
 

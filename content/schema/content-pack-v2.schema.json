@@ -41,6 +41,7 @@
     "martialArts": { "$ref": "#/$defs/definitions" },
     "enemies": { "$ref": "#/$defs/definitions" },
     "expeditions": { "$ref": "#/$defs/definitions" },
+    "expeditionExtensions": { "$ref": "#/$defs/expeditionExtensions" },
     "companyIndustries": { "$ref": "#/$defs/definitions" },
     "legacyAliases": { "type": "array", "items": { "type": "object" } },
     "breakthroughEvents": { "$ref": "#/$defs/definitions" },
@@ -182,6 +183,34 @@
           { "required": ["description"] },
           { "required": ["stepExtensions"] }
         ],
+        "additionalProperties": false
+      }
+    },
+    "expeditionExtensions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["expeditionId", "stageExtensions"],
+        "properties": {
+          "expeditionId": { "$ref": "#/$defs/id" },
+          "stageExtensions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["stageId", "extractionFailureBps"],
+              "properties": {
+                "stageId": { "$ref": "#/$defs/id" },
+                "extractionFailureBps": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1
+          }
+        },
         "additionalProperties": false
       }
     },

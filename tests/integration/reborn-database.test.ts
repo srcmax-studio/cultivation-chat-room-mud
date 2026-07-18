@@ -999,7 +999,25 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       });
       instance!.seed = "integration-success-seed";
       await instance!.save({ transaction });
-      await expedition.extract(left.character.id, transaction);
+      expect(instance!.definitionData).toContain("extractionFailureBps");
+      expect(JSON.parse(instance!.definitionData!)).toMatchObject({
+        version: 1,
+        definition: { id: "tide_ruins" },
+        enemies: expect.any(Array),
+        martialArts: expect.any(Array),
+        rewardItems: expect.any(Array),
+      });
+      const catalogLookup = vi.spyOn(catalog, "findExpedition");
+      try {
+        const firstResult = await expedition.extract(left.character.id, transaction);
+        expect(firstResult).toContain("撤离成功");
+        expect(await expedition.extract(left.character.id, transaction)).toBe(
+          firstResult,
+        );
+        expect(catalogLookup).not.toHaveBeenCalled();
+      } finally {
+        catalogLookup.mockRestore();
+      }
       const system = await ledger.getSystemWallet("MUNDANE", transaction);
       const player = await ledger.getCharacterWallet(
         left.character.id,
@@ -1059,11 +1077,14 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     );
     expect(
       await ExpeditionInstance.count({
-        where: { status: ["EXTRACTED", "FAILED"] },
+        where: { status: "EXTRACTED" },
       }),
     ).toBe(1);
     expect(await CompanyOrder.count({ where: { status: "SETTLED" } })).toBe(1);
     expect(await CompanyInvestment.count()).toBe(2);
+    expect(await ServerHistory.count({
+      where: { eventType: "EXPEDITION_CLEAR", referenceId: "tide_ruins" },
+    })).toBe(0);
   });
 
   it("小队秘境需成员确认加入并按参与者持久化分配", async () => {
@@ -1109,23 +1130,39 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
         where: { expeditionId, status: "ACTIVE" },
       }),
     ).toBe(2);
-    const exploration = await database.transaction((transaction) =>
-      expedition.explore(leader.character.id, transaction),
+    expect(await expedition.status(leader.character.id)).toContain(
+      "撤离失败率 10%（成功率 90%）",
     );
-    expect(exploration).toContain("完成节点");
-    const partyFight = await CombatInstance.findOne({
-      where: { challengerId: leader.character.id, type: "EXPEDITION" },
-    });
-    expect(partyFight?.snapshotData).toContain("队长道友");
-    expect(partyFight?.snapshotData).toContain("队员道友");
-    expect(
-      await combat.log(member.character.id, partyFight!.id),
-    ).not.toHaveLength(0);
+    const enemyLookup = vi.spyOn(catalog, "findEnemy");
+    const martialArtLookup = vi.spyOn(catalog, "findMartialArt");
+    const itemLookup = vi.spyOn(catalog, "findItem");
+    try {
+      const exploration = await database.transaction((transaction) =>
+        expedition.explore(leader.character.id, transaction),
+      );
+      expect(exploration).toContain("完成节点");
+      const partyFight = await CombatInstance.findOne({
+        where: { challengerId: leader.character.id, type: "EXPEDITION" },
+      });
+      expect(partyFight?.snapshotData).toContain("队长道友");
+      expect(partyFight?.snapshotData).toContain("队员道友");
+      expect(
+        await combat.log(member.character.id, partyFight!.id),
+      ).not.toHaveLength(0);
 
-    const extraction = await database.transaction((transaction) =>
-      expedition.extract(leader.character.id, transaction),
-    );
-    expect(extraction).toContain("小队分配");
+      const extraction = await database.transaction((transaction) =>
+        expedition.extract(leader.character.id, transaction),
+      );
+      expect(extraction).toContain("小队分配");
+      expect(extraction).toContain("潮纹贝×2");
+      expect(enemyLookup).not.toHaveBeenCalled();
+      expect(martialArtLookup).not.toHaveBeenCalled();
+      expect(itemLookup).not.toHaveBeenCalled();
+    } finally {
+      enemyLookup.mockRestore();
+      martialArtLookup.mockRestore();
+      itemLookup.mockRestore();
+    }
     expect(
       await ExpeditionParticipant.count({
         where: { expeditionId, status: "EXTRACTED" },
@@ -1134,6 +1171,79 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     expect(await expedition.status(member.character.id)).toContain(
       "小队撤离成功",
     );
+  });
+
+  it("秘境超过数据库截止时间后拒绝探索并以明确原因结算", async () => {
+    const registered = await authentication.register(
+      "expired_expedition",
+      "迟归道友",
+    );
+    await CharacterProfile.update(
+      { roomId: "expedition_gate" },
+      { where: { characterId: registered.character.id } },
+    );
+    await database.transaction((transaction) =>
+      expedition.enter(registered.character.id, "tide_ruins", transaction),
+    );
+    const instance = await ExpeditionInstance.findOne({
+      where: { characterId: registered.character.id, status: "ACTIVE" },
+    });
+    instance!.deadlineAt = new Date(0);
+    await instance!.save();
+
+    await expect(database.transaction((transaction) =>
+      expedition.explore(registered.character.id, transaction),
+    )).rejects.toMatchObject({ code: "EXPEDITION_DEADLINE_PASSED" });
+    expect(JSON.parse(instance!.exploredData)).toEqual([]);
+    expect(await database.transaction((transaction) =>
+      expedition.extract(registered.character.id, transaction),
+    )).toContain("已超过秘境截止时间");
+    expect(await ExpeditionInstance.count({
+      where: { id: instance!.id, status: "FAILED" },
+    })).toBe(1);
+  });
+
+  it("秘境完整快照损坏时稳定拒绝且不回退实时目录", async () => {
+    const registered = await authentication.register(
+      "bad_exped_snap",
+      "快照守门人",
+    );
+    await CharacterProfile.update(
+      { roomId: "expedition_gate" },
+      { where: { characterId: registered.character.id } },
+    );
+    await database.transaction((transaction) =>
+      expedition.enter(registered.character.id, "tide_ruins", transaction),
+    );
+    const instance = await ExpeditionInstance.findOne({
+      where: { characterId: registered.character.id, status: "ACTIVE" },
+    });
+    const validSnapshot = instance!.definitionData!;
+    instance!.definitionData = "";
+    await instance!.save();
+    const catalogLookup = vi.spyOn(catalog, "findExpedition");
+    try {
+      await expect(expedition.status(registered.character.id)).rejects.toMatchObject({
+        code: "EXPEDITION_SNAPSHOT_INVALID",
+      });
+      expect(catalogLookup).not.toHaveBeenCalled();
+    } finally {
+      catalogLookup.mockRestore();
+    }
+
+    const invalidBps = JSON.parse(validSnapshot) as {
+      definition: { stages: Array<{ extractionFailureBps: number }> };
+    };
+    invalidBps.definition.stages[0]!.extractionFailureBps = 10_001;
+    instance!.definitionData = JSON.stringify(invalidBps);
+    await instance!.save();
+    const combatsBefore = await CombatInstance.count();
+    await expect(database.transaction((transaction) =>
+      expedition.extract(registered.character.id, transaction),
+    )).rejects.toMatchObject({ code: "EXPEDITION_SNAPSHOT_INVALID" });
+    await instance!.reload();
+    expect(instance!.status).toBe("ACTIVE");
+    expect(await CombatInstance.count()).toBe(combatsBefore);
   });
 
   it("战斗、指定房间吐纳和排位结算产生可验证任务事件", async () => {
@@ -1371,9 +1481,13 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       expect(await database.transaction((transaction) =>
         expedition.explore(leader.character.id, transaction),
       )).toContain("已经探索");
-      await database.transaction((transaction) =>
-        expedition.extract(leader.character.id, transaction),
+      await ExpeditionInstance.update(
+        { seed: "danger-success-0" },
+        { where: { id: expeditionId } },
       );
+      expect(await database.transaction((transaction) =>
+        expedition.extract(leader.character.id, transaction),
+      )).toContain("撤离成功");
     };
 
     await complete(
@@ -5312,6 +5426,22 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
   });
 
   it("内容包启停失败时保留旧目录并回滚安装状态", async () => {
+    const legacy = await authentication.register(
+      "legacy_exped_snap",
+      "旧秘境快照",
+    );
+    await CharacterProfile.update(
+      { roomId: "expedition_gate" },
+      { where: { characterId: legacy.character.id } },
+    );
+    await database.transaction((transaction) =>
+      expedition.enter(legacy.character.id, "tide_ruins", transaction),
+    );
+    const legacyInstance = await ExpeditionInstance.findOne({
+      where: { characterId: legacy.character.id, status: "ACTIVE" },
+    });
+    legacyInstance!.definitionData = null;
+    await legacyInstance!.save();
     const manager = new ContentManager(
       config.contentDirectory,
       catalog,
@@ -5319,6 +5449,8 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       new AppLogger({ test: "content-manager" }),
     );
     await manager.initialize();
+    await legacyInstance!.reload();
+    expect(legacyInstance!.definitionData).toContain("extractionFailureBps");
     const originalItems = catalog.items.length;
     await expect(manager.disable("m4_mvp_world")).rejects.toThrow(/缺少依赖/u);
     expect(catalog.items.length).toBe(originalItems);

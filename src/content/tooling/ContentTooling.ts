@@ -21,6 +21,7 @@ export const CONTENT_DEFINITION_SECTIONS = [
   "martialArts",
   "enemies",
   "expeditions",
+  "expeditionExtensions",
   "companyIndustries",
   "legacyAliases",
   "breakthroughEvents",
@@ -87,7 +88,14 @@ function entries(pack: ContentPackData, section: DefinitionSection): unknown[] {
 function definitionId(value: unknown, index: number): string {
   if (value && typeof value === "object") {
     const record = value as Record<string, unknown>;
-    for (const key of ["id", "itemId", "roomId", "realmId", "questId"]) {
+    for (const key of [
+      "id",
+      "itemId",
+      "roomId",
+      "realmId",
+      "questId",
+      "expeditionId",
+    ]) {
       if (typeof record[key] === "string") return record[key];
     }
   }

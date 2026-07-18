@@ -84,6 +84,21 @@ describe("ContentLoader", () => {
     expect(catalog.getRoom("boundary_watch")?.objects).toContainEqual(
       expect.objectContaining({ id: "boundary_reading" }),
     );
+    expect(
+      catalog.expeditions.flatMap((expedition) => expedition.stages).every(
+        (stage) =>
+          Number.isSafeInteger(stage.extractionFailureBps) &&
+          stage.extractionFailureBps! >= 0 &&
+          stage.extractionFailureBps! <= 10_000,
+      ),
+    ).toBe(true);
+    expect(
+      catalog.findExpedition("tide_ruins")?.stages[0]?.extractionFailureBps,
+    ).toBe(1_000);
+    expect(
+      catalog.findExpedition("origin_furnace_stabilization")?.stages[1]
+        ?.extractionFailureBps,
+    ).toBe(7_500);
     expect(catalog.findGlossary("灵石")?.id).toBe("spirit_stone_currency");
     expect(
       catalog.findBreakthroughEvent("foundation", "golden_core")?.successText,
@@ -353,6 +368,9 @@ describe("ContentLoader", () => {
     expect(legacyCatalog.diagnostics).toContainEqual(expect.objectContaining({
       code: "LEGACY_QUEST_EVENT_TARGETS",
     }));
+    expect(legacyCatalog.diagnostics).toContainEqual(expect.objectContaining({
+      code: "LEGACY_EXPEDITION_DANGER",
+    }));
     const legacyEnabled = loader.load("content", {
       enabledPackIds: new Set(legacyPacks.map((pack) => pack.packId)),
       gameVersion: "1.5.0",
@@ -549,6 +567,125 @@ describe("ContentLoader", () => {
         title: " ",
       }],
     }], { gameVersion: "1.5.0" })).toThrow(/questExtensions 字段不完整/u);
+  });
+
+  it("显式组合秘境撤离率扩展并拒绝缺失、冲突和越界基点", () => {
+    const loader = new ContentLoader();
+    const base = loader.readBase("content");
+    const packs = loader.readPacks("content");
+    const closure = packs.find(
+      (pack) => pack.packId === "v16_gameplay_closure",
+    )!;
+    const legacyPacks = packs.filter((pack) => pack.packId !== closure.packId);
+    const loadClosure = (candidate: ContentPackData) =>
+      loader.loadData(base, [...legacyPacks, candidate], {
+        gameVersion: "1.6.0",
+      });
+    const withBps = (extractionFailureBps: number): ContentPackData => ({
+      ...closure,
+      expeditionExtensions: closure.expeditionExtensions!.map(
+        (extension, index) => index === 0
+          ? {
+              ...extension,
+              stageExtensions: extension.stageExtensions.map((stage, stageIndex) =>
+                stageIndex === 0 ? { ...stage, extractionFailureBps } : stage,
+              ),
+            }
+          : extension,
+      ),
+    });
+
+    expect(() => loader.loadData(base, legacyPacks, {
+      gameVersion: "1.6.0",
+      allowLegacyQuestEventTargets: true,
+    })).toThrow(/秘境 tide_ruins 的阶段 shore 引用或数值无效/u);
+    for (const invalid of [
+      -1,
+      10_001,
+      0.5,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+    ]) {
+      expect(() => loadClosure(withBps(invalid))).toThrow(
+        /expeditionExtensions 字段不完整/u,
+      );
+    }
+    expect(() => loadClosure({
+      ...closure,
+      expeditionExtensions: closure.expeditionExtensions!.map(
+        (extension, index) => index === 0
+          ? {
+              ...extension,
+              stageExtensions: extension.stageExtensions.slice(1),
+            }
+          : extension,
+      ),
+    })).toThrow(/秘境 tide_ruins 的阶段 shore 引用或数值无效/u);
+    expect(() => loadClosure({
+      ...closure,
+      expeditionExtensions: [
+        ...closure.expeditionExtensions!,
+        closure.expeditionExtensions![0]!,
+      ],
+    })).toThrow(/重复声明秘境扩展：tide_ruins/u);
+    expect(() => loadClosure({
+      ...closure,
+      expeditionExtensions: closure.expeditionExtensions!.map(
+        (extension, index) => index === 0
+          ? {
+              ...extension,
+              stageExtensions: [
+                ...extension.stageExtensions,
+                extension.stageExtensions[0]!,
+              ],
+            }
+          : extension,
+      ),
+    })).toThrow(/秘境 tide_ruins 的阶段被重复扩展：shore/u);
+    expect(() => loadClosure({
+      ...closure,
+      expeditionExtensions: [
+        ...closure.expeditionExtensions!,
+        {
+          expeditionId: "missing_expedition",
+          stageExtensions: [{ stageId: "missing", extractionFailureBps: 1 }],
+        },
+      ],
+    })).toThrow(/扩展了不存在的秘境：missing_expedition/u);
+    expect(() => loadClosure({
+      ...closure,
+      expeditionExtensions: closure.expeditionExtensions!.map(
+        (extension, index) => index === 0
+          ? {
+              ...extension,
+              stageExtensions: [{
+                stageId: "missing_stage",
+                extractionFailureBps: 1,
+              }],
+            }
+          : extension,
+      ),
+    })).toThrow(/秘境 tide_ruins 中不存在的阶段：missing_stage/u);
+
+    const followup: ContentPackData = {
+      schemaVersion: 2,
+      packId: "expedition_extension_conflict",
+      packVersion: "1.0.0",
+      gameVersion: ">=1.6.0 <2.0.0",
+      name: "秘境扩展冲突夹具",
+      dependencies: [{ packId: closure.packId, version: "^1.6.0" }],
+      expeditionExtensions: [{
+        expeditionId: "tide_ruins",
+        stageExtensions: [{ stageId: "shore", extractionFailureBps: 2_000 }],
+      }],
+    };
+    expect(() => loader.loadData(
+      base,
+      [...legacyPacks, closure, followup],
+      { gameVersion: "1.6.0" },
+    )).toThrow(
+      /秘境扩展字段重复：tide_ruins:stage:shore:extractionFailureBps/u,
+    );
   });
 
   it("加载声明 contentFiles 的目录内容包", () => {

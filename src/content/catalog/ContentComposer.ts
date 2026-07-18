@@ -7,6 +7,7 @@ import type {
   RoomDefinition,
   RoomExitDefinition,
   ItemDefinitionData,
+  ExpeditionDefinition,
   QuestDefinition,
 } from "./ContentTypes.js";
 
@@ -145,6 +146,37 @@ function questExtensionClaims(
   return claims;
 }
 
+function extendExpedition(
+  expedition: ExpeditionDefinition,
+  extension: NonNullable<ContentPackData["expeditionExtensions"]>[number],
+  packId: string,
+): string[] {
+  const stageIds = new Set<string>();
+  const claims: string[] = [];
+  for (const stageExtension of extension.stageExtensions ?? []) {
+    const normalizedStageId = normalizedId(stageExtension.stageId);
+    if (stageIds.has(normalizedStageId)) {
+      throw new ContentValidationError([
+        `秘境 ${expedition.id} 的阶段被重复扩展：${stageExtension.stageId}`,
+      ]);
+    }
+    const stage = expedition.stages.find(
+      (candidate) => normalizedId(candidate.id) === normalizedStageId,
+    );
+    if (!stage) {
+      throw new ContentValidationError([
+        `内容包 ${packId} 扩展了秘境 ${expedition.id} 中不存在的阶段：${stageExtension.stageId}`,
+      ]);
+    }
+    stageIds.add(normalizedStageId);
+    stage.extractionFailureBps = stageExtension.extractionFailureBps;
+    claims.push(
+      `${normalizedId(expedition.id)}:stage:${normalizedStageId}:extractionFailureBps`,
+    );
+  }
+  return claims;
+}
+
 /** 纯数据组合器：不依赖文件系统，可直接用于测试、插件或后台编辑器。 */
 export class ContentComposer {
   compose(
@@ -157,9 +189,11 @@ export class ContentComposer {
     const professionExtensionIds = new Set<string>();
     const realmExtensionIds = new Set<string>();
     const questExtensionClaimsSeen = new Set<string>();
+    const expeditionExtensionClaimsSeen = new Set<string>();
 
     for (const pack of packs) {
       const questExtensionIdsInPack = new Set<string>();
+      const expeditionExtensionIdsInPack = new Set<string>();
       if (![1, 2].includes(pack.schemaVersion) || !pack.packId || !pack.name) {
         throw new ContentValidationError([
           "内容包必须提供 schemaVersion=1 或 2、packId 和 name。",
@@ -341,6 +375,41 @@ export class ContentComposer {
         questExtensionIdsInPack.add(normalizedQuestId);
         for (const claim of claims) questExtensionClaimsSeen.add(claim);
         extendQuest(quest, extension, pack.packId);
+      }
+
+      for (const extension of pack.expeditionExtensions ?? []) {
+        const normalizedExpeditionId = normalizedId(extension.expeditionId);
+        if (expeditionExtensionIdsInPack.has(normalizedExpeditionId)) {
+          throw new ContentValidationError([
+            `内容包 ${pack.packId} 重复声明秘境扩展：${extension.expeditionId}`,
+          ]);
+        }
+        const expedition = data.expeditions.find(
+          (candidate) => normalizedId(candidate.id) === normalizedExpeditionId,
+        );
+        if (!expedition) {
+          throw new ContentValidationError([
+            `内容包 ${pack.packId} 扩展了不存在的秘境：${extension.expeditionId}`,
+          ]);
+        }
+        const candidate = clone(expedition);
+        const claims = extendExpedition(candidate, extension, pack.packId);
+        if (!claims.length) {
+          throw new ContentValidationError([
+            `秘境扩展没有可应用阶段：${extension.expeditionId}`,
+          ]);
+        }
+        const duplicateClaim = claims.find((claim) =>
+          expeditionExtensionClaimsSeen.has(claim),
+        );
+        if (duplicateClaim) {
+          throw new ContentValidationError([
+            `秘境扩展字段重复：${duplicateClaim}`,
+          ]);
+        }
+        expeditionExtensionIdsInPack.add(normalizedExpeditionId);
+        for (const claim of claims) expeditionExtensionClaimsSeen.add(claim);
+        expedition.stages = candidate.stages;
       }
 
       for (const extension of pack.roomExtensions ?? []) {

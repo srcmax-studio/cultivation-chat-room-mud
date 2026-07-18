@@ -76,6 +76,8 @@ describe("Schema v2 content tooling", () => {
     const tooling = new ContentTooling();
     const base = JSON.parse(readFileSync("content/game-content.json", "utf8")) as GameContentData;
     const installed = new ContentLoader().readPacks("content");
+    const closure = installed.find(pack => pack.packId === "v16_gameplay_closure")!;
+    expect(tooling.inspect(closure).definitions.expeditionExtensions).toBe(6);
     const dependent = {
       ...v2Pack,
       packId: "v2_dependent",

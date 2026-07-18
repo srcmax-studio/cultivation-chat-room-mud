@@ -207,6 +207,20 @@ export class ContentLoader {
         message: "兼容载入 v1.5 历史任务事件目标；启用 v16_gameplay_closure 后将使用可执行生产链。",
       });
     }
+    if (
+      semver.lt(gameVersion, "1.6.0") &&
+      validated.expeditions.some((expedition) =>
+        expedition.stages.some((stage) =>
+          stage.extractionFailureBps === undefined,
+        ),
+      )
+    ) {
+      diagnostics.push({
+        severity: "warning",
+        code: "LEGACY_EXPEDITION_DANGER",
+        message: "兼容载入 v1.5 历史秘境 danger；v1.6 内容必须显式提供 extractionFailureBps。",
+      });
+    }
     return new ContentCatalog(
       validated,
       composed.packs,
@@ -322,6 +336,7 @@ export class ContentLoader {
       "academyCourses",
       "enemies",
       "expeditions",
+      "expeditionExtensions",
       "companyIndustries",
       "legacyAliases",
       "breakthroughEvents",
@@ -415,6 +430,25 @@ export class ContentLoader {
       ) {
         throw new ContentValidationError([
           `内容包 ${raw.packId} 的 questExtensions 字段不完整。`,
+        ]);
+      }
+    }
+    for (const extension of (raw.expeditionExtensions ?? []) as unknown[]) {
+      if (
+        !isRecord(extension) ||
+        !isNonEmptyString(extension.expeditionId) ||
+        !Array.isArray(extension.stageExtensions) ||
+        extension.stageExtensions.length === 0 ||
+        !extension.stageExtensions.every((stage) =>
+          isRecord(stage) &&
+          isNonEmptyString(stage.stageId) &&
+          Number.isSafeInteger(stage.extractionFailureBps) &&
+          Number(stage.extractionFailureBps) >= 0 &&
+          Number(stage.extractionFailureBps) <= 10_000,
+        )
+      ) {
+        throw new ContentValidationError([
+          `内容包 ${raw.packId} 的 expeditionExtensions 字段不完整。`,
         ]);
       }
     }
@@ -636,7 +670,11 @@ export class ContentLoader {
             typeof stage.name === "string" &&
             typeof stage.description === "string" &&
             typeof stage.unlockMinute === "number" &&
-            typeof stage.danger === "number" &&
+            (typeof stage.danger === "number" ||
+              typeof stage.extractionFailureBps === "number") &&
+            (stage.danger === undefined || typeof stage.danger === "number") &&
+            (stage.extractionFailureBps === undefined ||
+              typeof stage.extractionFailureBps === "number") &&
             (stage.enemyId === undefined ||
               typeof stage.enemyId === "string") &&
             Array.isArray(stage.rewards) &&
@@ -1306,14 +1344,28 @@ export class ContentLoader {
         problems,
       );
       for (const stage of expedition.stages) {
+        const extractionRiskInvalid = semver.gte(gameVersion, "1.6.0")
+          ? !Number.isSafeInteger(stage.extractionFailureBps) ||
+            Number(stage.extractionFailureBps) < 0 ||
+            Number(stage.extractionFailureBps) > 10_000
+          : stage.extractionFailureBps !== undefined
+            ? !Number.isSafeInteger(stage.extractionFailureBps) ||
+              stage.extractionFailureBps < 0 ||
+              stage.extractionFailureBps > 10_000
+            : !Number.isFinite(stage.danger) ||
+              Number(stage.danger) < 0 ||
+              Number(stage.danger) > 20;
         if (
           (stage.enemyId && !enemyIds.has(stage.enemyId)) ||
+          !Number.isSafeInteger(stage.unlockMinute) ||
           stage.unlockMinute < 0 ||
-          stage.danger < 0 ||
+          extractionRiskInvalid ||
           stage.rewards.some(
             (reward) =>
               !itemIds.has(reward.itemId) ||
+              !Number.isSafeInteger(reward.quantity) ||
               reward.quantity < 1 ||
+              !Number.isFinite(reward.chance) ||
               reward.chance < 0 ||
               reward.chance > 1,
           )

@@ -398,6 +398,7 @@ export interface ContentPackData {
   martialArts?: MartialArtDefinition[];
   enemies?: EnemyDefinition[];
   expeditions?: ExpeditionDefinition[];
+  expeditionExtensions?: ExpeditionExtensionDefinition[];
   companyIndustries?: CompanyIndustryDefinition[];
   legacyAliases?: LegacyAliasDefinition[];
   breakthroughEvents?: BreakthroughEventDefinition[];
@@ -480,10 +481,23 @@ export interface ExpeditionStageDefinition {
   id: string;
   name: string;
   unlockMinute: number;
-  danger: number;
+  /** @deprecated v1.5 及更早内容使用的含混危险值；v1.6 起使用 extractionFailureBps。 */
+  danger?: number;
+  /** 当前阶段撤离失败概率（基点），范围 0..10000。 */
+  extractionFailureBps?: number;
   enemyId?: string;
   rewards: Array<{ itemId: string; quantity: number; chance: number }>;
   description: string;
+}
+
+export interface ExpeditionStageExtensionDefinition {
+  stageId: string;
+  extractionFailureBps: number;
+}
+
+export interface ExpeditionExtensionDefinition {
+  expeditionId: string;
+  stageExtensions: ExpeditionStageExtensionDefinition[];
 }
 
 export interface ExpeditionDefinition {

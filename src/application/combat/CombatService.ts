@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { Op, type Transaction } from "sequelize";
 import type { ContentCatalog } from "../../content/catalog/ContentCatalog.js";
+import type {
+  EnemyDefinition,
+  MartialArtDefinition,
+} from "../../content/catalog/ContentTypes.js";
 import { CommandError } from "../../command/CommandError.js";
 import {
   CombatEngine,
@@ -62,6 +66,11 @@ export interface CombatLogView {
     text: string;
   }>;
   recent: Array<{ id: string; type: CombatType; status: string; createdAt: string }>;
+}
+
+export interface ExpeditionEncounterSnapshot {
+  enemy: EnemyDefinition;
+  martialArt?: MartialArtDefinition;
 }
 
 export class CombatService {
@@ -414,11 +423,26 @@ export class CombatService {
     enemyId: string,
     seed: string,
     transaction: Transaction,
+    encounterSnapshot?: ExpeditionEncounterSnapshot,
   ): Promise<{ won: boolean; combatId: string; logs: string[] }> {
     if (!characterIds.length)
       throw new CommandError("秘境小队为空。", "EXPEDITION_PARTY_EMPTY");
-    const enemy = this.catalog.findEnemy(enemyId);
+    if (encounterSnapshot && encounterSnapshot.enemy.id !== enemyId) {
+      throw new CommandError("秘境敌人快照与阶段引用不一致。", "ENEMY_SNAPSHOT_INVALID");
+    }
+    const enemy = encounterSnapshot?.enemy ?? this.catalog.findEnemy(enemyId);
     if (!enemy) throw new CommandError("秘境敌人不存在。", "ENEMY_NOT_FOUND");
+    const enemyMartialArt = encounterSnapshot
+      ? encounterSnapshot.martialArt
+      : enemy.martialArtId
+        ? this.catalog.findMartialArt(enemy.martialArtId)
+        : undefined;
+    if (
+      encounterSnapshot &&
+      enemy.martialArtId !== encounterSnapshot.martialArt?.id
+    ) {
+      throw new CommandError("秘境敌人武技快照不完整。", "ENEMY_SNAPSHOT_INVALID");
+    }
     const members = await Promise.all(
       characterIds.map((characterId) => this.fighter(characterId, transaction)),
     );
@@ -462,14 +486,10 @@ export class CombatService {
       spiritualPower: enemy.spiritualPower,
       defense: enemy.defense,
       speed: enemy.speed,
-      skillName: enemy.martialArtId
-        ? (this.catalog.findMartialArt(enemy.martialArtId)?.name ?? "攻击")
-        : "攻击",
+      skillName: enemyMartialArt?.name ?? "攻击",
       skillPower: enemy.attack,
       maxEnergy: Math.max(20, enemy.spiritualPower * 2),
-      skillEnergyCost: enemy.martialArtId
-        ? (this.catalog.findMartialArt(enemy.martialArtId)?.energyCost ?? 0)
-        : 0,
+      skillEnergyCost: enemyMartialArt?.energyCost ?? 0,
     };
     const ranked = await this.profile(leaderId, transaction);
     const result = this.engine.resolve(seed, party, enemyFighter, [
