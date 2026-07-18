@@ -1,0 +1,348 @@
+{
+  "schemaVersion": 1,
+  "product": "cultivation-chat-room-mud",
+  "version": "1.3.0",
+  "gitSha": "0868add04c43f66ad8aa6924e1a702c3bdc93b77",
+  "verification": {
+    "startedAt": "2026-07-18T08:04:39.000Z",
+    "completedAt": "2026-07-18T08:23:32.192Z",
+    "durationSeconds": 1133,
+    "results": {
+      "localVerification": {
+        "status": "passed",
+        "command": "npm run verify:local",
+        "details": {
+          "serverTestFiles": 34,
+          "serverTests": 162,
+          "mariaDbIntegrationTests": 45,
+          "adminWebTests": 2,
+          "discordBotTests": 19,
+          "playerWebTests": 4
+        }
+      },
+      "install": {
+        "status": "passed",
+        "command": "npm ci"
+      },
+      "build": {
+        "status": "passed",
+        "command": "npm run build"
+      },
+      "typecheck": {
+        "status": "passed",
+        "command": "npm run check"
+      },
+      "lint": {
+        "status": "passed",
+        "command": "npm run lint"
+      },
+      "contentValidation": {
+        "status": "passed",
+        "command": "npm run content:validate",
+        "details": {
+          "locations": 50,
+          "items": 102,
+          "techniques": 35,
+          "martialArts": 20,
+          "quests": 30,
+          "courses": 7,
+          "realms": 8,
+          "equipment": 18,
+          "affixes": 12,
+          "breakthroughEvents": 7,
+          "caves": 1,
+          "seasons": 1,
+          "teamRaids": 2,
+          "worldBosses": 3,
+          "multiplayerEvents": 6
+        }
+      },
+      "serverTests": {
+        "status": "passed",
+        "command": "npm run test:coverage",
+        "details": {
+          "testFiles": 34,
+          "tests": 162,
+          "mariaDbIntegrationTests": 45
+        }
+      },
+      "workspaceTests": {
+        "status": "passed",
+        "command": "npm run test --workspaces --if-present",
+        "details": {
+          "adminWeb": 2,
+          "discordBot": 19,
+          "playerWeb": 4
+        }
+      },
+      "webSocketE2e": {
+        "status": "passed",
+        "command": "npm run test:e2e:websocket",
+        "details": {
+          "steps": 140
+        }
+      },
+      "protocolV2E2e": {
+        "status": "passed",
+        "command": "npm run test:e2e:protocol-v2",
+        "details": {
+          "steps": 7
+        }
+      },
+      "telnetE2e": {
+        "status": "passed",
+        "command": "npm run test:e2e:telnet",
+        "details": {
+          "steps": 21
+        }
+      },
+      "accessContracts": {
+        "status": "passed",
+        "command": "npm run test:e2e:contracts",
+        "details": {
+          "steps": 38
+        }
+      },
+      "adminApiE2e": {
+        "status": "passed",
+        "command": "npm run test:e2e:admin",
+        "details": {
+          "steps": 19
+        }
+      },
+      "browserE2e": {
+        "status": "passed",
+        "command": "npm run test:e2e:browser",
+        "details": {
+          "desktop": true,
+          "mobile": true,
+          "horizontalOverflow": false
+        }
+      },
+      "slowConsumer": {
+        "status": "passed",
+        "command": "npm run test:slow-consumer",
+        "details": {
+          "closeCode": 1013,
+          "closeReason": "slow_consumer"
+        }
+      },
+      "databaseFaultRecovery": {
+        "status": "passed",
+        "command": "npm run test:fault",
+        "details": {
+          "recovered": true
+        }
+      },
+      "backupRestore": {
+        "status": "passed",
+        "command": "npm run backup:drill",
+        "details": {
+          "migrations": 12,
+          "imbalance": 0,
+          "negativeWallets": 0,
+          "orphanEntries": 0
+        }
+      },
+      "processRestart": {
+        "status": "passed",
+        "command": "npm run test:restart",
+        "details": {
+          "persistedState": "retreat_active"
+        }
+      },
+      "dependencyAudit": {
+        "status": "passed",
+        "command": "npm audit --registry=https://registry.npmjs.org --audit-level=high",
+        "details": {
+          "vulnerabilities": 0
+        }
+      },
+      "dockerImages": {
+        "status": "passed",
+        "command": "docker build --target <target>",
+        "details": {
+          "server": {
+            "id": "sha256:4db50dedeb3d5b0ef2f053a6b3b517f9e1b8da6b1196d8ed37df6e916a311a6a",
+            "user": "node"
+          },
+          "playerWeb": {
+            "id": "sha256:6d8555c52ad7e332d789322c7aa4a97c853e301d311cea2eab7127b58fe23c8c",
+            "user": "101"
+          },
+          "adminWeb": {
+            "id": "sha256:bb834e3319ed1ece614e1f6b43177e020a27afc1d67725f7ab5669f719035f7b",
+            "user": "101"
+          },
+          "discordBot": {
+            "id": "sha256:d19df47785f5856f95b389da6099f6a74c449ec4338563ed53d926c47a783301",
+            "user": "node"
+          }
+        }
+      }
+    }
+  },
+  "database": {
+    "migrationCount": 12,
+    "migrations": [
+      "001-create-reborn-core",
+      "002-create-m2-gameplay",
+      "003-create-m3-social",
+      "004-create-m4-mvp",
+      "005-create-equipment-and-martial-arts",
+      "006-create-expedition-participants",
+      "007-create-v1-platform",
+      "008-create-v1-integration-audit",
+      "009-create-caves",
+      "010-create-player-sessions",
+      "011-create-v12-professions",
+      "012-create-v13-multiplayer"
+    ],
+    "compatibility": {
+      "emptyDatabase": "passed",
+      "v1Database": "passed",
+      "repeatRun": "passed",
+      "latestPriorRelease": "011-to-012 passed"
+    }
+  },
+  "content": {
+    "files": {
+      "game-content.json": "sha256:ddadde44fc85d196339c5fce6b27e9fd5f9f1622ff27a9d8c0d5f7acc70a2d94",
+      "010-changning-north.json": "sha256:e5ed7ea89904ee55db623f0cb5d29104733856f1376a79cd6e64d821bca4ffa9",
+      "020-m4-mvp.json": "sha256:d3b98095837970a87ea2254cf95d51673d5b6961865eb3c98f58b2fffcd0beac",
+      "030-s3-s9-foundation.json": "sha256:4ab6961e4336737dcc8c448bd50e73ee0998ac949bc844e98b5e8623b4296a13",
+      "040-v1-systems.json": "sha256:823a62a3a6ab06567304a8dd0fc5811bfe49ac1c1962eb9e8d7645d408c9c262",
+      "050-v12-four-arts.json": "sha256:c6521a465be390f7106bb832ddb52850fdc25c2d5607b99ae9185ffd8f918fca",
+      "060-v13-multiplayer-world.json": "sha256:f8abddec893aa035a656045585b141e16fc3649fabba435fbfeab66670e5e155"
+    }
+  },
+  "coverage": {
+    "core": {
+      "total": {
+        "lines": {
+          "total": 3509,
+          "covered": 3173,
+          "skipped": 0,
+          "pct": 90.42
+        },
+        "statements": {
+          "total": 3892,
+          "covered": 3418,
+          "skipped": 0,
+          "pct": 87.82
+        },
+        "functions": {
+          "total": 652,
+          "covered": 604,
+          "skipped": 0,
+          "pct": 92.63
+        },
+        "branches": {
+          "total": 2744,
+          "covered": 2077,
+          "skipped": 0,
+          "pct": 75.69
+        },
+        "branchesTrue": {
+          "total": 0,
+          "covered": 0,
+          "skipped": 0,
+          "pct": 100
+        }
+      }
+    },
+    "global": {
+      "total": {
+        "lines": {
+          "total": 7034,
+          "covered": 5943,
+          "skipped": 0,
+          "pct": 84.48
+        },
+        "statements": {
+          "total": 7719,
+          "covered": 6401,
+          "skipped": 0,
+          "pct": 82.92
+        },
+        "functions": {
+          "total": 1407,
+          "covered": 1211,
+          "skipped": 0,
+          "pct": 86.06
+        },
+        "branches": {
+          "total": 5812,
+          "covered": 4286,
+          "skipped": 0,
+          "pct": 73.74
+        },
+        "branchesTrue": {
+          "total": 0,
+          "covered": 0,
+          "skipped": 0,
+          "pct": 100
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "status": "passed",
+    "command": "npm audit --registry=https://registry.npmjs.org --audit-level=high",
+    "high": 0,
+    "critical": 0,
+    "total": 0
+  },
+  "image": {
+    "digest": "sha256:4db50dedeb3d5b0ef2f053a6b3b517f9e1b8da6b1196d8ed37df6e916a311a6a",
+    "status": "built"
+  },
+  "stability": {
+    "short": {
+      "status": "passed",
+      "command": "SOAK_DURATION_SECONDS=10 SOAK_CLIENTS=5 SOAK_TICK_MS=500 SOAK_COMMAND_INTERVAL_MS=1000 npm run test:soak",
+      "requestedDurationSeconds": 10,
+      "actualDurationSeconds": 10.305,
+      "clients": 5,
+      "commands": 50,
+      "reconnects": 0,
+      "readinessFailures": 0,
+      "errors": 0
+    },
+    "long72Hour": {
+      "status": "not_run",
+      "command": "SOAK_DURATION_SECONDS=259200 npm run test:soak",
+      "reason": "A 72-hour deployment run has not been completed in this verification environment."
+    }
+  },
+  "load": {
+    "status": "passed",
+    "command": "LOAD_CONNECTIONS=100 npm run test:load",
+    "connections": 100,
+    "connectP95Ms": 19
+  },
+  "recovery": {
+    "status": "passed",
+    "databaseInterruption": {
+      "status": "passed",
+      "recovered": true
+    },
+    "processRestart": {
+      "status": "passed",
+      "persistedState": "retreat_active"
+    },
+    "backupRestore": {
+      "status": "passed",
+      "migrations": 12,
+      "imbalance": 0,
+      "negativeWallets": 0,
+      "orphanEntries": 0
+    },
+    "priorReleaseUpgrade": {
+      "status": "passed",
+      "migrationsBefore": 11,
+      "migrationsAfter": 12,
+      "repeatRun": true
+    }
+  }
+}
