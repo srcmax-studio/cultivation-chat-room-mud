@@ -37,9 +37,9 @@ function sha256(path: string): string {
 }
 
 function coverage(path: string): CoverageSummary | null {
-  return existsSync(path)
-    ? JSON.parse(readFileSync(path, "utf8")) as CoverageSummary
-    : null;
+  if (!existsSync(path)) return null;
+  const summary = JSON.parse(readFileSync(path, "utf8")) as CoverageSummary;
+  return { total: summary.total };
 }
 
 function jsonEnvironment<T>(name: string, fallback: T): T {
