@@ -95,7 +95,11 @@ export class ContentLoader {
   loadData(
     data: GameContentData,
     packs: readonly ContentPackData[] = [],
-    options: { enforceReleaseQuotas?: boolean; gameVersion?: string } = {},
+    options: {
+      enforceReleaseQuotas?: boolean;
+      gameVersion?: string;
+      allowIncompleteRealmProgression?: boolean;
+    } = {},
   ): ContentCatalog {
     const startedAt = performance.now();
     const base = this.validateShape(data);
@@ -111,6 +115,7 @@ export class ContentLoader {
       validated,
       options.enforceReleaseQuotas ?? false,
       gameVersion,
+      options.allowIncompleteRealmProgression !== true,
     );
     const definitionCount = Object.values(validated)
       .filter(Array.isArray)
@@ -902,6 +907,7 @@ export class ContentLoader {
     data: GameContentData,
     enforceReleaseQuotas: boolean,
     gameVersion: string,
+    enforceRealmProgression: boolean,
   ): void {
     const problems: string[] = [];
     const itemIds = uniqueIds("items", data.items, problems);
@@ -1206,6 +1212,26 @@ export class ContentLoader {
         problems.push(`突破事件 ${event.id} 的境界、概率或路径无效。`);
       }
       breakthroughPairs.add(pair);
+    }
+    if (enforceRealmProgression) {
+      for (const [index, realm] of orderedRealms.slice(0, -1).entries()) {
+        const nextRealm = orderedRealms[index + 1]!;
+        if (nextRealm.order !== realm.order + 1) {
+          problems.push(
+            `境界链在 ${realm.id} 之后不连续：下一个境界 ${nextRealm.id} 的 order 应为 ${realm.order + 1}。`,
+          );
+        }
+        if (realm.breakthrough === null) {
+          problems.push(
+            `非最终境界 ${realm.id} 缺少进入 ${nextRealm.id} 的突破条件。`,
+          );
+        }
+        if (!breakthroughPairs.has(`${realm.id}:${nextRealm.id}`)) {
+          problems.push(
+            `境界链 ${realm.id} -> ${nextRealm.id} 缺少相邻突破事件。`,
+          );
+        }
+      }
     }
     for (const quest of data.quests) {
       if (quest.startRoom && !roomIds.has(quest.startRoom)) {

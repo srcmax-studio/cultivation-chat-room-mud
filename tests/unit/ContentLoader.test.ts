@@ -50,6 +50,22 @@ describe("ContentLoader", () => {
       "tribulation_crossing",
       "true_immortal",
     ]);
+    for (const [index, realm] of catalog.realms.slice(0, -1).entries()) {
+      const nextRealm = catalog.realms[index + 1]!;
+      expect(realm.breakthrough, `${realm.id} 缺少突破条件`).not.toBeNull();
+      expect(nextRealm.order, `${realm.id} 后的境界顺序不连续`).toBe(
+        realm.order + 1,
+      );
+      expect(
+        catalog.findBreakthroughEvent(realm.id, nextRealm.id),
+        `${realm.id} -> ${nextRealm.id} 缺少突破事件`,
+      ).toBeDefined();
+    }
+    expect(catalog.getRealm("void_refining")?.breakthrough).toEqual({
+      cultivation: "10000000",
+      mind: 180,
+      body: 155,
+    });
     expect(catalog.findTechnique("基础纳息法")?.id).toBe("basic_breathing");
     expect(catalog.findQuest("灵网新人登记")?.category).toBe("LONG");
     expect(catalog.findGlossary("灵石")?.id).toBe("spirit_stone_currency");
@@ -102,7 +118,10 @@ describe("ContentLoader", () => {
         description: "验证废弃字段告警。",
       }],
     };
-    const catalog = new ContentLoader().loadData(base, [pack], { gameVersion: "1.2.0" });
+    const catalog = new ContentLoader().loadData(base, [pack], {
+      gameVersion: "1.2.0",
+      allowIncompleteRealmProgression: true,
+    });
     expect(catalog.loadedPacks[0]).toMatchObject({
       id: "schema_v2_metrics",
       schemaVersion: 2,
@@ -159,7 +178,9 @@ describe("ContentLoader", () => {
         },
       ],
     };
-    const catalog = new ContentLoader().loadData(base, [pack]);
+    const catalog = new ContentLoader().loadData(base, [pack], {
+      allowIncompleteRealmProgression: true,
+    });
     expect(catalog.findItem("测试灵果")?.id).toBe("unit_test_item");
     expect(() =>
       new ContentLoader().loadData(base, [
@@ -221,7 +242,9 @@ describe("ContentLoader", () => {
       name: "扩展包",
       dependencies: [{ packId: "foundation_pack", version: "^1.0.0" }],
     };
-    const catalog = new ContentLoader().loadData(base, [extension, foundation]);
+    const catalog = new ContentLoader().loadData(base, [extension, foundation], {
+      allowIncompleteRealmProgression: true,
+    });
     expect(catalog.loadedPacks.map(pack => pack.id)).toEqual([
       "foundation_pack",
       "extension_pack",
@@ -246,6 +269,58 @@ describe("ContentLoader", () => {
     expect(() =>
       new ContentLoader().loadData(base, [{ ...foundation, checksum: "sha256:deadbeef" }]),
     ).toThrow(/校验值不匹配/u);
+  });
+
+  it("拒绝缺少中间突破条件或相邻突破事件的境界链", () => {
+    const loader = new ContentLoader();
+    const base = loader.readBase("content");
+    const packs = loader.readPacks("content");
+    expect(() => loader.loadData(base)).toThrow(
+      /境界链 mortal -> breath 缺少相邻突破事件/u,
+    );
+    expect(() =>
+      loader.loadData(base, [], { allowIncompleteRealmProgression: true }),
+    ).not.toThrow();
+    const endgame = packs.find((pack) => pack.packId === "v15_endgame")!;
+    const withoutVoidBreakthrough: ContentPackData = {
+      ...endgame,
+      realmExtensions: endgame.realmExtensions?.filter(
+        (extension) => extension.realmId !== "void_refining",
+      ),
+    };
+    expect(() =>
+      loader.loadData(base, [
+        ...packs.filter((pack) => pack.packId !== endgame.packId),
+        withoutVoidBreakthrough,
+      ]),
+    ).toThrow(/非最终境界 void_refining 缺少进入 dao_integration 的突破条件/u);
+
+    const withoutAdjacentEvent: ContentPackData = {
+      ...endgame,
+      breakthroughEvents: endgame.breakthroughEvents?.filter(
+        (event) => event.id !== "void_to_dao_confluence",
+      ),
+    };
+    expect(() =>
+      loader.loadData(base, [
+        ...packs.filter((pack) => pack.packId !== endgame.packId),
+        withoutAdjacentEvent,
+      ]),
+    ).toThrow(/境界链 void_refining -> dao_integration 缺少相邻突破事件/u);
+
+    const duplicateRealmExtension: ContentPackData = {
+      ...endgame,
+      realmExtensions: [
+        ...endgame.realmExtensions!,
+        endgame.realmExtensions![0]!,
+      ],
+    };
+    expect(() =>
+      loader.loadData(base, [
+        ...packs.filter((pack) => pack.packId !== endgame.packId),
+        duplicateRealmExtension,
+      ]),
+    ).toThrow(/境界被重复扩展：void_refining/u);
   });
 
   it("加载声明 contentFiles 的目录内容包", () => {

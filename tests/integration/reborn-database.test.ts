@@ -832,6 +832,65 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     ).toBe(1);
   });
 
+  it("炼虚可通过内容包突破节点自然进入合道", async () => {
+    const registered = await authentication.register(
+      "void_breakthrough",
+      "叩问天门道友",
+    );
+    const requirement = catalog.getRealm("void_refining")!.breakthrough!;
+    const event = catalog.findBreakthroughEvent(
+      "void_refining",
+      "dao_integration",
+    )!;
+
+    const preparedText = await database.transaction(async (transaction) => {
+      const state = await CharacterCultivation.findByPk(
+        registered.character.id,
+        { transaction, lock: transaction.LOCK.UPDATE },
+      );
+      state!.realmId = "void_refining";
+      state!.cultivation = requirement.cultivation;
+      state!.mind = requirement.mind;
+      state!.body = requirement.body;
+      await state!.save({ transaction });
+      return cultivation.prepareBreakthrough(
+        registered.character.id,
+        transaction,
+      );
+    });
+    expect(preparedText).toContain("炼虚 → 合道");
+
+    const instance = await BreakthroughInstance.findOne({
+      where: {
+        characterId: registered.character.id,
+        status: "PREPARED",
+      },
+    });
+    expect(instance).toMatchObject({
+      fromRealmId: "void_refining",
+      toRealmId: "dao_integration",
+    });
+    const snapshot = JSON.parse(instance!.snapshotData) as Record<
+      string,
+      unknown
+    >;
+    expect(snapshot.eventId).toBe(event.id);
+    snapshot.chance = 1;
+    instance!.snapshotData = JSON.stringify(snapshot);
+    await instance!.save();
+
+    const result = await database.transaction((transaction) =>
+      cultivation.startBreakthrough(registered.character.id, transaction),
+    );
+    expect(result).toBe(event.successText);
+    expect(
+      await CharacterCultivation.findByPk(registered.character.id),
+    ).toMatchObject({ realmId: "dao_integration", stage: 0 });
+    expect(await BreakthroughInstance.findByPk(instance!.id)).toMatchObject({
+      status: "SUCCEEDED",
+    });
+  });
+
   it("持久化完成 M3 转账、好友、结契、群组和私聊闭环", async () => {
     const left = await authentication.register("social_left", "甲道友");
     const right = await authentication.register("social_right", "乙道友");

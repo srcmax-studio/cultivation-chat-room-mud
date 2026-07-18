@@ -101,6 +101,7 @@ export class ContentComposer {
     const loadedPacks: LoadedContentPack[] = [];
     const packIds = new Set<string>();
     const professionExtensionIds = new Set<string>();
+    const realmExtensionIds = new Set<string>();
 
     for (const pack of packs) {
       if (![1, 2].includes(pack.schemaVersion) || !pack.packId || !pack.name) {
@@ -234,14 +235,21 @@ export class ContentComposer {
       }
 
       for (const extension of pack.realmExtensions ?? []) {
+        const normalizedRealmId = normalizedId(extension.realmId);
+        if (realmExtensionIds.has(normalizedRealmId)) {
+          throw new ContentValidationError([
+            `境界被重复扩展：${extension.realmId}`,
+          ]);
+        }
         const realm = data.realms.find(
-          (candidate) => candidate.id === extension.realmId,
+          (candidate) => normalizedId(candidate.id) === normalizedRealmId,
         );
         if (!realm) {
           throw new ContentValidationError([
             `内容包 ${pack.packId} 扩展了不存在的境界：${extension.realmId}`,
           ]);
         }
+        realmExtensionIds.add(normalizedRealmId);
         realm.breakthrough = clone(extension.breakthrough);
       }
 
