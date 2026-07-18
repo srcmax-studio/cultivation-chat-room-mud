@@ -9,8 +9,14 @@ import { SessionRecord } from "../../infrastructure/database/models/SessionRecor
 import { WalletAccount, type Currency } from "../../infrastructure/database/models/WalletAccount.js";
 import {
   AdminAuditLog,
+  Organization,
+  OrganizationMember,
   type AdminUser,
 } from "../../infrastructure/database/models/V1Models.js";
+import {
+  SectApplication,
+  SectQueueJob,
+} from "../../infrastructure/database/models/V13Models.js";
 import type { LedgerService } from "../economy/LedgerService.js";
 import type { TargetResolver } from "../social/TargetResolver.js";
 
@@ -227,6 +233,88 @@ export class AdminService {
 
   commandAudit(): Promise<AuditLog[]> {
     return AuditLog.findAll({ order: [["createdAt", "DESC"]], limit: 200 });
+  }
+
+  async sects(): Promise<Record<string, unknown>[]> {
+    const organizations = await Organization.findAll({
+      where: { type: "SECT" },
+      order: [["createdAt", "DESC"]],
+      limit: 100,
+    });
+    return Promise.all(organizations.map(async organization => {
+      const [members, applications, activeQueues] = await Promise.all([
+        OrganizationMember.count({
+          where: { organizationId: organization.id, role: ["OWNER", "ELDER", "STEWARD", "MEMBER"] },
+        }),
+        SectApplication.count({ where: { organizationId: organization.id, status: "PENDING" } }),
+        SectQueueJob.count({ where: { organizationId: organization.id, status: "ACTIVE" } }),
+      ]);
+      return {
+        id: organization.id,
+        name: organization.name,
+        status: organization.status,
+        ownerCharacterId: organization.ownerCharacterId,
+        announcement: organization.announcement,
+        members,
+        pendingApplications: applications,
+        activeQueues,
+        createdAt: organization.createdAt,
+      };
+    }));
+  }
+
+  async governSect(input: {
+    operator: AdminUser;
+    target: string;
+    action: "freeze" | "unfreeze" | "cancel_queue";
+    reason: string;
+    requestId: string;
+  }): Promise<void> {
+    if (input.reason.trim().length < 4) throw new CommandError("操作原因至少 4 个字符。", "ADMIN_REASON_REQUIRED");
+    if (!["freeze", "unfreeze", "cancel_queue"].includes(input.action)) {
+      throw new CommandError("宗门治理动作无效。", "SECT_GOVERNANCE_ACTION_INVALID");
+    }
+    await this.database.transaction(async transaction => {
+      const auditAction = `SECT_${input.action.toUpperCase()}`;
+      const replay = await AdminAuditLog.findOne({
+        where: { requestId: input.requestId },
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      if (replay) {
+        if (
+          replay.adminUserId !== input.operator.id ||
+          replay.action !== auditAction ||
+          replay.targetId !== input.target
+        ) throw new CommandError("requestId 已用于不同的管理操作。", "IDEMPOTENCY_CONFLICT");
+        return;
+      }
+      const organization = await Organization.findByPk(input.target, {
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      if (!organization || organization.type !== "SECT") {
+        throw new CommandError("宗门不存在。", "SECT_NOT_FOUND");
+      }
+      if (input.action === "freeze") organization.status = "SUSPENDED";
+      if (input.action === "unfreeze") organization.status = "ACTIVE";
+      if (input.action === "cancel_queue") {
+        await SectQueueJob.update(
+          { status: "CANCELLED", settledAt: new Date() },
+          { where: { organizationId: organization.id, status: "ACTIVE" }, transaction },
+        );
+      }
+      await organization.save({ transaction });
+      await this.record({
+        operator: input.operator,
+        action: auditAction,
+        targetType: "SECT",
+        targetId: organization.id,
+        reason: input.reason,
+        requestId: input.requestId,
+        metadata: { status: organization.status },
+      }, transaction);
+    });
   }
 
   async record(

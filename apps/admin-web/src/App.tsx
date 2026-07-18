@@ -6,6 +6,7 @@ import {
   ClipboardCheck,
   FileWarning,
   Gauge,
+  Landmark,
   LogOut,
   Menu,
   RefreshCw,
@@ -19,7 +20,7 @@ import {
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AdminApi, ApiError, type AdminIdentity } from "./api.js";
 
-type View = "dashboard" | "accounts" | "reports" | "economy" | "content" | "audit";
+type View = "dashboard" | "accounts" | "sects" | "reports" | "economy" | "content" | "audit";
 type Json = Record<string, unknown>;
 
 const api = new AdminApi();
@@ -129,6 +130,14 @@ function Reports({ items, resolve }: { items: Json[]; resolve(id: string): void 
   return <div className="table-wrap"><table><thead><tr><th>举报人</th><th>目标</th><th>原因</th><th>状态</th><th>操作</th></tr></thead><tbody>{items.map(item => <tr key={String(item.id)}><td>{String(item.reporterId)}</td><td>{String(item.targetId)}</td><td className="long-cell">{String(item.reason)}</td><td>{String(item.status)}</td><td><button type="button" disabled={item.status === "RESOLVED"} onClick={() => resolve(String(item.id))}>处理</button></td></tr>)}</tbody></table></div>;
 }
 
+function Sects({ items, govern }: { items: Json[]; govern(id: string, action: string): void }) {
+  return <div className="table-wrap"><table><thead><tr><th>宗门</th><th>状态</th><th>宗主</th><th>成员</th><th>申请</th><th>队列</th><th>操作</th></tr></thead><tbody>{items.map(item => {
+    const id = String(item.id);
+    const frozen = item.status === "SUSPENDED";
+    return <tr key={id}><td>{String(item.name)}<small>{id}</small></td><td>{String(item.status)}</td><td>{String(item.ownerCharacterId)}</td><td>{String(item.members ?? 0)}</td><td>{String(item.pendingApplications ?? 0)}</td><td>{String(item.activeQueues ?? 0)}</td><td className="row-actions"><button type="button" onClick={() => govern(id, frozen ? "unfreeze" : "freeze")}>{frozen ? "恢复" : "冻结"}</button><button type="button" onClick={() => govern(id, "cancel_queue")}>取消队列</button></td></tr>;
+  })}</tbody></table>{!items.length && <p className="empty">没有宗门记录。</p>}</div>;
+}
+
 function Economy({ data, compensate }: { data: Json | null; compensate(): void }) {
   const anomalies = (data?.anomalies ?? {}) as Json;
   const wallets = (data?.wallets ?? []) as Json[];
@@ -224,6 +233,7 @@ export function App() {
     try {
       if (view === "dashboard") setData(await api.get<Json>("/v1/admin/dashboard"));
       if (view === "accounts") setItems((await api.get<{ items: Json[] }>(`/v1/admin/accounts?query=${encodeURIComponent(query)}`)).items);
+      if (view === "sects") setItems((await api.get<{ items: Json[] }>("/v1/admin/sects")).items);
       if (view === "reports") setItems((await api.get<{ items: Json[] }>("/v1/admin/reports")).items);
       if (view === "economy") setData(await api.get<Json>(`/v1/admin/economy${query ? `?character=${encodeURIComponent(query)}` : ""}`));
       if (view === "content") setItems((await api.get<{ items: Json[] }>("/v1/admin/content/packs")).items);
@@ -240,12 +250,13 @@ export function App() {
   const navigation: Array<{ id: View; label: string; icon: typeof Gauge }> = [
     { id: "dashboard", label: "运行总览", icon: Gauge },
     { id: "accounts", label: "账号与角色", icon: UserRoundSearch },
+    { id: "sects", label: "宗门治理", icon: Landmark },
     { id: "reports", label: "举报审核", icon: FileWarning },
     { id: "economy", label: "账本经济", icon: CircleDollarSign },
     { id: "content", label: "内容包", icon: Boxes },
     { id: "audit", label: "审计日志", icon: ClipboardCheck },
   ];
-  const titles: Record<View, string> = { dashboard: "运行总览", accounts: "账号与角色", reports: "举报与申诉", economy: "账本与经济异常", content: "内容包生命周期", audit: "管理审计" };
+  const titles: Record<View, string> = { dashboard: "运行总览", accounts: "账号与角色", sects: "宗门治理", reports: "举报与申诉", economy: "账本与经济异常", content: "内容包生命周期", audit: "管理审计" };
 
   if (!identity) return <Login onLogin={setIdentity} />;
 
@@ -259,6 +270,11 @@ export function App() {
     target: packId,
     run: async reason => { await api.post(`/v1/admin/content/packs/${encodeURIComponent(packId)}/${action}`, { reason, confirmation: packId }); await load(); },
   });
+  const governSect = (target: string, action: string) => setConfirmation({
+    title: `${action === "freeze" ? "冻结" : action === "unfreeze" ? "恢复" : "取消队列"}宗门 ${target}`,
+    target,
+    run: async reason => { await api.post("/v1/admin/sects/governance", { target, action, reason, confirmation: target }); await load(); },
+  });
   const compensate = () => setConfirmation({
     title: "发放经济补偿",
     target: query,
@@ -267,9 +283,9 @@ export function App() {
 
   return (
     <div className="admin-shell">
-      <header className="topbar"><button className="mobile-menu" type="button" title="打开工作区" aria-label="打开工作区" onClick={() => setMobileNav(true)}><Menu size={19} /></button><div className="top-brand"><Shield size={19} /><strong>九州灵网管理台</strong><span>v1.2.0</span></div><div className="operator"><span>{identity.username}</span><small>{identity.role}</small><button type="button" title="退出" aria-label="退出" onClick={() => void api.logout().then(() => setIdentity(null))}><LogOut size={17} /></button></div></header>
+      <header className="topbar"><button className="mobile-menu" type="button" title="打开工作区" aria-label="打开工作区" onClick={() => setMobileNav(true)}><Menu size={19} /></button><div className="top-brand"><Shield size={19} /><strong>九州灵网管理台</strong><span>v1.3.0</span></div><div className="operator"><span>{identity.username}</span><small>{identity.role}</small><button type="button" title="退出" aria-label="退出" onClick={() => void api.logout().then(() => setIdentity(null))}><LogOut size={17} /></button></div></header>
       <aside className={`sidebar ${mobileNav ? "open" : ""}`}><div className="side-heading"><span>工作区</span><button type="button" title="关闭工作区" aria-label="关闭工作区" onClick={() => setMobileNav(false)}><X size={17} /></button></div>{navigation.map(item => { const Icon = item.icon; return <button type="button" key={item.id} className={view === item.id ? "active" : ""} onClick={() => { setView(item.id); setData(null); setItems([]); setMobileNav(false); }}><Icon size={17} />{item.label}</button>; })}<div className="side-status"><Activity size={15} />管理 API 已认证</div></aside>
-      <main className="workspace"><Toolbar title={titles[view]} busy={busy} refresh={() => void load()} />{(view === "accounts" || view === "economy") && <form className="search-bar" onSubmit={event => { event.preventDefault(); void load(); }}><Search size={17} /><input aria-label="搜索" value={query} onChange={event => setQuery(event.target.value)} placeholder="账号、昵称或永久编号" /><button type="submit">查询</button></form>}{error && <div className="error-banner" role="alert">{error}</div>}{busy && <div className="loading-bar" />}{view === "dashboard" && <Dashboard data={data} />}{view === "accounts" && <Accounts items={items} onAction={moderate} />}{view === "reports" && <Reports items={items} resolve={id => setConfirmation({ title: `处理举报 ${id}`, target: id, run: async reason => { await api.post("/v1/admin/reports/resolve", { reportId: id, resolution: reason }); await load(); } })} />}{view === "economy" && <Economy data={data} compensate={compensate} />}{view === "content" && <ContentPacks items={items} action={contentAction} preflight={pack => api.post<Json>("/v1/admin/content/preflight", { pack })} upload={pack => void api.post("/v1/admin/content/upload", { pack, reason: "管理台上传" }).then(load).catch(caught => setError(caught instanceof Error ? caught.message : "上传失败"))} />}{view === "audit" && <Audit data={data} />}</main>
+      <main className="workspace"><Toolbar title={titles[view]} busy={busy} refresh={() => void load()} />{(view === "accounts" || view === "economy") && <form className="search-bar" onSubmit={event => { event.preventDefault(); void load(); }}><Search size={17} /><input aria-label="搜索" value={query} onChange={event => setQuery(event.target.value)} placeholder="账号、昵称或永久编号" /><button type="submit">查询</button></form>}{error && <div className="error-banner" role="alert">{error}</div>}{busy && <div className="loading-bar" />}{view === "dashboard" && <Dashboard data={data} />}{view === "accounts" && <Accounts items={items} onAction={moderate} />}{view === "sects" && <Sects items={items} govern={governSect} />}{view === "reports" && <Reports items={items} resolve={id => setConfirmation({ title: `处理举报 ${id}`, target: id, run: async reason => { await api.post("/v1/admin/reports/resolve", { reportId: id, resolution: reason }); await load(); } })} />}{view === "economy" && <Economy data={data} compensate={compensate} />}{view === "content" && <ContentPacks items={items} action={contentAction} preflight={pack => api.post<Json>("/v1/admin/content/preflight", { pack })} upload={pack => void api.post("/v1/admin/content/upload", { pack, reason: "管理台上传" }).then(load).catch(caught => setError(caught instanceof Error ? caught.message : "上传失败"))} />}{view === "audit" && <Audit data={data} />}</main>
       {confirmation && <ConfirmDialog title={confirmation.title} target={confirmation.target} onCancel={() => setConfirmation(null)} onConfirm={reason => void confirmation.run(reason).then(() => setConfirmation(null)).catch(caught => setError(caught instanceof Error ? caught.message : "操作失败"))} />}
     </div>
   );

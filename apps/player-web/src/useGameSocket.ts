@@ -149,7 +149,7 @@ export function useGameSocket(): GameSocketState {
       ws.send(JSON.stringify({
         type: "hello",
         protocolVersion: ACCESS_PROTOCOL_VERSION,
-        client: "player-web/1.2.0",
+        client: "player-web/1.3.0",
       }));
     });
     ws.addEventListener("message", event => {

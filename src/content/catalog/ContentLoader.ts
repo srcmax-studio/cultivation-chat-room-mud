@@ -101,11 +101,11 @@ export class ContentLoader {
     const validatedPacks = packs.map((pack) => this.validatePackShape(pack));
     const orderedPacks = new ContentPackResolver().resolve(
       validatedPacks,
-      options.gameVersion ?? "1.2.0",
+      options.gameVersion ?? "1.3.0",
     );
     const composed = new ContentComposer().compose(base, orderedPacks);
     const validated = this.validateShape(composed.data);
-    const gameVersion = options.gameVersion ?? "1.2.0";
+    const gameVersion = options.gameVersion ?? "1.3.0";
     this.validateReferences(
       validated,
       options.enforceReleaseQuotas ?? false,
@@ -255,6 +255,13 @@ export class ContentLoader {
       "materialSources",
       "shopEconomies",
       "equipmentSets",
+      "sectRoles",
+      "sectLevels",
+      "sectTasks",
+      "sectResearch",
+      "teamRaids",
+      "worldBosses",
+      "multiplayerEvents",
     ]) {
       if (raw[key] !== undefined && !Array.isArray(raw[key])) {
         throw new ContentValidationError([
@@ -335,6 +342,13 @@ export class ContentLoader {
       "materialSources",
       "shopEconomies",
       "equipmentSets",
+      "sectRoles",
+      "sectLevels",
+      "sectTasks",
+      "sectResearch",
+      "teamRaids",
+      "worldBosses",
+      "multiplayerEvents",
     ]) {
       if (raw[key] === undefined) raw[key] = [];
       else if (!Array.isArray(raw[key])) problems.push(`${key} 必须是数组。`);
@@ -627,6 +641,13 @@ export class ContentLoader {
       materialSources: data.materialSources ?? [],
       shopEconomies: data.shopEconomies ?? [],
       equipmentSets: data.equipmentSets ?? [],
+      sectRoles: data.sectRoles ?? [],
+      sectLevels: data.sectLevels ?? [],
+      sectTasks: data.sectTasks ?? [],
+      sectResearch: data.sectResearch ?? [],
+      teamRaids: data.teamRaids ?? [],
+      worldBosses: data.worldBosses ?? [],
+      multiplayerEvents: data.multiplayerEvents ?? [],
     })) {
       if (!entries.every(entry => isRecord(entry) && typeof entry.id === "string")) {
         problems.push(`${section} 中存在缺少 ID 的定义。`);
@@ -773,6 +794,74 @@ export class ContentLoader {
         !Array.isArray(set.bonuses)
       ) problems.push(`装备套装 ${set.id} 的字段不完整。`);
     }
+    for (const role of data.sectRoles ?? []) {
+      if (
+        typeof role.name !== "string" ||
+        typeof role.description !== "string" ||
+        !Number.isSafeInteger(role.rank) ||
+        !Array.isArray(role.permissions)
+      ) problems.push(`宗门职位 ${role.id} 的字段不完整。`);
+    }
+    for (const level of data.sectLevels ?? []) {
+      if (
+        typeof level.name !== "string" ||
+        typeof level.description !== "string" ||
+        typeof level.experienceRequired !== "string" ||
+        ![level.level, level.memberLimit, level.facilitySlots].every(Number.isSafeInteger)
+      ) problems.push(`宗门等级 ${level.id} 的字段不完整。`);
+    }
+    for (const task of data.sectTasks ?? []) {
+      if (
+        typeof task.name !== "string" ||
+        typeof task.description !== "string" ||
+        !Number.isSafeInteger(task.levelRequired) ||
+        !isRecord(task.objective) ||
+        !isRecord(task.reward)
+      ) problems.push(`宗门任务 ${task.id} 的字段不完整。`);
+    }
+    for (const research of data.sectResearch ?? []) {
+      if (
+        typeof research.name !== "string" ||
+        typeof research.description !== "string" ||
+        !Number.isSafeInteger(research.levelRequired) ||
+        !Number.isSafeInteger(research.durationMinutes) ||
+        !Array.isArray(research.prerequisites) ||
+        !Array.isArray(research.costs) ||
+        !Array.isArray(research.effects)
+      ) problems.push(`宗门研究 ${research.id} 的字段不完整。`);
+    }
+    for (const raid of data.teamRaids ?? []) {
+      if (
+        typeof raid.name !== "string" ||
+        typeof raid.description !== "string" ||
+        typeof raid.entryRoomId !== "string" ||
+        typeof raid.realmRequired !== "string" ||
+        ![raid.minPlayers, raid.maxPlayers, raid.durationMinutes].every(Number.isSafeInteger) ||
+        !Array.isArray(raid.stages)
+      ) problems.push(`团队秘境 ${raid.id} 的字段不完整。`);
+    }
+    for (const boss of data.worldBosses ?? []) {
+      if (
+        typeof boss.name !== "string" ||
+        typeof boss.description !== "string" ||
+        typeof boss.enemyId !== "string" ||
+        typeof boss.targetContribution !== "string" ||
+        !Array.isArray(boss.roomIds) ||
+        !isRecord(boss.rewards) ||
+        ![boss.durationMinutes, boss.minActions, boss.actionCooldownSeconds].every(Number.isSafeInteger)
+      ) problems.push(`世界首领 ${boss.id} 的字段不完整。`);
+    }
+    for (const event of data.multiplayerEvents ?? []) {
+      if (
+        typeof event.name !== "string" ||
+        typeof event.description !== "string" ||
+        typeof event.targetContribution !== "string" ||
+        !Array.isArray(event.roomIds) ||
+        !Array.isArray(event.allowedActions) ||
+        !isRecord(event.rewards) ||
+        ![event.durationMinutes, event.minActions, event.actionCooldownSeconds].every(Number.isSafeInteger)
+      ) problems.push(`多人事件 ${event.id} 的字段不完整。`);
+    }
     if (problems.length) {
       throw new ContentValidationError(problems);
     }
@@ -819,6 +908,13 @@ export class ContentLoader {
     const materialSources = data.materialSources ?? [];
     const shopEconomies = data.shopEconomies ?? [];
     const equipmentSets = data.equipmentSets ?? [];
+    const sectRoles = data.sectRoles ?? [];
+    const sectLevels = data.sectLevels ?? [];
+    const sectTasks = data.sectTasks ?? [];
+    const sectResearch = data.sectResearch ?? [];
+    const teamRaids = data.teamRaids ?? [];
+    const worldBosses = data.worldBosses ?? [];
+    const multiplayerEvents = data.multiplayerEvents ?? [];
     uniqueIds("dialogues", dialogues, problems);
     const lootTableIds = uniqueIds("lootTables", lootTables, problems);
     const recipeIds = uniqueIds("recipes", recipes, problems);
@@ -846,6 +942,13 @@ export class ContentLoader {
     uniqueIds("materialSources", materialSources, problems);
     uniqueIds("shopEconomies", shopEconomies, problems);
     uniqueIds("equipmentSets", equipmentSets, problems);
+    uniqueIds("sectRoles", sectRoles, problems);
+    uniqueIds("sectLevels", sectLevels, problems);
+    uniqueIds("sectTasks", sectTasks, problems);
+    const sectResearchIds = uniqueIds("sectResearch", sectResearch, problems);
+    uniqueIds("teamRaids", teamRaids, problems);
+    uniqueIds("worldBosses", worldBosses, problems);
+    uniqueIds("multiplayerEvents", multiplayerEvents, problems);
     const courseIds = new Set(data.academyCourses.map((course) => course.id));
 
     const npcIds = new Set(
@@ -1328,6 +1431,121 @@ export class ContentLoader {
         )
       ) problems.push(`装备套装 ${set.id} 的成员或分段加成无效。`);
     }
+    const sectPermissions = new Set([
+      "RECRUIT", "APPOINT", "ANNOUNCE", "WAREHOUSE_WITHDRAW", "BUILD",
+      "RESEARCH", "TASK_MANAGE", "DIPLOMACY", "DISBAND",
+    ]);
+    for (const role of sectRoles) {
+      if (
+        role.rank < 0 ||
+        !role.permissions.length ||
+        role.permissions.some(permission => !sectPermissions.has(permission)) ||
+        new Set(role.permissions).size !== role.permissions.length
+      ) problems.push(`宗门职位 ${role.id} 的等级或权限无效。`);
+    }
+    const orderedSectLevels = [...sectLevels].sort((left, right) => left.level - right.level);
+    if (
+      orderedSectLevels.some((level, index) =>
+        level.level !== index + 1 ||
+        !/^\d+$/u.test(level.experienceRequired) ||
+        level.memberLimit < 1 ||
+        level.facilitySlots < 0 ||
+        (index > 0 && BigInt(level.experienceRequired) <= BigInt(orderedSectLevels[index - 1]!.experienceRequired)),
+      )
+    ) problems.push("宗门等级必须连续，经验门槛递增且容量有效。");
+    const teamRaidIds = new Set(teamRaids.map(raid => raid.id));
+    const worldActivityIds = new Set([
+      ...worldBosses.map(boss => boss.id),
+      ...multiplayerEvents.map(event => event.id),
+    ]);
+    for (const task of sectTasks) {
+      const targetValid =
+        task.objective.type === "CONTRIBUTION" ||
+        (task.objective.type === "ITEM" && itemIds.has(task.objective.targetId ?? "")) ||
+        (task.objective.type === "RAID" && teamRaidIds.has(task.objective.targetId ?? "")) ||
+        (task.objective.type === "WORLD_EVENT" && worldActivityIds.has(task.objective.targetId ?? ""));
+      if (
+        !orderedSectLevels.some(level => level.level === task.levelRequired) ||
+        !["DAILY", "WEEKLY", "REPEATABLE"].includes(task.period) ||
+        !["CONTRIBUTION", "ITEM", "RAID", "WORLD_EVENT"].includes(task.objective.type) ||
+        !Number.isSafeInteger(task.objective.amount) ||
+        task.objective.amount < 1 ||
+        !targetValid ||
+        !/^\d+$/u.test(task.reward.experience) ||
+        !/^\d+$/u.test(task.reward.contribution) ||
+        Object.values(task.reward.resources ?? {}).some(amount => !/^\d+$/u.test(amount))
+      ) problems.push(`宗门任务 ${task.id} 的等级、目标或奖励无效。`);
+    }
+    for (const research of sectResearch) {
+      if (
+        !orderedSectLevels.some(level => level.level === research.levelRequired) ||
+        research.durationMinutes < 1 ||
+        research.prerequisites.includes(research.id) ||
+        research.prerequisites.some(id => !sectResearchIds.has(id)) ||
+        research.costs.some(cost =>
+          !supportedCurrencies.has(cost.currency) ||
+          !/^\d+$/u.test(cost.amount) ||
+          BigInt(cost.amount) < 1n,
+        )
+      ) problems.push(`宗门研究 ${research.id} 的等级、前置、时长或成本无效。`);
+    }
+    for (const raid of teamRaids) {
+      if (
+        !roomIds.has(raid.entryRoomId) ||
+        !realmIds.has(raid.realmRequired) ||
+        raid.minPlayers < 1 ||
+        raid.maxPlayers < raid.minPlayers ||
+        raid.maxPlayers > 8 ||
+        raid.durationMinutes < 1 ||
+        !raid.stages.length ||
+        (raid.requiredRoles ?? []).some(role =>
+          !["VANGUARD", "STRIKER", "SUPPORT", "FLEX"].includes(role)) ||
+        raid.stages.some(stage =>
+          !enemyIds.has(stage.enemyId) ||
+          stage.targetContribution < 1 ||
+          stage.maxRounds < 1 ||
+          !stage.mechanics.length ||
+          stage.rewards.some(reward =>
+            !itemIds.has(reward.itemId) ||
+            reward.quantity < 1 ||
+            reward.chanceBps < 0 ||
+            reward.chanceBps > 10_000,
+          ),
+        )
+      ) problems.push(`团队秘境 ${raid.id} 的人数、阶段或引用无效。`);
+    }
+    const rewardValid = (reward: { mundane?: string; spiritStone?: string; items?: Array<{ itemId: string; quantity: number }> }) =>
+      [reward.mundane, reward.spiritStone]
+        .filter((amount): amount is string => amount !== undefined)
+        .every(amount => /^\d+$/u.test(amount)) &&
+      (reward.items ?? []).every(item => itemIds.has(item.itemId) && item.quantity > 0);
+    for (const boss of worldBosses) {
+      if (
+        !enemyIds.has(boss.enemyId) ||
+        !boss.roomIds.length ||
+        boss.roomIds.some(roomId => !roomIds.has(roomId)) ||
+        boss.durationMinutes < 1 ||
+        !/^\d+$/u.test(boss.targetContribution) ||
+        BigInt(boss.targetContribution) < 1n ||
+        boss.minActions < 1 ||
+        boss.actionCooldownSeconds < 0 ||
+        !rewardValid(boss.rewards)
+      ) problems.push(`世界首领 ${boss.id} 的区域、目标或奖励无效。`);
+    }
+    for (const event of multiplayerEvents) {
+      if (
+        !event.roomIds.length ||
+        event.roomIds.some(roomId => !roomIds.has(roomId)) ||
+        event.durationMinutes < 1 ||
+        !/^\d+$/u.test(event.targetContribution) ||
+        BigInt(event.targetContribution) < 1n ||
+        event.minActions < 1 ||
+        event.actionCooldownSeconds < 0 ||
+        !event.allowedActions.length ||
+        event.allowedActions.some(action => !["ATTACK", "DEFEND", "SUPPORT", "INTERACT"].includes(action)) ||
+        !rewardValid(event.rewards)
+      ) problems.push(`多人事件 ${event.id} 的区域、行动、目标或奖励无效。`);
+    }
     for (const cave of caveDwellings) {
       const levels = [...cave.levels].sort((left, right) => left.level - right.level);
       if (
@@ -1358,6 +1576,9 @@ export class ContentLoader {
     for (const facility of facilities) {
       if (
         facility.maxLevel < 1 ||
+        (facility.levelRequired !== undefined &&
+          !orderedSectLevels.some(level => level.level === facility.levelRequired)) ||
+        (facility.buildMinutes !== undefined && facility.buildMinutes < 1) ||
         facility.costs.some(cost =>
           cost.level < 1 ||
           !supportedCurrencies.has(cost.currency) ||
@@ -1413,8 +1634,22 @@ export class ContentLoader {
       ) {
         problems.push("v1.2 地图、物品、功法、武技、任务、敌人、秘境、配方或生活职业内容配额未达标。");
       }
+    }
+    if (
+      enforceReleaseQuotas &&
+      semver.gte(releaseVersion, "1.3.0") &&
+      (sectRoles.length < 4 ||
+        sectLevels.length < 3 ||
+        sectTasks.length < 3 ||
+        sectResearch.length < 3 ||
+        teamRaids.length < 2 ||
+        worldBosses.length < 3 ||
+        multiplayerEvents.length < 6)
+    ) {
+      problems.push("v1.3 宗门成长、团队秘境、世界首领或多人事件内容配额未达标。");
     } else if (
       enforceReleaseQuotas &&
+      semver.lt(releaseVersion, "1.2.0") &&
       (data.rooms.length < 20 ||
         data.rooms.length > 30 ||
         data.items.length < 50 ||

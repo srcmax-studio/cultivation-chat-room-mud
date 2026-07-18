@@ -14,6 +14,7 @@ import type { PlayerSessionService } from "../auth/PlayerSessionService.js";
 import type { GatheringService } from "../gathering/GatheringService.js";
 import type { ProfessionService } from "../profession/ProfessionService.js";
 import type { ProductionOrderService } from "../crafting/ProductionOrderService.js";
+import type { ContentCurrency } from "../../content/catalog/ContentTypes.js";
 
 export interface V1CommandDependencies {
   progression: ProgressionService;
@@ -62,6 +63,20 @@ const aliases: Record<string, string> = {
   施展: "use",
   撤销: "revoke",
   全部: "all",
+  目录: "directory",
+  申请: "apply",
+  审核: "applications",
+  批准: "approve",
+  退出: "leave",
+  解散: "disband",
+  公告: "announce",
+  建设: "build",
+  队列: "queue",
+  研究: "research",
+  任务: "task",
+  外交: "diplomacy",
+  日志: "logs",
+  提交: "submit",
 };
 
 function action(value: string | undefined, fallback: string): string {
@@ -80,6 +95,20 @@ function amount(value: string | undefined): bigint {
     throw new CommandError("金额必须是正整数。", "INVALID_AMOUNT");
   }
   return BigInt(value);
+}
+
+function currency(value: string | undefined): ContentCurrency {
+  const aliases: Record<string, ContentCurrency> = {
+    mundane: "MUNDANE", "世俗": "MUNDANE", "世俗货币": "MUNDANE",
+    spirit: "SPIRIT_STONE", "灵石": "SPIRIT_STONE",
+    credit: "NETWORK_CREDIT", "灵网积分": "NETWORK_CREDIT",
+    sect: "SECT_CONTRIBUTION", "宗门贡献": "SECT_CONTRIBUTION",
+    merit: "MERIT", "功德": "MERIT",
+    inspiration: "INSPIRATION", "灵感": "INSPIRATION",
+  };
+  const resolved = aliases[value?.toLocaleLowerCase("en-US") ?? ""];
+  if (!resolved) throw new CommandError("货币仅支持 mundane、spirit、credit、sect、merit、inspiration。", "CURRENCY_INVALID");
+  return resolved;
 }
 
 export function registerV1Commands(registry: CommandRegistry, d: V1CommandDependencies): void {
@@ -551,15 +580,37 @@ export function registerV1Commands(registry: CommandRegistry, d: V1CommandDepend
   registry.register({
     name: "sect",
     aliases: ["宗门", "门派", "se"],
-    description: "管理宗门成员、设施、贡献和共享仓库。",
-    usage: "sect <status|create|invite|accept|appoint|upgrade|deposit|withdraw> ...",
-    mutates: args => action(args[0], "status") !== "status",
+    description: "管理宗门成员、职位、成长、队列、任务、研究、外交和审计。",
+    usage: "sect <status|directory|create|apply|applications|approve|decline|invite|accept|appoint|leave|disband|announce|contribute|upgrade|build|queue|research|task|diplomacy|deposit|withdraw|logs> ...",
+    mutates: args => !["status", "directory", "applications", "logs"].includes(action(args[0], "status")),
     async handler(context) {
       const operation = action(context.args[0], "status");
       if (operation === "status") return info(...await d.organizations.status(context.session.characterId));
+      if (operation === "directory") return info(...await d.organizations.directory());
       if (operation === "create") {
         if (!context.args[1]) throw new CommandError("请指定宗门名称。", "SECT_NAME_REQUIRED");
         return success(await d.organizations.create(context.session.characterId, context.args[1], context.requestId, context.transaction!));
+      }
+      if (operation === "apply") {
+        if (!context.args[1]) throw new CommandError("请指定宗门编号或名称。", "SECT_ID_REQUIRED");
+        return success(await d.organizations.apply(
+          context.session.characterId,
+          context.args[1],
+          context.args.slice(2).join(" "),
+          context.transaction!,
+        ));
+      }
+      if (operation === "applications") {
+        return info(...await d.organizations.applications(context.session.characterId, context.transaction!));
+      }
+      if (["approve", "decline", "reject"].includes(operation)) {
+        if (!context.args[1]) throw new CommandError("请指定入门申请编号。", "SECT_APPLICATION_REQUIRED");
+        return success(await d.organizations.reviewApplication(
+          context.session.characterId,
+          context.args[1],
+          operation === "approve",
+          context.transaction!,
+        ));
       }
       if (operation === "invite") {
         if (!context.args[1]) throw new CommandError("请指定玩家。", "SECT_TARGET_REQUIRED");
@@ -570,12 +621,124 @@ export function registerV1Commands(registry: CommandRegistry, d: V1CommandDepend
         return success(await d.organizations.accept(context.session.characterId, context.args[1], context.transaction!));
       }
       if (operation === "appoint") {
-        if (!context.args[1] || !context.args[2]) throw new CommandError("用法：sect appoint <玩家> <elder|member>", "SECT_APPOINT_USAGE");
+        if (!context.args[1] || !context.args[2]) throw new CommandError("用法：sect appoint <玩家> <elder|steward|member>", "SECT_APPOINT_USAGE");
         return success(await d.organizations.appoint(context.session.characterId, context.args[1], context.args[2], context.transaction!));
+      }
+      if (operation === "leave") return success(await d.organizations.leave(
+        context.session.characterId,
+        context.transaction!,
+      ));
+      if (operation === "disband") {
+        if (!context.args[1]) throw new CommandError("请精确输入宗门编号确认解散。", "SECT_ID_REQUIRED");
+        return success(await d.organizations.disband(
+          context.session.characterId,
+          context.args[1],
+          context.requestId,
+          context.transaction!,
+        ));
+      }
+      if (operation === "announce") {
+        const text = context.args.slice(1).join(" ").trim();
+        if (!text) throw new CommandError("请填写宗门公告。", "SECT_ANNOUNCEMENT_REQUIRED");
+        return success(await d.organizations.announce(context.session.characterId, text, context.transaction!));
+      }
+      if (operation === "contribute") {
+        return success(await d.organizations.contribute(
+          context.session.characterId,
+          currency(context.args[1]),
+          amount(context.args[2]),
+          context.requestId,
+          context.transaction!,
+        ));
       }
       if (operation === "upgrade") {
         if (!context.args[1]) throw new CommandError("请指定设施。", "FACILITY_REQUIRED");
         return success(await d.organizations.upgrade(context.session.characterId, context.args[1], context.requestId, context.transaction!));
+      }
+      if (operation === "build") {
+        if (!context.args[1]) throw new CommandError("请指定设施。", "FACILITY_REQUIRED");
+        return success(await d.organizations.startFacilityBuild(
+          context.session.characterId,
+          context.args[1],
+          context.requestId,
+          context.transaction!,
+        ));
+      }
+      if (operation === "queue") {
+        const queueAction = action(context.args[1], "status");
+        if (["status", "list"].includes(queueAction)) {
+          return info(...await d.organizations.queueStatus(context.session.characterId));
+        }
+        if (queueAction === "settle") {
+          if (!context.args[2]) throw new CommandError("请指定队列任务编号。", "SECT_QUEUE_REQUIRED");
+          return success(await d.organizations.settleQueue(
+            context.session.characterId,
+            context.args[2],
+            context.transaction!,
+          ));
+        }
+        throw new CommandError("队列操作仅支持 status 或 settle。", "SECT_QUEUE_ACTION_INVALID");
+      }
+      if (operation === "research") {
+        const researchAction = action(context.args[1], "list");
+        if (researchAction === "list") return info(...await d.organizations.researchList(context.session.characterId));
+        if (researchAction === "start") {
+          if (!context.args[2]) throw new CommandError("请指定研究。", "SECT_RESEARCH_REQUIRED");
+          return success(await d.organizations.startResearch(
+            context.session.characterId,
+            context.args[2],
+            context.requestId,
+            context.transaction!,
+          ));
+        }
+        throw new CommandError("研究操作仅支持 list 或 start。", "SECT_RESEARCH_ACTION_INVALID");
+      }
+      if (operation === "task") {
+        const taskAction = action(context.args[1], "list");
+        if (taskAction === "list") return info(...await d.organizations.taskList(context.session.characterId));
+        if (taskAction === "start") {
+          if (!context.args[2]) throw new CommandError("请指定宗门任务。", "SECT_TASK_REQUIRED");
+          return success(await d.organizations.startTask(
+            context.session.characterId,
+            context.args[2],
+            context.requestId,
+            context.transaction!,
+          ));
+        }
+        if (taskAction === "submit") {
+          if (!context.args[2]) throw new CommandError("请指定宗门任务和数量。", "SECT_TASK_REQUIRED");
+          return success(await d.organizations.contributeTaskItem(
+            context.session.characterId,
+            context.args[2],
+            quantity(context.args[3] ?? "1"),
+            context.transaction!,
+          ));
+        }
+        throw new CommandError("宗门任务操作仅支持 list、start 或 submit。", "SECT_TASK_ACTION_INVALID");
+      }
+      if (operation === "diplomacy") {
+        const diplomacyAction = action(context.args[1], "list");
+        if (diplomacyAction === "list") return info(...await d.organizations.diplomacyList(context.session.characterId));
+        if (diplomacyAction === "propose") {
+          if (!context.args[2] || !context.args[3]) throw new CommandError("用法：sect diplomacy propose <宗门> <关系>", "SECT_DIPLOMACY_USAGE");
+          return success(await d.organizations.proposeDiplomacy(
+            context.session.characterId,
+            context.args[2],
+            context.args[3],
+            context.requestId,
+            context.transaction!,
+          ));
+        }
+        if (["accept", "decline", "reject"].includes(diplomacyAction)) {
+          if (!context.args[2]) throw new CommandError("请指定外交提案编号。", "SECT_DIPLOMACY_REQUIRED");
+          return success(await d.organizations.respondDiplomacy(
+            context.session.characterId,
+            context.args[2],
+            diplomacyAction === "accept",
+            context.transaction!,
+          ));
+        }
+        throw new CommandError("外交操作无效。", "SECT_DIPLOMACY_ACTION_INVALID");
       }
       if (operation === "deposit" || operation === "withdraw") {
         if (!context.args[1]) throw new CommandError("请指定物品和数量。", "WAREHOUSE_USAGE");
@@ -587,6 +750,7 @@ export function registerV1Commands(registry: CommandRegistry, d: V1CommandDepend
           context.transaction!,
         ));
       }
+      if (operation === "logs") return info(...await d.organizations.logs(context.session.characterId));
       throw new CommandError("宗门操作无效。", "SECT_ACTION_INVALID");
     },
   });

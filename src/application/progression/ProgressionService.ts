@@ -18,6 +18,7 @@ import type { InventoryService } from "../inventory/InventoryService.js";
 interface MailRewards {
   currencies?: Partial<Record<Currency, string>>;
   items?: Array<{ itemId: string; quantity: number }>;
+  cultivation?: string;
 }
 
 const CURRENCY_LABELS: Record<Currency, string> = {
@@ -179,6 +180,9 @@ export class ProgressionService {
         `${CURRENCY_LABELS[currency as Currency] ?? currency} ${amount}`,
       ),
       ...(rewards.items ?? []).map(reward => `${reward.itemId} x${reward.quantity}`),
+      ...(rewards.cultivation && /^\d+$/u.test(rewards.cultivation) && BigInt(rewards.cultivation) > 0n
+        ? [`修为 ${rewards.cultivation}`]
+        : []),
     ];
     return [message.subject, message.body, `附件：${rewardLines.join("、") || "无"}`];
   }
@@ -226,7 +230,19 @@ export class ProgressionService {
       if (!item) throw new CommandError(`邮件附件物品不存在：${reward.itemId}`, "MAIL_ITEM_NOT_FOUND");
       this.inventory.add(character, item, reward.quantity);
     }
-    await character.save({ transaction });
+    const cultivation = await CharacterCultivation.findByPk(characterId, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    if (cultivation && rewards.cultivation && /^\d+$/u.test(rewards.cultivation)) {
+      cultivation.cultivation = (
+        BigInt(cultivation.cultivation) + BigInt(rewards.cultivation)
+      ).toString();
+    }
+    await Promise.all([
+      character.save({ transaction }),
+      cultivation?.save({ transaction }),
+    ]);
     message.status = "CLAIMED";
     message.claimRequestId = requestId;
     message.claimedAt = new Date();

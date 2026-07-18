@@ -50,6 +50,9 @@ import { GatheringService } from "../application/gathering/GatheringService.js";
 import { ProfessionService } from "../application/profession/ProfessionService.js";
 import { ProductionOrderService } from "../application/crafting/ProductionOrderService.js";
 import { ShopEconomyService } from "../application/economy/ShopEconomyService.js";
+import { PartyService } from "../application/party/PartyService.js";
+import { RaidService } from "../application/raid/RaidService.js";
+import { MultiplayerWorldService } from "../application/multiplayer/MultiplayerWorldService.js";
 
 export class Application {
   private readonly logger = new AppLogger({
@@ -115,6 +118,9 @@ export class Application {
     const shop = new ShopEconomyService(this.catalog);
     const events = new EventService(this.catalog, ledger, inventory, this.config.timeZone);
     const organizations = new OrganizationService(this.catalog, ledger, inventory, targets);
+    const parties = new PartyService(this.catalog, targets);
+    const raids = new RaidService(this.catalog, inventory, parties, organizations);
+    const multiplayerWorld = new MultiplayerWorldService(this.catalog, organizations);
     const trade = new TradeService(this.catalog, inventory, ledger, targets);
     const tribulation = new TribulationService(this.catalog, inventory);
     const combat = new CombatService(this.catalog, targets, equipment);
@@ -164,6 +170,11 @@ export class Application {
         professions,
         productionOrders,
         timeZone: this.config.timeZone,
+      },
+      v13: {
+        parties,
+        raids,
+        multiplayerWorld,
       },
     });
     const executor = new CommandExecutor(registry, this.database, this.logger, commandMetrics);

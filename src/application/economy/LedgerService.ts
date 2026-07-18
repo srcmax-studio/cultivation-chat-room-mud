@@ -35,17 +35,25 @@ export class LedgerService {
     currency: Currency,
     transaction: Transaction,
   ): Promise<WalletAccount> {
-    const [wallet] = await WalletAccount.findOrCreate({
-      where: { ownerType, ownerId, currency },
-      defaults: {
-        ownerType,
-        ownerId,
-        currency,
-        balance: '0',
-        allowNegative: ownerType === 'SYSTEM',
-      },
+    const where = { ownerType, ownerId, currency }
+    const existing = await WalletAccount.findOne({ where, transaction })
+    if (existing) return existing
+    await WalletAccount.create({
+      ownerType,
+      ownerId,
+      currency,
+      balance: '0',
+      allowNegative: ownerType === 'SYSTEM',
+    }, {
       transaction,
+      ignoreDuplicates: true,
     })
+    const wallet = await WalletAccount.findOne({
+      where: { ownerType, ownerId, currency },
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    })
+    if (! wallet) throw new LedgerError('账本账户创建失败。', 'ACCOUNT_NOT_FOUND')
     return wallet
   }
 

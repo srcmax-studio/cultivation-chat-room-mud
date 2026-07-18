@@ -51,7 +51,7 @@ export class ContentManager {
     private readonly catalog: ContentCatalog,
     private readonly database: Database,
     private readonly logger: AppLogger,
-    private readonly gameVersion = "1.2.0",
+    private readonly gameVersion = "1.3.0",
   ) {}
 
   async initialize(): Promise<void> {
@@ -167,7 +167,8 @@ export class ContentManager {
 
   async preflight(raw: unknown): Promise<ContentPreflightReport> {
     const pack = normalize(this.loader.validatePack(raw));
-    const installed = (await this.activePackData()).filter(item => item.packId !== pack.packId);
+    const installed = await this.activePackData();
+    const replacementBase = installed.filter(item => item.packId !== pack.packId);
     const preview = this.tooling.preview(
       this.loader.readBase(this.directory),
       installed,
@@ -176,7 +177,7 @@ export class ContentManager {
     );
     const candidate = this.loader.loadData(
       this.loader.readBase(this.directory),
-      [...installed, pack],
+      [...replacementBase, pack],
       { enforceReleaseQuotas: true, gameVersion: this.gameVersion },
     );
     return {

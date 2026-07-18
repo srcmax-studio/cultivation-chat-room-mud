@@ -205,6 +205,13 @@ export class ContentComposer {
         "materialSources",
         "shopEconomies",
         "equipmentSets",
+        "sectRoles",
+        "sectLevels",
+        "sectTasks",
+        "sectResearch",
+        "teamRaids",
+        "worldBosses",
+        "multiplayerEvents",
       ] as const) {
         const target = (data[section] ??= []);
         appendDefinitions(

@@ -10,6 +10,7 @@ import type { ApiConfig } from "../../../bootstrap/config.js";
 import type { AdminAuthService } from "../../../application/admin/AdminAuthService.js";
 import type { AdminService } from "../../../application/admin/AdminService.js";
 import type { ContentManager } from "../../../content/runtime/ContentManager.js";
+import { ContentValidationError } from "../../../content/catalog/ContentValidationError.js";
 import type { InternalGameService } from "../../../application/integrations/InternalGameService.js";
 import type { EventService } from "../../../application/events/EventService.js";
 import type { AppLogger } from "../../../infrastructure/logging/AppLogger.js";
@@ -130,14 +131,20 @@ export class ApiGateway implements AccessGateway {
       }
       this.json(response, 404, { error: "not_found", requestId });
     } catch (error) {
-      const code = error instanceof CommandError ? error.code : "INTERNAL_ERROR";
+      const code = error instanceof CommandError
+        ? error.code
+        : error instanceof ContentValidationError
+          ? "CONTENT_VALIDATION_FAILED"
+          : "INTERNAL_ERROR";
       const status = this.status(code);
-      if (!(error instanceof CommandError)) {
+      if (!(error instanceof CommandError) && !(error instanceof ContentValidationError)) {
         this.logger.error("API 请求失败。", error, { requestId, path: url.pathname });
       }
       this.json(response, status, {
         error: code,
-        message: error instanceof CommandError ? error.message : "服务暂时不可用。",
+        message: error instanceof CommandError || error instanceof ContentValidationError
+          ? error.message
+          : "服务暂时不可用。",
         requestId,
       });
     } finally {
@@ -207,6 +214,30 @@ export class ApiGateway implements AccessGateway {
     }
     if (request.method === "GET" && url.pathname === "/v1/admin/accounts") {
       this.json(response, 200, { items: await this.admin.search(url.searchParams.get("query") ?? "") });
+      return;
+    }
+    if (request.method === "GET" && url.pathname === "/v1/admin/sects") {
+      this.adminAuth.requireRole(user, "OPERATOR");
+      this.json(response, 200, { items: await this.admin.sects() });
+      return;
+    }
+    if (request.method === "POST" && url.pathname === "/v1/admin/sects/governance") {
+      this.adminAuth.requireRole(user, "ADMIN");
+      const body = await this.body(request);
+      const target = this.string(body.target);
+      this.confirm(body, target);
+      const action = this.string(body.action);
+      if (!["freeze", "unfreeze", "cancel_queue"].includes(action)) {
+        throw new CommandError("宗门治理动作无效。", "SECT_GOVERNANCE_ACTION_INVALID");
+      }
+      await this.admin.governSect({
+        operator: user,
+        target,
+        action: action as "freeze" | "unfreeze" | "cancel_queue",
+        reason: this.string(body.reason),
+        requestId: this.string(body.requestId, requestId),
+      });
+      this.json(response, 200, { updated: true, requestId });
       return;
     }
     if (request.method === "GET" && url.pathname === "/v1/admin/reports") {

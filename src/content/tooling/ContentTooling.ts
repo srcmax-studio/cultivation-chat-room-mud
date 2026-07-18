@@ -50,6 +50,13 @@ export const CONTENT_DEFINITION_SECTIONS = [
   "materialSources",
   "shopEconomies",
   "equipmentSets",
+  "sectRoles",
+  "sectLevels",
+  "sectTasks",
+  "sectResearch",
+  "teamRaids",
+  "worldBosses",
+  "multiplayerEvents",
 ] as const;
 
 type DefinitionSection = (typeof CONTENT_DEFINITION_SECTIONS)[number];
@@ -106,7 +113,7 @@ export class ContentTooling {
       schemaVersion: 2,
       packId,
       packVersion: "0.1.0",
-      gameVersion: ">=1.2.0 <2.0.0",
+      gameVersion: ">=1.3.0 <2.0.0",
       name: "新内容包",
       description: "请描述内容包提供的玩法和兼容边界。",
       dependencies: [],
@@ -188,9 +195,9 @@ export class ContentTooling {
     gameVersion: string,
   ) {
     const candidate = this.loader.validatePack(candidateRaw);
-    const current = installed.filter(pack => pack.packId !== candidate.packId);
-    const before = this.loader.loadData(base, current, { gameVersion });
-    const after = this.loader.loadData(base, [...current, candidate], { gameVersion });
+    const replacementBase = installed.filter(pack => pack.packId !== candidate.packId);
+    const before = this.loader.loadData(base, installed, { gameVersion });
+    const after = this.loader.loadData(base, [...replacementBase, candidate], { gameVersion });
     const sections = [
       "items",
       "rooms",

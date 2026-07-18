@@ -153,7 +153,7 @@ export class DiscordCommandHandler {
       "/绑定 绑定码：绑定游戏角色（绑定码由游戏内 `discord code` 生成）",
       "/解绑 确认：撤销身份绑定",
       "/状态、/签到、/任务、/背包、/排行榜：常用游戏操作",
-      "/命令 内容：执行其他正式游戏命令，例如 `look`、`map` 或 `help`",
+      "/命令 内容：执行其他正式游戏命令，例如 `party status`、`raid status`、`mp list` 或 `mail`",
       "所有角色信息均以临时可见消息返回；机器人不会索取玩家恢复密钥。",
     ].join("\n");
   }

@@ -189,7 +189,7 @@ export class Organization extends Model {
   declare ownerCharacterId: string;
   declare announcement: string;
   declare facilitiesData: string;
-  declare status: "ACTIVE" | "DISBANDED";
+  declare status: "ACTIVE" | "SUSPENDED" | "DISBANDED";
   declare createdAt: Date;
   declare updatedAt: Date;
 

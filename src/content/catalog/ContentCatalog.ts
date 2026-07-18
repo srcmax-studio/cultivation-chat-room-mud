@@ -39,6 +39,13 @@ import type {
   EquipmentSetDefinition,
   ContentDiagnostic,
   ContentLoadMetrics,
+  SectRoleDefinition,
+  SectLevelDefinition,
+  SectTaskDefinition,
+  SectResearchDefinition,
+  TeamRaidDefinition,
+  WorldBossDefinition,
+  MultiplayerEventDefinition,
 } from "./ContentTypes.js";
 
 export class ContentCatalog {
@@ -78,6 +85,13 @@ export class ContentCatalog {
   materialSources: readonly MaterialSourceDefinition[];
   shopEconomies: readonly ShopEconomyDefinition[];
   equipmentSets: readonly EquipmentSetDefinition[];
+  sectRoles: readonly SectRoleDefinition[];
+  sectLevels: readonly SectLevelDefinition[];
+  sectTasks: readonly SectTaskDefinition[];
+  sectResearch: readonly SectResearchDefinition[];
+  teamRaids: readonly TeamRaidDefinition[];
+  worldBosses: readonly WorldBossDefinition[];
+  multiplayerEvents: readonly MultiplayerEventDefinition[];
   diagnostics: readonly ContentDiagnostic[];
   loadMetrics: ContentLoadMetrics;
 
@@ -102,6 +116,12 @@ export class ContentCatalog {
   private affixPoolMap: Map<string, AffixPoolDefinition>;
   private formationMap: Map<string, FormationDefinition>;
   private productionOrderMap: Map<string, ProductionOrderDefinition>;
+  private sectRoleMap: Map<string, SectRoleDefinition>;
+  private sectTaskMap: Map<string, SectTaskDefinition>;
+  private sectResearchMap: Map<string, SectResearchDefinition>;
+  private teamRaidMap: Map<string, TeamRaidDefinition>;
+  private worldBossMap: Map<string, WorldBossDefinition>;
+  private multiplayerEventMap: Map<string, MultiplayerEventDefinition>;
 
   loadedPacks: readonly LoadedContentPack[];
 
@@ -149,6 +169,13 @@ export class ContentCatalog {
     this.materialSources = data.materialSources ?? [];
     this.shopEconomies = data.shopEconomies ?? [];
     this.equipmentSets = data.equipmentSets ?? [];
+    this.sectRoles = data.sectRoles ?? [];
+    this.sectLevels = [...(data.sectLevels ?? [])].sort((left, right) => left.level - right.level);
+    this.sectTasks = data.sectTasks ?? [];
+    this.sectResearch = data.sectResearch ?? [];
+    this.teamRaids = data.teamRaids ?? [];
+    this.worldBosses = data.worldBosses ?? [];
+    this.multiplayerEvents = data.multiplayerEvents ?? [];
     this.itemMap = this.indexWithNames(data.items);
     this.roomMap = this.index(data.rooms);
     this.realmMap = this.index(data.realms);
@@ -172,6 +199,12 @@ export class ContentCatalog {
     this.affixPoolMap = this.indexWithNames(this.affixPools);
     this.formationMap = this.indexWithNames(this.formations);
     this.productionOrderMap = this.indexWithNames(this.productionOrders);
+    this.sectRoleMap = this.indexWithNames(this.sectRoles);
+    this.sectTaskMap = this.indexWithNames(this.sectTasks);
+    this.sectResearchMap = this.indexWithNames(this.sectResearch);
+    this.teamRaidMap = this.indexWithNames(this.teamRaids);
+    this.worldBossMap = this.indexWithNames(this.worldBosses);
+    this.multiplayerEventMap = this.indexWithNames(this.multiplayerEvents);
     this.loadedPacks = loadedPacks;
     this.diagnostics = diagnostics;
     this.loadMetrics = loadMetrics;
@@ -260,6 +293,34 @@ export class ContentCatalog {
 
   findProductionOrder(query: string): ProductionOrderDefinition | undefined {
     return this.productionOrderMap.get(this.normalize(query));
+  }
+
+  findSectRole(query: string): SectRoleDefinition | undefined {
+    return this.sectRoleMap.get(this.normalize(query));
+  }
+
+  sectLevel(level: number): SectLevelDefinition | undefined {
+    return this.sectLevels.find(definition => definition.level === level);
+  }
+
+  findSectTask(query: string): SectTaskDefinition | undefined {
+    return this.sectTaskMap.get(this.normalize(query));
+  }
+
+  findSectResearch(query: string): SectResearchDefinition | undefined {
+    return this.sectResearchMap.get(this.normalize(query));
+  }
+
+  findTeamRaid(query: string): TeamRaidDefinition | undefined {
+    return this.teamRaidMap.get(this.normalize(query));
+  }
+
+  findWorldBoss(query: string): WorldBossDefinition | undefined {
+    return this.worldBossMap.get(this.normalize(query));
+  }
+
+  findMultiplayerEvent(query: string): MultiplayerEventDefinition | undefined {
+    return this.multiplayerEventMap.get(this.normalize(query));
   }
 
   shopEconomyForItem(itemId: string): ShopEconomyDefinition | undefined {

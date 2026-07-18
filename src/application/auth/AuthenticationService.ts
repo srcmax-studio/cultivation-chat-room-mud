@@ -77,7 +77,6 @@ export class AuthenticationService {
 
       for (const currency of CURRENCIES) {
         await this.ledger.getOrCreateWallet('CHARACTER', character.id, currency, transaction)
-        await this.ledger.getSystemWallet(currency, transaction)
       }
       await CharacterProfile.create({
         characterId: character.id,

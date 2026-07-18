@@ -292,6 +292,13 @@ export interface GameContentData {
   materialSources?: MaterialSourceDefinition[];
   shopEconomies?: ShopEconomyDefinition[];
   equipmentSets?: EquipmentSetDefinition[];
+  sectRoles?: SectRoleDefinition[];
+  sectLevels?: SectLevelDefinition[];
+  sectTasks?: SectTaskDefinition[];
+  sectResearch?: SectResearchDefinition[];
+  teamRaids?: TeamRaidDefinition[];
+  worldBosses?: WorldBossDefinition[];
+  multiplayerEvents?: MultiplayerEventDefinition[];
 }
 
 export interface RoomExtensionDefinition {
@@ -357,6 +364,13 @@ export interface ContentPackData {
   materialSources?: MaterialSourceDefinition[];
   shopEconomies?: ShopEconomyDefinition[];
   equipmentSets?: EquipmentSetDefinition[];
+  sectRoles?: SectRoleDefinition[];
+  sectLevels?: SectLevelDefinition[];
+  sectTasks?: SectTaskDefinition[];
+  sectResearch?: SectResearchDefinition[];
+  teamRaids?: TeamRaidDefinition[];
+  worldBosses?: WorldBossDefinition[];
+  multiplayerEvents?: MultiplayerEventDefinition[];
 }
 
 export interface LoadedContentPack {
@@ -717,6 +731,118 @@ export interface SectFacilityDefinition {
   maxLevel: number;
   costs: Array<{ level: number; currency: string; amount: string }>;
   effects: RuleEffect[];
+  description: string;
+  levelRequired?: number;
+  buildMinutes?: number;
+}
+
+export type SectPermission =
+  | "RECRUIT"
+  | "APPOINT"
+  | "ANNOUNCE"
+  | "WAREHOUSE_WITHDRAW"
+  | "BUILD"
+  | "RESEARCH"
+  | "TASK_MANAGE"
+  | "DIPLOMACY"
+  | "DISBAND";
+
+export interface SectRoleDefinition {
+  id: string;
+  name: string;
+  rank: number;
+  permissions: SectPermission[];
+  description: string;
+}
+
+export interface SectLevelDefinition {
+  id: string;
+  level: number;
+  name: string;
+  experienceRequired: string;
+  memberLimit: number;
+  facilitySlots: number;
+  description: string;
+}
+
+export interface SectTaskDefinition {
+  id: string;
+  name: string;
+  levelRequired: number;
+  period: "DAILY" | "WEEKLY" | "REPEATABLE";
+  objective: {
+    type: "CONTRIBUTION" | "ITEM" | "RAID" | "WORLD_EVENT";
+    targetId?: string;
+    amount: number;
+  };
+  reward: {
+    experience: string;
+    contribution: string;
+    resources?: Record<string, string>;
+  };
+  description: string;
+}
+
+export interface SectResearchDefinition {
+  id: string;
+  name: string;
+  levelRequired: number;
+  prerequisites: string[];
+  durationMinutes: number;
+  costs: Array<{ currency: ContentCurrency; amount: string }>;
+  effects: RuleEffect[];
+  description: string;
+}
+
+export type PartyCombatRole = "VANGUARD" | "STRIKER" | "SUPPORT" | "FLEX";
+
+export interface TeamRaidStageDefinition {
+  id: string;
+  name: string;
+  enemyId: string;
+  targetContribution: number;
+  maxRounds: number;
+  mechanics: string[];
+  rewards: Array<{ itemId: string; quantity: number; chanceBps: number }>;
+  description: string;
+}
+
+export interface TeamRaidDefinition {
+  id: string;
+  name: string;
+  entryRoomId: string;
+  realmRequired: string;
+  minPlayers: number;
+  maxPlayers: number;
+  durationMinutes: number;
+  requiredRoles?: PartyCombatRole[];
+  stages: TeamRaidStageDefinition[];
+  description: string;
+}
+
+export interface WorldBossDefinition {
+  id: string;
+  name: string;
+  enemyId: string;
+  roomIds: string[];
+  durationMinutes: number;
+  targetContribution: string;
+  minActions: number;
+  actionCooldownSeconds: number;
+  rewards: QuestRewardDefinition;
+  description: string;
+}
+
+export interface MultiplayerEventDefinition {
+  id: string;
+  name: string;
+  roomIds: string[];
+  durationMinutes: number;
+  targetContribution: string;
+  minActions: number;
+  actionCooldownSeconds: number;
+  allowedActions: Array<"ATTACK" | "DEFEND" | "SUPPORT" | "INTERACT">;
+  rewards: QuestRewardDefinition;
   description: string;
 }
 

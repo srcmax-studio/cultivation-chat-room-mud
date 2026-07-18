@@ -1,0 +1,449 @@
+{
+  "$schema": "../schema/content-pack-v2.schema.json",
+  "schemaVersion": 2,
+  "packId": "v13_multiplayer_world",
+  "packVersion": "1.0.0",
+  "gameVersion": ">=1.3.0 <2.0.0",
+  "name": "同道盟约与多人世界",
+  "description": "宗门成长、团队秘境、世界首领和区域公共事件。",
+  "dependencies": [
+    { "packId": "v12_four_arts", "version": ">=1.0.0 <2.0.0" }
+  ],
+  "enemies": [
+    {
+      "id": "hundred_forge_colossus",
+      "name": "百锻炉心巨像",
+      "realmId": "foundation",
+      "maxHealth": 520,
+      "attack": 38,
+      "spiritualPower": 32,
+      "defense": 34,
+      "speed": 9,
+      "description": "遗坊总炉的应急傀儡，会按热应力记录逐层切换护甲。"
+    },
+    {
+      "id": "tide_dragon_avatar",
+      "name": "镇潮龙影",
+      "realmId": "golden_core",
+      "maxHealth": 780,
+      "attack": 51,
+      "spiritualPower": 58,
+      "defense": 40,
+      "speed": 21,
+      "description": "旧海堤龙脉在风暴中显化的投影，潮压会随战线失衡而骤升。"
+    },
+    {
+      "id": "skybreak_roc",
+      "name": "裂空青鹏",
+      "realmId": "golden_core",
+      "maxHealth": 690,
+      "attack": 60,
+      "spiritualPower": 44,
+      "defense": 30,
+      "speed": 38,
+      "description": "盘踞云岫航路的巨鹏，以高速俯冲切开护城云阵。"
+    },
+    {
+      "id": "abyssal_mica_tortoise",
+      "name": "渊甲云母鼋",
+      "realmId": "golden_core",
+      "maxHealth": 980,
+      "attack": 42,
+      "spiritualPower": 49,
+      "defense": 62,
+      "speed": 7,
+      "description": "长期吞食星云母的古鼋，甲片能折返术法并改变洞窟磁场。"
+    },
+    {
+      "id": "thunder_crowned_lord",
+      "name": "雷冠木君",
+      "realmId": "golden_core",
+      "maxHealth": 740,
+      "attack": 48,
+      "spiritualPower": 65,
+      "defense": 36,
+      "speed": 24,
+      "description": "雷纹木林的群体灵识在暴雨中聚成王冠形态，能沿阵眼传导雷击。"
+    }
+  ],
+  "sectRoles": [
+    {
+      "id": "owner",
+      "name": "宗主",
+      "rank": 100,
+      "permissions": ["RECRUIT", "APPOINT", "ANNOUNCE", "WAREHOUSE_WITHDRAW", "BUILD", "RESEARCH", "TASK_MANAGE", "DIPLOMACY", "DISBAND"],
+      "description": "承担最终治理、外交和解散确认责任。"
+    },
+    {
+      "id": "elder",
+      "name": "长老",
+      "rank": 80,
+      "permissions": ["RECRUIT", "ANNOUNCE", "WAREHOUSE_WITHDRAW", "BUILD", "RESEARCH", "TASK_MANAGE", "DIPLOMACY"],
+      "description": "负责长期建设、研究和对外协作。"
+    },
+    {
+      "id": "steward",
+      "name": "执事",
+      "rank": 50,
+      "permissions": ["RECRUIT", "ANNOUNCE", "WAREHOUSE_WITHDRAW", "TASK_MANAGE"],
+      "description": "负责日常招募、仓库和宗门任务。"
+    },
+    {
+      "id": "member",
+      "name": "弟子",
+      "rank": 10,
+      "permissions": ["ANNOUNCE"],
+      "description": "参与任务、建设捐献和多人玩法。"
+    }
+  ],
+  "sectLevels": [
+    { "id": "sect_level_1", "level": 1, "name": "草创", "experienceRequired": "0", "memberLimit": 12, "facilitySlots": 2, "description": "完成灵网登记并建立基础账本。" },
+    { "id": "sect_level_2", "level": 2, "name": "立堂", "experienceRequired": "5000", "memberLimit": 20, "facilitySlots": 3, "description": "形成稳定任务与仓储制度。" },
+    { "id": "sect_level_3", "level": 3, "name": "成院", "experienceRequired": "20000", "memberLimit": 32, "facilitySlots": 5, "description": "具备研究与团队秘境组织能力。" },
+    { "id": "sect_level_4", "level": 4, "name": "镇域", "experienceRequired": "80000", "memberLimit": 48, "facilitySlots": 7, "description": "能够主持区域公共事件和正式外交。" },
+    { "id": "sect_level_5", "level": 5, "name": "名门", "experienceRequired": "250000", "memberLimit": 64, "facilitySlots": 9, "description": "形成跨城长期协作与研究体系。" }
+  ],
+  "sectFacilities": [
+    {
+      "id": "sect_mission_hall",
+      "name": "同道任务堂",
+      "maxLevel": 3,
+      "levelRequired": 1,
+      "buildMinutes": 15,
+      "costs": [
+        { "level": 1, "currency": "MUNDANE", "amount": "3000" },
+        { "level": 2, "currency": "MUNDANE", "amount": "12000" },
+        { "level": 3, "currency": "SPIRIT_STONE", "amount": "30" }
+      ],
+      "effects": [{ "type": "RESOURCE", "key": "SECT_TASK_CAPACITY", "amount": 1 }],
+      "description": "公开任务批次、贡献依据与验收记录。"
+    },
+    {
+      "id": "sect_research_annex",
+      "name": "术理别院",
+      "maxLevel": 3,
+      "levelRequired": 2,
+      "buildMinutes": 30,
+      "costs": [
+        { "level": 1, "currency": "MUNDANE", "amount": "8000" },
+        { "level": 2, "currency": "SPIRIT_STONE", "amount": "40" },
+        { "level": 3, "currency": "SPIRIT_STONE", "amount": "120" }
+      ],
+      "effects": [{ "type": "RESOURCE", "key": "RESEARCH_SPEED_BPS", "amount": 500 }],
+      "description": "保存可复核实验、阵图和团队战术研究。"
+    },
+    {
+      "id": "sect_diplomacy_pavilion",
+      "name": "盟约亭",
+      "maxLevel": 2,
+      "levelRequired": 3,
+      "buildMinutes": 45,
+      "costs": [
+        { "level": 1, "currency": "MUNDANE", "amount": "20000" },
+        { "level": 2, "currency": "SPIRIT_STONE", "amount": "180" }
+      ],
+      "effects": [{ "type": "RESOURCE", "key": "DIPLOMACY_SLOTS", "amount": 2 }],
+      "description": "归档联盟、友好、中立与敌对关系的确认链。"
+    },
+    {
+      "id": "sect_raid_foundry",
+      "name": "合击演武炉",
+      "maxLevel": 3,
+      "levelRequired": 3,
+      "buildMinutes": 60,
+      "costs": [
+        { "level": 1, "currency": "SPIRIT_STONE", "amount": "80" },
+        { "level": 2, "currency": "SPIRIT_STONE", "amount": "240" },
+        { "level": 3, "currency": "SPIRIT_STONE", "amount": "600" }
+      ],
+      "effects": [{ "type": "RESOURCE", "key": "TEAM_CONTRIBUTION_BPS", "amount": 300 }],
+      "description": "复盘多人阶段机制、定位协作与撤离纪律。"
+    }
+  ],
+  "sectTasks": [
+    {
+      "id": "sect_daily_contribution",
+      "name": "每日共建账",
+      "levelRequired": 1,
+      "period": "DAILY",
+      "objective": { "type": "CONTRIBUTION", "amount": 1000 },
+      "reward": { "experience": "500", "contribution": "50", "resources": { "construction_credit": "10" } },
+      "description": "由成员通过统一账本向宗门贡献任意正式货币。"
+    },
+    {
+      "id": "sect_artisan_delivery",
+      "name": "四艺验收牌归档",
+      "levelRequired": 2,
+      "period": "WEEKLY",
+      "objective": { "type": "ITEM", "targetId": "artisan_token", "amount": 3 },
+      "reward": { "experience": "1800", "contribution": "120", "resources": { "artisan_records": "3" } },
+      "description": "集中归档可追溯的四艺工坊验收牌。"
+    },
+    {
+      "id": "sect_crucible_clear",
+      "name": "遗坊合击复盘",
+      "levelRequired": 3,
+      "period": "REPEATABLE",
+      "objective": { "type": "RAID", "targetId": "four_arts_crucible", "amount": 1 },
+      "reward": { "experience": "2600", "contribution": "180", "resources": { "raid_records": "1" } },
+      "description": "完成四艺遗坊团队秘境并提交可验证重放。"
+    },
+    {
+      "id": "sect_tide_dragon_response",
+      "name": "镇潮联防",
+      "levelRequired": 4,
+      "period": "WEEKLY",
+      "objective": { "type": "WORLD_EVENT", "targetId": "tide_dragon_world_boss", "amount": 3 },
+      "reward": { "experience": "5000", "contribution": "300", "resources": { "regional_merit": "3" } },
+      "description": "三名成员通过反挂机条件参与镇潮龙影讨伐。"
+    }
+  ],
+  "sectResearch": [
+    {
+      "id": "research_shared_ledger",
+      "name": "共享账目校验",
+      "levelRequired": 1,
+      "prerequisites": [],
+      "durationMinutes": 20,
+      "costs": [{ "currency": "MUNDANE", "amount": "2000" }],
+      "effects": [{ "type": "RESOURCE", "key": "WAREHOUSE_AUDIT_DEPTH", "amount": 20 }],
+      "description": "统一仓库、贡献和任务奖励的审计口径。"
+    },
+    {
+      "id": "research_role_drills",
+      "name": "四定位轮换演练",
+      "levelRequired": 2,
+      "prerequisites": ["research_shared_ledger"],
+      "durationMinutes": 40,
+      "costs": [{ "currency": "MUNDANE", "amount": "6000" }],
+      "effects": [{ "type": "RESOURCE", "key": "READY_CHECK_CLARITY", "amount": 1 }],
+      "description": "让先锋、强攻、支援与机动定位具备替补方案。"
+    },
+    {
+      "id": "research_proof_loot",
+      "name": "战利品证明链",
+      "levelRequired": 3,
+      "prerequisites": ["research_role_drills"],
+      "durationMinutes": 60,
+      "costs": [{ "currency": "SPIRIT_STONE", "amount": "50" }],
+      "effects": [{ "type": "RESOURCE", "key": "LOOT_PROOF_RETENTION", "amount": 30 }],
+      "description": "保存固定种子、归属索引和分配证明。"
+    },
+    {
+      "id": "research_regional_coordination",
+      "name": "区域联防协议",
+      "levelRequired": 4,
+      "prerequisites": ["research_proof_loot"],
+      "durationMinutes": 90,
+      "costs": [{ "currency": "SPIRIT_STONE", "amount": "120" }],
+      "effects": [{ "type": "RESOURCE", "key": "PUBLIC_EVENT_SIGNAL", "amount": 1 }],
+      "description": "规范公共事件参与、反挂机判断和跨宗门通知。"
+    }
+  ],
+  "teamRaids": [
+    {
+      "id": "four_arts_crucible",
+      "name": "四艺遗坊·炉心联锁",
+      "entryRoomId": "fourcraft_ruins",
+      "realmRequired": "meridian",
+      "minPlayers": 2,
+      "maxPlayers": 4,
+      "durationMinutes": 45,
+      "requiredRoles": ["VANGUARD", "SUPPORT"],
+      "stages": [
+        {
+          "id": "archive_echoes",
+          "name": "旧档匠影",
+          "enemyId": "ruined_artisan_echo",
+          "targetContribution": 36,
+          "maxRounds": 2,
+          "mechanics": ["先锋承接回火冲击", "支援校准旧档符号"],
+          "rewards": [{ "itemId": "artisan_token", "quantity": 1, "chanceBps": 10000 }],
+          "description": "核对旧工序记录，避免错误顺序触发炉台反震。"
+        },
+        {
+          "id": "four_gate_lock",
+          "name": "四门互锁",
+          "enemyId": "thunderwood_sprite",
+          "targetContribution": 52,
+          "maxRounds": 2,
+          "mechanics": ["不同定位轮换阵眼", "同一行动连续使用会失去节奏"],
+          "rewards": [{ "itemId": "star_mica", "quantity": 2, "chanceBps": 8500 }],
+          "description": "四座阵眼会把雷流导向失衡的一侧。"
+        },
+        {
+          "id": "crucible_core",
+          "name": "百锻炉心",
+          "enemyId": "hundred_forge_colossus",
+          "targetContribution": 70,
+          "maxRounds": 3,
+          "mechanics": ["破甲后集中输出", "过热回合必须防御或支援"],
+          "rewards": [
+            { "itemId": "cloudsteel_ingot", "quantity": 2, "chanceBps": 10000 },
+            { "itemId": "thunder_array_core", "quantity": 1, "chanceBps": 3500 }
+          ],
+          "description": "总炉傀儡按固定热循环切换甲层，可通过重放验证节奏。"
+        }
+      ],
+      "description": "两至四人协作复原遗坊炉心，强调定位轮换和可验证分配。"
+    },
+    {
+      "id": "stormbreak_bastion",
+      "name": "镇潮堤·风暴联防",
+      "entryRoomId": "breakwater",
+      "realmRequired": "foundation",
+      "minPlayers": 3,
+      "maxPlayers": 6,
+      "durationMinutes": 60,
+      "requiredRoles": ["VANGUARD", "STRIKER", "SUPPORT"],
+      "stages": [
+        {
+          "id": "mist_screen",
+          "name": "雾障定位",
+          "enemyId": "mist_crab",
+          "targetContribution": 58,
+          "maxRounds": 2,
+          "mechanics": ["支援标记真实潮线", "先锋维持堤面稳定"],
+          "rewards": [{ "itemId": "tide_shell", "quantity": 3, "chanceBps": 10000 }],
+          "description": "风暴雾幕会隐藏堤面裂缝。"
+        },
+        {
+          "id": "reef_break",
+          "name": "礁卫破阵",
+          "enemyId": "reef_guardian",
+          "targetContribution": 82,
+          "maxRounds": 3,
+          "mechanics": ["强攻击破礁甲", "支援阻断回潮"],
+          "rewards": [{ "itemId": "reef_iron", "quantity": 3, "chanceBps": 9000 }],
+          "description": "礁岩守卫会利用回潮恢复外甲。"
+        },
+        {
+          "id": "dragon_shadow",
+          "name": "龙影压堤",
+          "enemyId": "tide_dragon_avatar",
+          "targetContribution": 110,
+          "maxRounds": 3,
+          "mechanics": ["三种定位必须持续行动", "最后回合统一撤离信号"],
+          "rewards": [
+            { "itemId": "tide_core", "quantity": 1, "chanceBps": 6000 },
+            { "itemId": "wave_jade", "quantity": 1, "chanceBps": 4500 }
+          ],
+          "description": "镇潮龙影在堤外成形，需以完整定位链压回龙脉。"
+        }
+      ],
+      "description": "三至六人完成雾障、礁卫和龙影三阶段联防。"
+    }
+  ],
+  "worldBosses": [
+    {
+      "id": "tide_dragon_world_boss",
+      "name": "镇潮龙影",
+      "enemyId": "tide_dragon_avatar",
+      "roomIds": ["breakwater", "expedition_gate"],
+      "durationMinutes": 45,
+      "targetContribution": "320",
+      "minActions": 2,
+      "actionCooldownSeconds": 0,
+      "rewards": { "mundane": "3500", "spiritStone": "4", "items": [{ "itemId": "tide_shell", "quantity": 2 }] },
+      "description": "临海堤线共同压制龙脉风暴，需使用至少两种行动证明有效参与。"
+    },
+    {
+      "id": "skybreak_roc_world_boss",
+      "name": "裂空青鹏",
+      "enemyId": "skybreak_roc",
+      "roomIds": ["cloud_bridge", "ascension_terrace"],
+      "durationMinutes": 50,
+      "targetContribution": "380",
+      "minActions": 2,
+      "actionCooldownSeconds": 0,
+      "rewards": { "mundane": "4200", "spiritStone": "5", "items": [{ "itemId": "storm_glass", "quantity": 1 }] },
+      "description": "云岫航路联防，行动必须在护桥与追击之间切换。"
+    },
+    {
+      "id": "mica_tortoise_world_boss",
+      "name": "渊甲云母鼋",
+      "enemyId": "abyssal_mica_tortoise",
+      "roomIds": ["mica_cavern", "fourcraft_ruins"],
+      "durationMinutes": 55,
+      "targetContribution": "440",
+      "minActions": 3,
+      "actionCooldownSeconds": 0,
+      "rewards": { "mundane": "5000", "spiritStone": "6", "items": [{ "itemId": "star_mica", "quantity": 2 }] },
+      "description": "洞窟磁场持续偏转术法，参与者需轮换至少两类行动。"
+    }
+  ],
+  "multiplayerEvents": [
+    {
+      "id": "harbor_tide_evacuation",
+      "name": "港区潮涌疏散",
+      "roomIds": ["harbor_square", "breakwater"],
+      "durationMinutes": 30,
+      "targetContribution": "180",
+      "minActions": 2,
+      "actionCooldownSeconds": 0,
+      "allowedActions": ["DEFEND", "SUPPORT", "INTERACT"],
+      "rewards": { "mundane": "1800", "items": [{ "itemId": "harbor_bento", "quantity": 1 }] },
+      "description": "修补潮闸、引导人流并维护临时护阵。"
+    },
+    {
+      "id": "four_gate_emergency_repair",
+      "name": "四门阵坪应急校准",
+      "roomIds": ["formation_yard", "fourcraft_ruins"],
+      "durationMinutes": 35,
+      "targetContribution": "200",
+      "minActions": 2,
+      "actionCooldownSeconds": 0,
+      "allowedActions": ["DEFEND", "SUPPORT", "INTERACT"],
+      "rewards": { "mundane": "2000", "items": [{ "itemId": "quiet_jade_shard", "quantity": 1 }] },
+      "description": "多人分守阵眼并交叉检查边界。"
+    },
+    {
+      "id": "dawnleaf_blight_response",
+      "name": "朝露叶田虫潮",
+      "roomIds": ["dawnleaf_field", "moonroot_marsh"],
+      "durationMinutes": 25,
+      "targetContribution": "160",
+      "minActions": 2,
+      "actionCooldownSeconds": 0,
+      "allowedActions": ["ATTACK", "SUPPORT", "INTERACT"],
+      "rewards": { "mundane": "1600", "items": [{ "itemId": "dawnleaf", "quantity": 2 }] },
+      "description": "分区清除虫潮、隔离寒瘴并记录成熟侧叶。"
+    },
+    {
+      "id": "redstone_collapse_rescue",
+      "name": "赤岩采场塌方救援",
+      "roomIds": ["redstone_quarry", "cloudcopper_mine"],
+      "durationMinutes": 40,
+      "targetContribution": "240",
+      "minActions": 2,
+      "actionCooldownSeconds": 0,
+      "allowedActions": ["ATTACK", "DEFEND", "SUPPORT", "INTERACT"],
+      "rewards": { "mundane": "2600", "items": [{ "itemId": "black_iron_ore", "quantity": 2 }] },
+      "description": "破除落石、架设支撑并清点撤离矿工。"
+    },
+    {
+      "id": "artisan_convoy_escort",
+      "name": "四艺材料联运",
+      "roomIds": ["artifact_street", "logistics_hall", "east_outpost"],
+      "durationMinutes": 35,
+      "targetContribution": "210",
+      "minActions": 2,
+      "actionCooldownSeconds": 0,
+      "allowedActions": ["ATTACK", "DEFEND", "SUPPORT", "INTERACT"],
+      "rewards": { "mundane": "2200", "items": [{ "itemId": "artisan_token", "quantity": 1 }] },
+      "description": "护送可追溯材料批次并在东哨完成交接。"
+    },
+    {
+      "id": "cloud_bridge_storm_watch",
+      "name": "云桥风暴值守",
+      "roomIds": ["cloud_bridge", "yunxiu_gate"],
+      "durationMinutes": 30,
+      "targetContribution": "190",
+      "minActions": 2,
+      "actionCooldownSeconds": 0,
+      "allowedActions": ["DEFEND", "SUPPORT", "INTERACT"],
+      "rewards": { "mundane": "2100", "items": [{ "itemId": "cloud_incense", "quantity": 1 }] },
+      "description": "轮换观测云压、固定桥索并维持接引信标。"
+    }
+  ]
+}

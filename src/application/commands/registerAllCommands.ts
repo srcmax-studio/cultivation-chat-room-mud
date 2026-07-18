@@ -19,6 +19,10 @@ import {
   registerV1Commands,
   type V1CommandDependencies,
 } from "./registerV1Commands.js";
+import {
+  registerV13Commands,
+  type V13CommandDependencies,
+} from "./registerV13Commands.js";
 
 export interface AllCommandDependencies {
   core: CoreCommandDependencies;
@@ -26,6 +30,7 @@ export interface AllCommandDependencies {
   m3: M3CommandDependencies;
   m4: M4CommandDependencies;
   v1: V1CommandDependencies;
+  v13: V13CommandDependencies;
 }
 
 /** 正式入口的唯一命令装配点，确保帮助、测试和运行时使用同一份命令集合。 */
@@ -38,4 +43,5 @@ export function registerAllCommands(
   registerM3Commands(registry, dependencies.m3);
   registerM4Commands(registry, dependencies.m4);
   registerV1Commands(registry, dependencies.v1);
+  registerV13Commands(registry, dependencies.v13);
 }

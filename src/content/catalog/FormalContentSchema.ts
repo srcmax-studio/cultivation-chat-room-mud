@@ -8,6 +8,8 @@ import {
 } from "ajv/dist/2020.js";
 import { ContentValidationError } from "./ContentValidationError.js";
 
+const compiledValidators = new Map<string, ValidateFunction>();
+
 export interface FormalSchemaProblem {
   path: string;
   keyword: string;
@@ -60,6 +62,8 @@ export class FormalContentSchema {
   }
 
   private compile(): ValidateFunction {
+    const cached = compiledValidators.get(this.schemaFile);
+    if (cached) return cached;
     let schema: unknown;
     try {
       schema = JSON.parse(readFileSync(this.schemaFile, "utf8")) as unknown;
@@ -68,6 +72,8 @@ export class FormalContentSchema {
         `无法读取正式 Schema v2：${error instanceof Error ? error.message : String(error)}`,
       ]);
     }
-    return new Ajv2020({ allErrors: true, strict: false }).compile(schema as AnySchema);
+    const validator = new Ajv2020({ allErrors: true, strict: false }).compile(schema as AnySchema);
+    compiledValidators.set(this.schemaFile, validator);
+    return validator;
   }
 }
