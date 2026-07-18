@@ -1,4 +1,4 @@
-const CACHE_NAME = "cultivation-mud-shell-v1.2.0";
+const CACHE_NAME = "cultivation-mud-shell-v1.3.0";
 const SHELL = ["/", "/manifest.webmanifest", "/pwa-icon.svg"];
 
 self.addEventListener("install", event => {

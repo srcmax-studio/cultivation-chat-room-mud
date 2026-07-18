@@ -27,7 +27,7 @@
 
 ## 结构化视图
 
-v1.2.0 已提供 `scene`、`map`、`character`、`inventory`、`equipment`、`quests`、`sessions` 和 `combat-log` 视图。未知 `view` 必须回退渲染 `title` 与 `lines`，不能将未知字段视为协议错误。
+v1.3.0 已提供 `scene`、`map`、`character`、`inventory`、`equipment`、`quests`、`sessions` 和 `combat-log` 视图。宗门、队伍、团队秘境和多人世界命令当前使用通用 `title` 与 `lines` 呈现；未知 `view` 必须使用同一路径回退，不能将未知字段视为协议错误。
 
 ## 浏览器安全
 

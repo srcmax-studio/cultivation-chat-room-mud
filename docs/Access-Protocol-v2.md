@@ -7,7 +7,7 @@ Access Protocol v2 为玩家 WebSocket 接入提供请求关联、结构化认�
 连接建立后服务端先发送兼容 `hello`。v2 客户端必须发送：
 
 ```json
-{"type":"hello","protocolVersion":2,"client":"player-web/1.2.0"}
+{"type":"hello","protocolVersion":2,"client":"player-web/1.3.0"}
 ```
 
 服务端返回：
@@ -19,7 +19,7 @@ Access Protocol v2 为玩家 WebSocket 接入提供请求关联、结构化认�
   "minimumVersion": 1,
   "maximumVersion": 2,
   "heartbeatIntervalMs": 30000,
-  "serverVersion": "1.2.0"
+  "serverVersion": "1.3.0"
 }
 ```
 

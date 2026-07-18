@@ -2,7 +2,7 @@
 
 完整字段、Schema v1 兼容、生活职业定义与提交清单见 [`docs/内容包开发指南.md`](../docs/内容包开发指南.md)。本文件保留最短 Schema v2 接入示例。
 
-运行时先加载 `game-content.json`，再解析 `packs/*.json` 的 Manifest、依赖和加载顺序。Schema v2 还能定义采集、药性、品质、失败产物、词条、阵法、职业等级、生产订单、材料来源、商店供需和装备套装，不需要修改命令注册代码。Schema v1 内容继续加载并产生升级提示。
+运行时先加载 `game-content.json`，再解析 `packs/*.json` 的 Manifest、依赖和加载顺序。Schema v2 还能定义采集、药性、品质、失败产物、词条、阵法、职业等级、生产订单、材料来源、商店供需、装备套装、宗门职位/等级/设施/任务/研究、团队秘境、世界首领和多人事件，不需要修改命令注册代码。Schema v1 内容继续加载并产生升级提示。
 
 ## 最小内容包
 
@@ -12,7 +12,7 @@
   "schemaVersion": 2,
   "packId": "my_first_pack",
   "packVersion": "0.1.0",
-  "gameVersion": ">=1.2.0 <2.0.0",
+  "gameVersion": ">=1.3.0 <2.0.0",
   "name": "我的第一个内容包",
   "description": "可选的内容包说明。",
   "items": [],
@@ -105,12 +105,12 @@ npm run content:validate
 ```bash
 npm run content -- scaffold ./my-pack my_first_pack
 npm run content -- inspect ./my-pack/manifest.json
-npm run content -- graph content 1.2.0
+npm run content -- graph content 1.3.0
 npm run content -- diff old.json new.json
-npm run content -- preview candidate.json content 1.2.0
-npm run content -- compat candidate.json content 1.2.0
+npm run content -- preview candidate.json content 1.3.0
+npm run content -- compat candidate.json content 1.3.0
 npm run content -- upgrade legacy-v1.json upgraded-v2.json
 npm run content -- seed stable-seed 8
 ```
 
-Schema v2 参考实现：`packs/050-v12-four-arts.json`。Schema v1 参考实现继续保留在 010-040 内容包中。
+Schema v2 参考实现：`packs/050-v12-four-arts.json`（生活职业）和 `packs/060-v13-multiplayer-world.json`（宗门与多人世界）。Schema v1 参考实现继续保留在 010-040 内容包中。
