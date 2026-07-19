@@ -121,6 +121,56 @@ async function rejectedWebSocket(url: string, origin = "https://game.example"): 
   });
 }
 
+async function resetRejectedUpgrade(port: number): Promise<void> {
+  const socket = createConnection({ host: "127.0.0.1", port });
+  socket.on("error", () => undefined);
+  await once(socket, "connect");
+  const closed = once(socket, "close");
+  socket.write([
+    "GET /missing HTTP/1.1",
+    `Host: 127.0.0.1:${port}`,
+    "Connection: Upgrade",
+    "Upgrade: websocket",
+    "Sec-WebSocket-Version: 13",
+    "Sec-WebSocket-Key: dW5pdC10ZXN0LWtleQ==",
+    "Origin: https://game.example",
+    "",
+    "",
+  ].join("\r\n"), () => socket.resetAndDestroy());
+  await closed;
+}
+
+async function malformedWebSocketUpgrade(port: number): Promise<string> {
+  const socket = createConnection({ host: "127.0.0.1", port });
+  let response = "";
+  socket.setEncoding("utf8");
+  socket.on("data", chunk => { response += String(chunk); });
+  socket.on("error", () => undefined);
+  await once(socket, "connect");
+  const closed = once(socket, "close");
+  socket.write([
+    "GET /game HTTP/1.1",
+    `Host: 127.0.0.1:${port}`,
+    "Connection: Upgrade",
+    "Upgrade: websocket",
+    "Sec-WebSocket-Version: 13",
+    "Origin: https://game.example",
+    "",
+    "",
+  ].join("\r\n"));
+  await closed;
+  return response;
+}
+
+async function resetTcpConnection(port: number): Promise<void> {
+  const socket = createConnection({ host: "127.0.0.1", port });
+  socket.on("error", () => undefined);
+  await once(socket, "connect");
+  const closed = once(socket, "close");
+  socket.resetAndDestroy();
+  await closed;
+}
+
 async function openTelnet(port: number): Promise<{ socket: Socket; output: { value: string } }> {
   const socket = createConnection({ host: "127.0.0.1", port });
   const output = { value: "" };
@@ -214,6 +264,8 @@ describe("WebSocketGateway", () => {
       expect(await rejectedWebSocket(`${address.ws}/missing`)).toBe(404);
       expect(await rejectedWebSocket(`${address.ws}/game`, "https://denied.example")).toBe(403);
       expect(await rejectedWebSocket(`${address.ws}/game`)).toBe(503);
+      await resetRejectedUpgrade(Number(new URL(address.http).port));
+      expect((await fetch(`${address.http}/game`)).status).toBe(426);
       expect(log.values.warn).toHaveBeenCalledWith(
         "WebSocket 连接被资源边界拒绝。",
         expect.objectContaining({ reason: "GLOBAL_LIMIT" }),
@@ -236,6 +288,31 @@ describe("WebSocketGateway", () => {
     } finally {
       client.socket.terminate();
       await once(client.socket, "close");
+      await gateway.close();
+    }
+  });
+
+  it("畸形握手失败后释放连接预留并继续接入", async () => {
+    const session = sessionMocks();
+    const log = loggerMocks();
+    const gateway = new WebSocketGateway(websocketConfig({
+      maxConnections: 1,
+      maxConnectionsPerIp: 1,
+    }), session.sessions, log.logger);
+    await gateway.listen();
+    const address = websocketAddress(gateway);
+    let client: Awaited<ReturnType<typeof openWebSocket>> | undefined;
+    try {
+      const response = await malformedWebSocketUpgrade(Number(new URL(address.http).port));
+      expect(response).toContain("400 Bad Request");
+      expect(gateway.connectionCount()).toBe(0);
+      client = await openWebSocket(`${address.ws}/game`);
+      expect(gateway.connectionCount()).toBe(1);
+    } finally {
+      if (client && client.socket.readyState !== WebSocket.CLOSED) {
+        client.socket.terminate();
+        await once(client.socket, "close");
+      }
       await gateway.close();
     }
   });
@@ -398,6 +475,8 @@ describe("TelnetGateway", () => {
     const second = await openTelnet(telnetPort(gateway));
     try {
       await vi.waitFor(() => expect(second.output.value).toContain("服务器连接数已满"));
+      await resetTcpConnection(telnetPort(gateway));
+      expect(gateway.connectionCount()).toBe(1);
       session.values.handleCommand.mockRejectedValueOnce(new Error("command failed"));
       first.socket.write("first\nsecond\nthird\n");
       await vi.waitFor(() => {

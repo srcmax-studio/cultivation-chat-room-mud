@@ -103,9 +103,32 @@ export class WebSocketGateway implements AccessGateway {
         );
         return;
       }
-      socketServer.handleUpgrade(request, socket, head, (webSocket) => {
-        socketServer.emit("connection", webSocket, request);
-      });
+      let reservationActive = true;
+      const releaseFailedUpgrade = () => {
+        if (!reservationActive) return;
+        reservationActive = false;
+        this.admission.release(remoteIp);
+      };
+      socket.once("close", releaseFailedUpgrade);
+      try {
+        socketServer.handleUpgrade(request, socket, head, (webSocket) => {
+          if (!reservationActive) {
+            webSocket.terminate();
+            return;
+          }
+          reservationActive = false;
+          socket.off("close", releaseFailedUpgrade);
+          socketServer.emit("connection", webSocket, request);
+        });
+      } catch (error) {
+        socket.off("close", releaseFailedUpgrade);
+        releaseFailedUpgrade();
+        if (!socket.destroyed) socket.destroy();
+        this.logger.warn("WebSocket 升级失败。", {
+          remoteIp,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
     });
     socketServer.on(
       "connection",
@@ -338,6 +361,15 @@ export class WebSocketGateway implements AccessGateway {
   }
 
   private rejectUpgrade(socket: Duplex, status: number, reason: string): void {
+    socket.once("error", (error) => {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "ECONNRESET" || code === "EPIPE") return;
+      this.logger.warn("拒绝 WebSocket 升级时连接异常。", {
+        code: code ?? "UNKNOWN",
+        error: error.message,
+      });
+    });
+    if (socket.destroyed) return;
     socket.end(
       `HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`,
     );
