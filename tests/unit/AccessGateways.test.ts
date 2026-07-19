@@ -155,8 +155,10 @@ describe("WebSocketGateway", () => {
 
       const client = await openWebSocket(`${address.ws}/game`);
       socket = client.socket;
-      await vi.waitFor(() => expect(client.messages.some(message => message.type === "hello")).toBe(true));
-      expect(client.messages.some(message => message.type === "text" && message.text === "welcome")).toBe(true);
+      await vi.waitFor(() => {
+        expect(client.messages.some(message => message.type === "hello")).toBe(true);
+        expect(client.messages.some(message => message.type === "text" && message.text === "welcome")).toBe(true);
+      });
       expect(gateway.connectionCount()).toBe(1);
 
       client.socket.send(JSON.stringify({ type: "hello", protocolVersion: 1, client: "unit" }));
