@@ -12,7 +12,7 @@
   "schemaVersion": 2,
   "packId": "my_first_pack",
   "packVersion": "0.1.0",
-  "gameVersion": ">=1.5.0 <2.0.0",
+  "gameVersion": ">=1.6.0 <2.0.0",
   "name": "我的第一个内容包",
   "description": "可选的内容包说明。",
   "items": [],
@@ -30,6 +30,8 @@
   "breakthroughEvents": [],
   "glossary": [],
   "quests": [],
+  "questExtensions": [],
+  "expeditionExtensions": [],
   "academyCourses": [],
   "gatheringZones": [],
   "productionOrders": [],
@@ -99,17 +101,17 @@ const catalog = new ContentLoader().loadData(core, [customPack])
 npm run content:validate
 ```
 
-校验覆盖内容版本、内容包 ID、条目 ID、房间出口、境界、功法前置、武技前置、敌人引用、秘境阶段与奖励、公司行业数值、旧数据映射、任务目标、奖励物品和最低内容配额。任何错误都会以非零状态退出并阻止服务启动。
+校验覆盖内容版本、内容包 ID、条目 ID、房间出口与境界/物品/任务准入条件、每房间 8 条准入配额、默认房间永久可达、连续境界与相邻突破事件、功法前置、武技前置、敌人引用、秘境阶段撤离失败率与奖励、公司行业数值、旧数据映射、任务事件生产者与目标、奖励物品和最低内容配额。Schema v1 的旧门禁会归一化为稳定 ID 并产生兼容警告；Schema v2 始终使用严格结构。任何错误都会以非零状态退出并阻止服务启动。
 
 完整工具链：
 
 ```bash
 npm run content -- scaffold ./my-pack my_first_pack
 npm run content -- inspect ./my-pack/manifest.json
-npm run content -- graph content 1.5.0
+npm run content -- graph content 1.6.0
 npm run content -- diff old.json new.json
-npm run content -- preview candidate.json content 1.5.0
-npm run content -- compat candidate.json content 1.5.0
+npm run content -- preview candidate.json content 1.6.0
+npm run content -- compat candidate.json content 1.6.0
 npm run content -- upgrade legacy-v1.json upgraded-v2.json
 npm run content -- seed stable-seed 8
 ```

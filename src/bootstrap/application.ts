@@ -6,9 +6,11 @@ import { LedgerService } from "../application/economy/LedgerService.js";
 import { InventoryService } from "../application/inventory/InventoryService.js";
 import { QuestService } from "../application/quest/QuestService.js";
 import { WorldService } from "../application/world/WorldService.js";
+import { RoomGateActivationReconciler } from "../application/world/RoomGateActivationReconciler.js";
 import { CommandExecutor } from "../command/CommandExecutor.js";
 import { CommandRegistry } from "../command/CommandRegistry.js";
 import { Database } from "../infrastructure/database/Database.js";
+import { DatabaseClock } from "../infrastructure/database/DatabaseClock.js";
 import { AppLogger } from "../infrastructure/logging/AppLogger.js";
 import { SessionManager } from "../session/SessionManager.js";
 import { WebSocketGateway } from "../adapters/inbound/websocket/WebSocketGateway.js";
@@ -111,8 +113,18 @@ export class Application {
     );
     const registry = new CommandRegistry();
     const commandMetrics = new CommandMetrics();
-    const quests = new QuestService(gameplayCatalog, ledger, inventory);
+    const databaseClock = new DatabaseClock(this.database.sequelize);
+    const quests = new QuestService(
+      gameplayCatalog,
+      ledger,
+      inventory,
+      databaseClock,
+      this.config.timeZone,
+    );
     const world = new WorldService(gameplayCatalog, quests, inventory, this.config.timeZone);
+    const roomGateReconciler = new RoomGateActivationReconciler(inventory);
+    this.contentManager.setStateReconciler((candidate, context, transaction) =>
+      roomGateReconciler.reconcile(candidate, context, transaction));
     const caves = new CaveService(gameplayCatalog, ledger);
     const cultivation = new CultivationService(
       gameplayCatalog,
@@ -131,6 +143,8 @@ export class Application {
       ledger,
       inventory,
       admin,
+      databaseClock,
+      quests,
     );
     const discordBindings = new DiscordBindingService();
     const progression = new ProgressionService(gameplayCatalog, ledger, inventory);
@@ -150,11 +164,27 @@ export class Application {
     const events = new EventService(gameplayCatalog, ledger, inventory, this.config.timeZone);
     const organizations = new OrganizationService(gameplayCatalog, ledger, inventory, targets);
     const parties = new PartyService(gameplayCatalog, targets);
-    const raids = new RaidService(gameplayCatalog, inventory, parties, organizations);
-    const multiplayerWorld = new MultiplayerWorldService(gameplayCatalog, organizations);
+    const raids = new RaidService(
+      gameplayCatalog,
+      inventory,
+      parties,
+      organizations,
+      quests,
+    );
+    const multiplayerWorld = new MultiplayerWorldService(
+      gameplayCatalog,
+      organizations,
+      quests,
+    );
     const trade = new TradeService(gameplayCatalog, inventory, ledger, targets);
     const tribulation = new TribulationService(gameplayCatalog, inventory);
-    const combat = new CombatService(gameplayCatalog, targets, equipment, this.seasons);
+    const combat = new CombatService(
+      gameplayCatalog,
+      targets,
+      equipment,
+      this.seasons,
+      quests,
+    );
     registerAllCommands(registry, {
       core: {
         config: this.config,
@@ -178,11 +208,21 @@ export class Application {
         transfer: new PlayerTransferService(ledger, targets),
         moderation: new ModerationService(targets),
         targets,
-        groupResources: new GroupResourceService(gameplayCatalog, inventory, ledger),
+        groupResources: new GroupResourceService(
+          gameplayCatalog,
+          inventory,
+          ledger,
+          databaseClock,
+        ),
       },
       m4: {
         combat,
-        expedition: new ExpeditionService(gameplayCatalog, inventory, combat),
+        expedition: new ExpeditionService(
+          gameplayCatalog,
+          inventory,
+          combat,
+          quests,
+        ),
         leaderboard: new LeaderboardService(gameplayCatalog, this.seasons),
         season: this.seasons,
         company: new CompanyService(gameplayCatalog, ledger, targets),

@@ -46,7 +46,7 @@ export class WebSocketConnection implements ClientConnection {
       minimumVersion: ACCESS_PROTOCOL_MIN_VERSION,
       maximumVersion: ACCESS_PROTOCOL_MAX_VERSION,
       heartbeatIntervalMs,
-      serverVersion: process.env.APP_VERSION ?? "1.5.0",
+      serverVersion: process.env.APP_VERSION ?? "1.6.0",
     });
   }
 

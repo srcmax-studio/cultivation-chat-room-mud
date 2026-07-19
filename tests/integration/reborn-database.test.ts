@@ -1,17 +1,20 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthenticationService } from "../../src/application/auth/AuthenticationService.js";
 import { LedgerService } from "../../src/application/economy/LedgerService.js";
 import type { AppConfig } from "../../src/bootstrap/config.js";
 import { Database } from "../../src/infrastructure/database/Database.js";
+import { DatabaseClock } from "../../src/infrastructure/database/DatabaseClock.js";
 import { LedgerEntry } from "../../src/infrastructure/database/models/LedgerEntry.js";
 import { AppLogger } from "../../src/infrastructure/logging/AppLogger.js";
 import { ContentLoader } from "../../src/content/catalog/ContentLoader.js";
 import { InventoryService } from "../../src/application/inventory/InventoryService.js";
 import { QuestService } from "../../src/application/quest/QuestService.js";
 import { WorldService } from "../../src/application/world/WorldService.js";
+import { RoomGateActivationReconciler } from "../../src/application/world/RoomGateActivationReconciler.js";
 import { CultivationService } from "../../src/application/cultivation/CultivationService.js";
 import { AcademyService } from "../../src/application/academy/AcademyService.js";
 import { QuestInstance } from "../../src/infrastructure/database/models/QuestInstance.js";
+import { QuestPeriod } from "../../src/infrastructure/database/models/QuestPeriod.js";
 import { CultivationRecord } from "../../src/infrastructure/database/models/CultivationRecord.js";
 import { RetreatInstance } from "../../src/infrastructure/database/models/RetreatInstance.js";
 import { CharacterCultivation } from "../../src/infrastructure/database/models/CharacterCultivation.js";
@@ -23,6 +26,7 @@ import type { LiveMessagePublisher } from "../../src/application/social/LiveMess
 import { ChatMessage } from "../../src/infrastructure/database/models/ChatMessage.js";
 import { ContractRecord } from "../../src/infrastructure/database/models/ContractRecord.js";
 import { GroupMember } from "../../src/infrastructure/database/models/GroupMember.js";
+import { GroupTaskClaim } from "../../src/infrastructure/database/models/GroupTaskClaim.js";
 import { PlayerGroup } from "../../src/infrastructure/database/models/PlayerGroup.js";
 import { CombatService } from "../../src/application/combat/CombatService.js";
 import { ExpeditionService } from "../../src/application/expedition/ExpeditionService.js";
@@ -139,7 +143,7 @@ import {
 
 const enabled = Boolean(process.env.TEST_DB_NAME);
 
-describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, () => {
+describe.skipIf(!enabled)("reborn database integration", { timeout: 30_000 }, () => {
   let database: Database;
   let ledger: LedgerService;
   let authentication: AuthenticationService;
@@ -246,14 +250,23 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     inventory = new InventoryService(catalog);
     equipment = new EquipmentService(catalog, inventory);
     authentication = new AuthenticationService(database, ledger, catalog);
-    quests = new QuestService(catalog, ledger, inventory);
-    world = new WorldService(catalog, quests);
+    const databaseClock = new DatabaseClock(database.sequelize);
+    quests = new QuestService(catalog, ledger, inventory, databaseClock, config.timeZone);
+    world = new WorldService(catalog, quests, inventory, config.timeZone);
     caves = new CaveService(catalog, ledger);
     cultivation = new CultivationService(catalog, world, quests, equipment, caves);
     academy = new AcademyService(catalog);
     targets = new TargetResolver();
     admin = new AdminService(database, ledger, targets);
-    seasons = new SeasonService(catalog, database, ledger, inventory, admin);
+    seasons = new SeasonService(
+      catalog,
+      database,
+      ledger,
+      inventory,
+      admin,
+      databaseClock,
+      quests,
+    );
     social = new SocialService(targets);
     playerTransfer = new PlayerTransferService(ledger, targets);
     const live: LiveMessagePublisher = {
@@ -261,8 +274,8 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       publish: () => undefined,
     };
     chat = new ChatService(catalog, live, targets);
-    combat = new CombatService(catalog, targets, equipment, seasons);
-    expedition = new ExpeditionService(catalog, inventory, combat);
+    combat = new CombatService(catalog, targets, equipment, seasons, quests);
+    expedition = new ExpeditionService(catalog, inventory, combat, quests);
     company = new CompanyService(catalog, ledger, targets);
     progression = new ProgressionService(catalog, ledger, inventory);
     abilities = new AbilityService(catalog, progression);
@@ -279,12 +292,27 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     events = new EventService(catalog, ledger, inventory, config.timeZone);
     organizations = new OrganizationService(catalog, ledger, inventory, targets);
     parties = new PartyService(catalog, targets);
-    raids = new RaidService(catalog, inventory, parties, organizations);
-    multiplayerWorld = new MultiplayerWorldService(catalog, organizations);
+    raids = new RaidService(
+      catalog,
+      inventory,
+      parties,
+      organizations,
+      quests,
+    );
+    multiplayerWorld = new MultiplayerWorldService(
+      catalog,
+      organizations,
+      quests,
+    );
     trade = new TradeService(catalog, inventory, ledger, targets);
     tribulation = new TribulationService(catalog, inventory);
     moderation = new ModerationService(targets);
-    groupResources = new GroupResourceService(catalog, inventory, ledger);
+    groupResources = new GroupResourceService(
+      catalog,
+      inventory,
+      ledger,
+      databaseClock,
+    );
   });
 
   beforeEach(async () => {
@@ -346,6 +374,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       "moderation_appeals",
       "moderation_actions",
       "player_reports",
+      "group_task_claims",
       "group_members",
       "player_groups",
       "contracts",
@@ -353,6 +382,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       "chat_messages",
       "academy_enrollments",
       "quest_instances",
+      "quest_periods",
       "retreat_instances",
       "breakthrough_instances",
       "cultivation_records",
@@ -832,6 +862,65 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     ).toBe(1);
   });
 
+  it("炼虚可通过内容包突破节点自然进入合道", async () => {
+    const registered = await authentication.register(
+      "void_breakthrough",
+      "叩问天门道友",
+    );
+    const requirement = catalog.getRealm("void_refining")!.breakthrough!;
+    const event = catalog.findBreakthroughEvent(
+      "void_refining",
+      "dao_integration",
+    )!;
+
+    const preparedText = await database.transaction(async (transaction) => {
+      const state = await CharacterCultivation.findByPk(
+        registered.character.id,
+        { transaction, lock: transaction.LOCK.UPDATE },
+      );
+      state!.realmId = "void_refining";
+      state!.cultivation = requirement.cultivation;
+      state!.mind = requirement.mind;
+      state!.body = requirement.body;
+      await state!.save({ transaction });
+      return cultivation.prepareBreakthrough(
+        registered.character.id,
+        transaction,
+      );
+    });
+    expect(preparedText).toContain("炼虚 → 合道");
+
+    const instance = await BreakthroughInstance.findOne({
+      where: {
+        characterId: registered.character.id,
+        status: "PREPARED",
+      },
+    });
+    expect(instance).toMatchObject({
+      fromRealmId: "void_refining",
+      toRealmId: "dao_integration",
+    });
+    const snapshot = JSON.parse(instance!.snapshotData) as Record<
+      string,
+      unknown
+    >;
+    expect(snapshot.eventId).toBe(event.id);
+    snapshot.chance = 1;
+    instance!.snapshotData = JSON.stringify(snapshot);
+    await instance!.save();
+
+    const result = await database.transaction((transaction) =>
+      cultivation.startBreakthrough(registered.character.id, transaction),
+    );
+    expect(result).toBe(event.successText);
+    expect(
+      await CharacterCultivation.findByPk(registered.character.id),
+    ).toMatchObject({ realmId: "dao_integration", stage: 0 });
+    expect(await BreakthroughInstance.findByPk(instance!.id)).toMatchObject({
+      status: "SUCCEEDED",
+    });
+  });
+
   it("持久化完成 M3 转账、好友、结契、群组和私聊闭环", async () => {
     const left = await authentication.register("social_left", "甲道友");
     const right = await authentication.register("social_right", "乙道友");
@@ -930,7 +1019,25 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       });
       instance!.seed = "integration-success-seed";
       await instance!.save({ transaction });
-      await expedition.extract(left.character.id, transaction);
+      expect(instance!.definitionData).toContain("extractionFailureBps");
+      expect(JSON.parse(instance!.definitionData!)).toMatchObject({
+        version: 1,
+        definition: { id: "tide_ruins" },
+        enemies: expect.any(Array),
+        martialArts: expect.any(Array),
+        rewardItems: expect.any(Array),
+      });
+      const catalogLookup = vi.spyOn(catalog, "findExpedition");
+      try {
+        const firstResult = await expedition.extract(left.character.id, transaction);
+        expect(firstResult).toContain("撤离成功");
+        expect(await expedition.extract(left.character.id, transaction)).toBe(
+          firstResult,
+        );
+        expect(catalogLookup).not.toHaveBeenCalled();
+      } finally {
+        catalogLookup.mockRestore();
+      }
       const system = await ledger.getSystemWallet("MUNDANE", transaction);
       const player = await ledger.getCharacterWallet(
         left.character.id,
@@ -990,11 +1097,14 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     );
     expect(
       await ExpeditionInstance.count({
-        where: { status: ["EXTRACTED", "FAILED"] },
+        where: { status: "EXTRACTED" },
       }),
     ).toBe(1);
     expect(await CompanyOrder.count({ where: { status: "SETTLED" } })).toBe(1);
     expect(await CompanyInvestment.count()).toBe(2);
+    expect(await ServerHistory.count({
+      where: { eventType: "EXPEDITION_CLEAR", referenceId: "tide_ruins" },
+    })).toBe(0);
   });
 
   it("小队秘境需成员确认加入并按参与者持久化分配", async () => {
@@ -1040,23 +1150,39 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
         where: { expeditionId, status: "ACTIVE" },
       }),
     ).toBe(2);
-    const exploration = await database.transaction((transaction) =>
-      expedition.explore(leader.character.id, transaction),
+    expect(await expedition.status(leader.character.id)).toContain(
+      "撤离失败率 10%（成功率 90%）",
     );
-    expect(exploration).toContain("完成节点");
-    const partyFight = await CombatInstance.findOne({
-      where: { challengerId: leader.character.id, type: "EXPEDITION" },
-    });
-    expect(partyFight?.snapshotData).toContain("队长道友");
-    expect(partyFight?.snapshotData).toContain("队员道友");
-    expect(
-      await combat.log(member.character.id, partyFight!.id),
-    ).not.toHaveLength(0);
+    const enemyLookup = vi.spyOn(catalog, "findEnemy");
+    const martialArtLookup = vi.spyOn(catalog, "findMartialArt");
+    const itemLookup = vi.spyOn(catalog, "findItem");
+    try {
+      const exploration = await database.transaction((transaction) =>
+        expedition.explore(leader.character.id, transaction),
+      );
+      expect(exploration).toContain("完成节点");
+      const partyFight = await CombatInstance.findOne({
+        where: { challengerId: leader.character.id, type: "EXPEDITION" },
+      });
+      expect(partyFight?.snapshotData).toContain("队长道友");
+      expect(partyFight?.snapshotData).toContain("队员道友");
+      expect(
+        await combat.log(member.character.id, partyFight!.id),
+      ).not.toHaveLength(0);
 
-    const extraction = await database.transaction((transaction) =>
-      expedition.extract(leader.character.id, transaction),
-    );
-    expect(extraction).toContain("小队分配");
+      const extraction = await database.transaction((transaction) =>
+        expedition.extract(leader.character.id, transaction),
+      );
+      expect(extraction).toContain("小队分配");
+      expect(extraction).toContain("潮纹贝×2");
+      expect(enemyLookup).not.toHaveBeenCalled();
+      expect(martialArtLookup).not.toHaveBeenCalled();
+      expect(itemLookup).not.toHaveBeenCalled();
+    } finally {
+      enemyLookup.mockRestore();
+      martialArtLookup.mockRestore();
+      itemLookup.mockRestore();
+    }
     expect(
       await ExpeditionParticipant.count({
         where: { expeditionId, status: "EXTRACTED" },
@@ -1064,6 +1190,339 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     ).toBe(2);
     expect(await expedition.status(member.character.id)).toContain(
       "小队撤离成功",
+    );
+  });
+
+  it("秘境超过数据库截止时间后拒绝探索并以明确原因结算", async () => {
+    const registered = await authentication.register(
+      "expired_expedition",
+      "迟归道友",
+    );
+    await CharacterProfile.update(
+      { roomId: "expedition_gate" },
+      { where: { characterId: registered.character.id } },
+    );
+    await database.transaction((transaction) =>
+      expedition.enter(registered.character.id, "tide_ruins", transaction),
+    );
+    const instance = await ExpeditionInstance.findOne({
+      where: { characterId: registered.character.id, status: "ACTIVE" },
+    });
+    instance!.deadlineAt = new Date(0);
+    await instance!.save();
+
+    await expect(database.transaction((transaction) =>
+      expedition.explore(registered.character.id, transaction),
+    )).rejects.toMatchObject({ code: "EXPEDITION_DEADLINE_PASSED" });
+    expect(JSON.parse(instance!.exploredData)).toEqual([]);
+    expect(await database.transaction((transaction) =>
+      expedition.extract(registered.character.id, transaction),
+    )).toContain("已超过秘境截止时间");
+    expect(await ExpeditionInstance.count({
+      where: { id: instance!.id, status: "FAILED" },
+    })).toBe(1);
+  });
+
+  it("秘境完整快照损坏时稳定拒绝且不回退实时目录", async () => {
+    const registered = await authentication.register(
+      "bad_exped_snap",
+      "快照守门人",
+    );
+    await CharacterProfile.update(
+      { roomId: "expedition_gate" },
+      { where: { characterId: registered.character.id } },
+    );
+    await database.transaction((transaction) =>
+      expedition.enter(registered.character.id, "tide_ruins", transaction),
+    );
+    const instance = await ExpeditionInstance.findOne({
+      where: { characterId: registered.character.id, status: "ACTIVE" },
+    });
+    const validSnapshot = instance!.definitionData!;
+    instance!.definitionData = "";
+    await instance!.save();
+    const catalogLookup = vi.spyOn(catalog, "findExpedition");
+    try {
+      await expect(expedition.status(registered.character.id)).rejects.toMatchObject({
+        code: "EXPEDITION_SNAPSHOT_INVALID",
+      });
+      expect(catalogLookup).not.toHaveBeenCalled();
+    } finally {
+      catalogLookup.mockRestore();
+    }
+
+    const invalidBps = JSON.parse(validSnapshot) as {
+      definition: { stages: Array<{ extractionFailureBps: number }> };
+    };
+    invalidBps.definition.stages[0]!.extractionFailureBps = 10_001;
+    instance!.definitionData = JSON.stringify(invalidBps);
+    await instance!.save();
+    const combatsBefore = await CombatInstance.count();
+    await expect(database.transaction((transaction) =>
+      expedition.extract(registered.character.id, transaction),
+    )).rejects.toMatchObject({ code: "EXPEDITION_SNAPSHOT_INVALID" });
+    await instance!.reload();
+    expect(instance!.status).toBe("ACTIVE");
+    expect(await CombatInstance.count()).toBe(combatsBefore);
+  });
+
+  it("战斗、指定房间吐纳和排位结算产生可验证任务事件", async () => {
+    const left = await authentication.register("quest_event_left", "事件甲");
+    const right = await authentication.register("quest_event_right", "事件乙");
+    const weak = await authentication.register("quest_event_weak", "事件弱者");
+    const progress = async (characterId: string, questId: string) =>
+      JSON.parse((await QuestInstance.findOne({
+        where: { characterId, questId },
+      }))!.progressData) as Record<string, number>;
+
+    await database.transaction(async (transaction) => {
+      for (const registered of [left, right, weak]) {
+        await quests.accept(
+          registered.character.id,
+          "thunderwood_phase_study",
+          "east_outpost",
+          transaction,
+        );
+      }
+      for (const registered of [left, right]) {
+        await quests.accept(
+          registered.character.id,
+          "season_ladder_placement",
+          "season_hall",
+          transaction,
+        );
+      }
+      await quests.accept(
+        left.character.id,
+        "samsara_memory_recovery",
+        "samsara_well",
+        transaction,
+      );
+      await quests.accept(
+        left.character.id,
+        "newcomer_path",
+        "city_square",
+        transaction,
+      );
+      await quests.accept(
+        left.character.id,
+        "comet_mining_safety",
+        "comet_mine",
+        transaction,
+      );
+      await quests.accept(
+        left.character.id,
+        "season_boundary_patrol",
+        "boundary_watch",
+        transaction,
+      );
+    });
+    await CharacterCultivation.update(
+      {
+        realmId: "mahayana",
+        mind: 2_000,
+        body: 2_000,
+        activeTechniqueId: "basic_breathing",
+      },
+      { where: { characterId: [left.character.id, right.character.id] } },
+    );
+
+    const won = await database.transaction((transaction) =>
+      combat.expeditionPartyEncounter(
+        [left.character.id, right.character.id],
+        "thunderwood_sprite",
+        "quest-thunderwood-win",
+        transaction,
+      ),
+    );
+    expect(won.won).toBe(true);
+    expect((await progress(left.character.id, "thunderwood_phase_study")).fight_sprite).toBe(1);
+    expect((await progress(right.character.id, "thunderwood_phase_study")).fight_sprite).toBe(1);
+
+    const lost = await database.transaction((transaction) =>
+      combat.expeditionPartyEncounter(
+        [weak.character.id],
+        "thunderwood_sprite",
+        "quest-thunderwood-loss",
+        transaction,
+      ),
+    );
+    expect(lost.won).toBe(false);
+    expect((await progress(weak.character.id, "thunderwood_phase_study")).fight_sprite).toBe(0);
+
+    await CharacterProfile.update(
+      { roomId: "city_square" },
+      { where: { characterId: left.character.id } },
+    );
+    await database.transaction((transaction) =>
+      cultivation.meditate(left.character.id, 1, transaction),
+    );
+    expect((await progress(left.character.id, "samsara_memory_recovery")).recover).toBe(0);
+    expect((await progress(left.character.id, "newcomer_path")).first_meditation).toBe(1);
+    await CharacterProfile.update(
+      { roomId: "samsara_well" },
+      { where: { characterId: left.character.id } },
+    );
+    await database.transaction((transaction) =>
+      cultivation.meditate(left.character.id, 3, transaction),
+    );
+    expect((await progress(left.character.id, "samsara_memory_recovery")).recover).toBe(3);
+
+    for (const [roomId, objectId, questId, stepId] of [
+      ["comet_mine", "comet_crack", "comet_mining_safety", "survey"],
+      ["boundary_watch", "boundary_reading", "season_boundary_patrol", "readings"],
+    ] as const) {
+      await CharacterProfile.update(
+        { roomId },
+        { where: { characterId: left.character.id } },
+      );
+      for (let reading = 0; reading < 3; reading += 1) {
+        await database.transaction((transaction) =>
+          world.interact(left.character.id, objectId, transaction),
+        );
+      }
+      expect((await progress(left.character.id, questId))[stepId]).toBe(3);
+    }
+
+    await database.transaction(async (transaction) => {
+      await combat.challenge(
+        left.character.id,
+        right.character.publicId,
+        "FRIENDLY_DUEL",
+        transaction,
+      );
+      await combat.respond(right.character.id, true, undefined, transaction);
+    });
+    expect((await progress(left.character.id, "season_ladder_placement")).matches).toBe(0);
+    expect((await progress(right.character.id, "season_ladder_placement")).matches).toBe(0);
+
+    await database.transaction(async (transaction) => {
+      await combat.challenge(
+        left.character.id,
+        right.character.publicId,
+        "RANKED",
+        transaction,
+      );
+      await combat.respond(right.character.id, false, undefined, transaction);
+    });
+    expect((await progress(left.character.id, "season_ladder_placement")).matches).toBe(0);
+    expect((await progress(right.character.id, "season_ladder_placement")).matches).toBe(0);
+
+    for (let match = 0; match < 5; match += 1) {
+      await database.transaction(async (transaction) => {
+        await combat.challenge(
+          left.character.id,
+          right.character.publicId,
+          "RANKED",
+          transaction,
+        );
+        await combat.respond(right.character.id, true, undefined, transaction);
+      });
+    }
+    expect((await progress(left.character.id, "season_ladder_placement")).matches).toBe(5);
+    expect((await progress(right.character.id, "season_ladder_placement")).matches).toBe(5);
+  });
+
+  it("秘境仅在全部阶段首次完成时为全队推进对应任务", async () => {
+    const leader = await authentication.register("quest_expedition_leader", "秘境事件甲");
+    const member = await authentication.register("quest_expedition_member", "秘境事件乙");
+    const progress = async (characterId: string, questId: string) =>
+      JSON.parse((await QuestInstance.findOne({
+        where: { characterId, questId },
+      }))!.progressData) as Record<string, number>;
+
+    await database.transaction(async (transaction) => {
+      await social.group(leader.character.id, "create", ["任务秘境队"], transaction);
+      await social.group(
+        leader.character.id,
+        "invite",
+        [member.character.publicId],
+        transaction,
+      );
+      await social.group(member.character.id, "accept", [], transaction);
+      for (const registered of [leader, member]) {
+        await quests.accept(
+          registered.character.id,
+          "four_arts_mastery_path",
+          "artisan_crossroads",
+          transaction,
+        );
+        await quests.accept(
+          registered.character.id,
+          "origin_furnace_vigil",
+          "origin_furnace",
+          transaction,
+        );
+      }
+    });
+    await CharacterCultivation.update(
+      { realmId: "mahayana", mind: 5_000, body: 5_000 },
+      { where: { characterId: [leader.character.id, member.character.id] } },
+    );
+
+    const complete = async (
+      definitionId: string,
+      roomId: string,
+      questId: string,
+      stepId: string,
+      expected: number,
+    ) => {
+      await CharacterProfile.update(
+        { roomId },
+        { where: { characterId: [leader.character.id, member.character.id] } },
+      );
+      let expeditionId = "";
+      await database.transaction(async (transaction) => {
+        await expedition.enter(leader.character.id, definitionId, transaction);
+        const row = await ExpeditionInstance.findOne({
+          where: { characterId: leader.character.id, status: "ACTIVE" },
+          transaction,
+        });
+        expeditionId = row!.id;
+        await expedition.join(member.character.id, row!.id, transaction);
+      });
+      const definition = catalog.findExpedition(definitionId)!;
+      for (const [index, stage] of definition.stages.entries()) {
+        const row = await ExpeditionInstance.findByPk(expeditionId);
+        row!.startedAt = new Date(
+          Date.now() - (stage.unlockMinute + 1) * 60_000,
+        );
+        await row!.save();
+        const message = await database.transaction((transaction) =>
+          expedition.explore(leader.character.id, transaction),
+        );
+        expect(message).toContain("完成节点");
+        const current = await progress(leader.character.id, questId);
+        expect(current[stepId]).toBe(
+          index === definition.stages.length - 1 ? expected : 0,
+        );
+      }
+      expect((await progress(member.character.id, questId))[stepId]).toBe(expected);
+      expect(await database.transaction((transaction) =>
+        expedition.explore(leader.character.id, transaction),
+      )).toContain("已经探索");
+      await ExpeditionInstance.update(
+        { seed: "danger-success-0" },
+        { where: { id: expeditionId } },
+      );
+      expect(await database.transaction((transaction) =>
+        expedition.extract(leader.character.id, transaction),
+      )).toContain("撤离成功");
+    };
+
+    await complete(
+      "fourcraft_ruins_depths",
+      "fourcraft_ruins",
+      "four_arts_mastery_path",
+      "complete_ruins",
+      1,
+    );
+    await complete(
+      "origin_furnace_stabilization",
+      "origin_furnace",
+      "origin_furnace_vigil",
+      "stabilize",
+      3,
     );
   });
 
@@ -1603,14 +2062,18 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
         transaction,
       ),
     )).rejects.toThrow(/先完成/u);
+    const startedGroup = await PlayerGroup.findOne({ where: { ownerId: owner.character.id } });
+    const [startedTask] = JSON.parse(startedGroup!.tasksData) as Array<{ startedAt: string }>;
+    const completedAt = new Date(new Date(startedTask.startedAt).getTime() + 1_000);
     for (const characterId of [owner.character.id, member.character.id]) {
       await QuestInstance.create({
         characterId,
         questId: "group_old_lane_patrol",
+        periodKey: "ONCE",
         status: "COMPLETED",
         progressData: "{}",
-        acceptedAt: new Date(),
-        completedAt: new Date(),
+        acceptedAt: completedAt,
+        completedAt,
       });
     }
     expect(await database.transaction(transaction =>
@@ -1629,6 +2092,14 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
         transaction,
       ),
     )).toContain("已经领取过");
+    await expect(database.transaction(transaction =>
+      groupResources.claimTask(
+        member.character.id,
+        "group_old_lane_patrol",
+        "group-task-owner",
+        transaction,
+      ),
+    )).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
     expect(await database.transaction(transaction =>
       groupResources.claimTask(
         member.character.id,
@@ -1637,7 +2108,9 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
         transaction,
       ),
     )).toContain("领取成功");
-    expect((await groupResources.taskList(owner.character.id)).join(" ")).toContain("COMPLETED");
+    const completedTaskList = (await groupResources.taskList(owner.character.id)).join(" ");
+    expect(completedTaskList).toContain("COMPLETED");
+    expect(completedTaskList).toContain("不可重复开启");
     expect(
       (await ledger.getCharacterWallet(owner.character.id, "SECT_CONTRIBUTION"))?.balance,
     ).toBe("50");
@@ -1646,11 +2119,175 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     ).toBe("50");
 
     const group = await PlayerGroup.findOne({ where: { ownerId: owner.character.id } });
+    const taskState = JSON.parse(group!.tasksData) as Array<{
+      runId?: string;
+      questId: string;
+      status: string;
+    }>;
+    expect(taskState).toEqual([expect.objectContaining({
+      runId: expect.stringMatching(/^[a-f0-9-]{36}$/u),
+      questId: "group_old_lane_patrol",
+      status: "COMPLETED",
+    })]);
+    const claims = await GroupTaskClaim.findAll({
+      where: { groupId: group!.id },
+      order: [["characterId", "ASC"]],
+    });
+    expect(claims).toHaveLength(2);
+    expect(claims.every(claim => claim.ledgerTransactionId)).toBe(true);
+    const contributionTransactions = await LedgerTransaction.findAll({
+      where: { reason: "GROUP_TASK_CONTRIBUTION" },
+    });
+    expect(contributionTransactions).toHaveLength(2);
+    expect(contributionTransactions.every(transaction =>
+      /^gqt:[a-f0-9]{60}$/u.test(transaction.requestId))).toBe(true);
+    expect(await database.transaction(transaction =>
+      groupResources.startTask(
+        owner.character.id,
+        "group_old_lane_patrol",
+        transaction,
+      ),
+    )).toContain("已经完成，不能重复开启");
+    expect(await database.transaction(transaction =>
+      groupResources.claimTask(
+        member.character.id,
+        "group_old_lane_patrol",
+        "group-task-member",
+        transaction,
+      ),
+    )).toContain("已经领取过");
+
     group!.storageData = "invalid";
     group!.tasksData = "invalid";
     await group!.save();
     expect(await groupResources.storage(owner.character.id)).toEqual(["群仓库为空。"]);
     expect((await groupResources.taskList(owner.character.id)).every(line => !line.includes("进行记录"))).toBe(true);
+
+    await GroupMember.destroy({ where: { characterId: owner.character.id } });
+    const secondGroup = await PlayerGroup.create({
+      name: "资源复用防护群",
+      ownerId: owner.character.id,
+      announcement: "",
+      storageData: "{}",
+      tasksData: "[]",
+    });
+    await GroupMember.create({
+      groupId: secondGroup.id,
+      characterId: owner.character.id,
+      role: "OWNER",
+      status: "ACTIVE",
+    });
+    await database.transaction(transaction => groupResources.startTask(
+      owner.character.id,
+      "group_old_lane_patrol",
+      transaction,
+    ));
+    await secondGroup.reload();
+    const legacyActiveState = JSON.parse(secondGroup.tasksData) as Array<{
+      runId?: string;
+      questId: string;
+      status: string;
+      participants: string[];
+      startedAt: string;
+    }>;
+    secondGroup.tasksData = JSON.stringify([
+      {
+        questId: "group_old_lane_patrol",
+        status: "COMPLETED",
+        participants: [owner.character.id],
+        startedAt: "2026-01-01T00:00:00.000Z",
+      },
+      { ...legacyActiveState[0], runId: undefined },
+    ]);
+    await secondGroup.save();
+    expect((await groupResources.taskList(owner.character.id))[0]).toContain("已开启");
+    expect(await database.transaction(transaction => groupResources.startTask(
+      owner.character.id,
+      "group_old_lane_patrol",
+      transaction,
+    ))).toContain("已经开启");
+    const completed = await QuestInstance.findOne({
+      where: {
+        characterId: owner.character.id,
+        questId: "group_old_lane_patrol",
+        status: "COMPLETED",
+      },
+    });
+    completed!.completedAt = new Date(new Date(legacyActiveState[0].startedAt).getTime() + 1_000);
+    await completed!.save();
+    await expect(database.transaction(transaction => groupResources.claimTask(
+      owner.character.id,
+      "group_old_lane_patrol",
+      "group-task-cross-group",
+      transaction,
+    ))).rejects.toMatchObject({ code: "GROUP_TASK_INSTANCE_ALREADY_CLAIMED" });
+    expect(await GroupTaskClaim.count({ where: { questInstanceId: completed!.id } })).toBe(1);
+    expect(
+      (await ledger.getCharacterWallet(owner.character.id, "SECT_CONTRIBUTION"))?.balance,
+    ).toBe("50");
+
+    const thirdGroup = await PlayerGroup.create({
+      name: "幂等竞态防护群",
+      ownerId: outsider.character.id,
+      announcement: "",
+      storageData: "{}",
+      tasksData: "[]",
+    });
+    await GroupMember.create({
+      groupId: thirdGroup.id,
+      characterId: outsider.character.id,
+      role: "OWNER",
+      status: "ACTIVE",
+    });
+    await Promise.all([
+      database.transaction(transaction => groupResources.startTask(
+        owner.character.id,
+        "dao_ruins_entry",
+        transaction,
+      )),
+      database.transaction(transaction => groupResources.startTask(
+        outsider.character.id,
+        "dao_ruins_entry",
+        transaction,
+      )),
+    ]);
+    await Promise.all([secondGroup.reload(), thirdGroup.reload()]);
+    const concurrentRuns = [
+      { group: secondGroup, characterId: owner.character.id },
+      { group: thirdGroup, characterId: outsider.character.id },
+    ];
+    for (const run of concurrentRuns) {
+      const task = (JSON.parse(run.group.tasksData) as Array<{
+        questId: string;
+        startedAt: string;
+      }>).find(candidate => candidate.questId === "dao_ruins_entry")!;
+      const taskCompletedAt = new Date(new Date(task.startedAt).getTime() + 1_000);
+      await QuestInstance.create({
+        characterId: run.characterId,
+        questId: "dao_ruins_entry",
+        periodKey: "ONCE",
+        status: "COMPLETED",
+        progressData: "{}",
+        acceptedAt: taskCompletedAt,
+        completedAt: taskCompletedAt,
+      });
+    }
+    const concurrentRequestId = "group-task-concurrent-request";
+    const concurrentClaims = await Promise.allSettled(concurrentRuns.map(run =>
+      database.transaction(transaction => groupResources.claimTask(
+        run.characterId,
+        "dao_ruins_entry",
+        concurrentRequestId,
+        transaction,
+      )),
+    ));
+    expect(concurrentClaims.filter(result => result.status === "fulfilled")).toHaveLength(1);
+    expect(concurrentClaims.find(result => result.status === "rejected")).toMatchObject({
+      status: "rejected",
+      reason: { code: "IDEMPOTENCY_CONFLICT" },
+    });
+    expect(await GroupTaskClaim.count({ where: { requestId: concurrentRequestId } })).toBe(1);
+    expect(await LedgerTransaction.count({ where: { reason: "GROUP_TASK_CONTRIBUTION" } })).toBe(3);
   });
 
   it("角色进度恢复、引导、道心、邮件、治疗与成就覆盖完整状态分支", async () => {
@@ -1783,6 +2420,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     await QuestInstance.create({
       characterId,
       questId: "first_steps",
+      periodKey: "ONCE",
       status: "COMPLETED",
       progressData: "{}",
       acceptedAt: new Date(),
@@ -2943,6 +3581,272 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     )).rejects.toThrow(/群组操作无效/u);
   });
 
+  it("正式四艺与终局地图按境界、凭证和已完成任务逐层开放", async () => {
+    const registered = await authentication.register("endgame_gate", "门禁试行者");
+    const characterId = registered.character.id;
+    await CharacterProfile.update(
+      { roomId: "artifact_street" },
+      { where: { characterId } },
+    );
+    await CharacterCultivation.update(
+      { realmId: "breath" },
+      { where: { characterId } },
+    );
+    await expect(database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_REALM_REQUIRED" });
+    await CharacterCultivation.update(
+      { realmId: "meridian" },
+      { where: { characterId } },
+    );
+    await expect(database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_QUEST_REQUIRED" });
+    await QuestInstance.create({
+      characterId,
+      questId: "equipment_orientation",
+      periodKey: "ONCE",
+      status: "COMPLETED",
+      progressData: "{}",
+      acceptedAt: new Date(),
+      completedAt: new Date(),
+    });
+    expect((await database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).id).toBe("artisan_crossroads");
+
+    await CharacterProfile.update(
+      { roomId: "ascension_terrace" },
+      { where: { characterId } },
+    );
+    await expect(database.transaction(transaction =>
+      world.move(characterId, "up", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_REALM_REQUIRED" });
+    expect((await CharacterProfile.findByPk(characterId))?.roomId).toBe(
+      "ascension_terrace",
+    );
+
+    await CharacterCultivation.update(
+      { realmId: "void_refining" },
+      { where: { characterId } },
+    );
+    expect((await database.transaction(transaction =>
+      world.move(characterId, "up", transaction),
+    )).id).toBe("heaven_gate_transit");
+
+    await CharacterProfile.update(
+      { roomId: "starship_dock" },
+      { where: { characterId } },
+    );
+    await expect(database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_QUEST_REQUIRED" });
+    await QuestInstance.create({
+      characterId,
+      questId: "heaven_gate_registration",
+      periodKey: "ONCE",
+      status: "COMPLETED",
+      progressData: "{}",
+      acceptedAt: new Date(),
+      completedAt: new Date(),
+    });
+    expect((await database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).id).toBe("star_sea_beacon");
+
+    await CharacterProfile.update(
+      { roomId: "boundary_watch" },
+      { where: { characterId } },
+    );
+    await CharacterCultivation.update(
+      { realmId: "dao_integration" },
+      { where: { characterId } },
+    );
+    await expect(database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_QUEST_REQUIRED" });
+    const prerequisite = await QuestInstance.create({
+      characterId,
+      questId: "starsea_navigation",
+      periodKey: "ONCE",
+      status: "READY",
+      progressData: "{}",
+      acceptedAt: new Date(),
+      completedAt: null,
+    });
+    await expect(database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_QUEST_REQUIRED" });
+    prerequisite.status = "COMPLETED";
+    prerequisite.completedAt = new Date();
+    await prerequisite.save();
+    expect((await database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).id).toBe("dao_ruins_gate");
+
+    await CharacterProfile.update(
+      { roomId: "law_fragment_court" },
+      { where: { characterId } },
+    );
+    await expect(database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_QUEST_REQUIRED" });
+    await expect(database.transaction(transaction =>
+      world.move(characterId, "north", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_QUEST_REQUIRED" });
+    await QuestInstance.create({
+      characterId,
+      questId: "dao_ruins_entry",
+      periodKey: "ONCE",
+      status: "COMPLETED",
+      progressData: "{}",
+      acceptedAt: new Date(),
+      completedAt: new Date(),
+    });
+    expect((await database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).id).toBe("causality_bridge");
+    await CharacterProfile.update(
+      { roomId: "law_fragment_court" },
+      { where: { characterId } },
+    );
+    expect((await database.transaction(transaction =>
+      world.move(characterId, "north", transaction),
+    )).id).toBe("myriad_mirror_hall");
+
+    await CharacterProfile.update(
+      { roomId: "heaven_measure_terrace" },
+      { where: { characterId } },
+    );
+    await expect(database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_REALM_REQUIRED" });
+    await CharacterCultivation.update(
+      { realmId: "mahayana" },
+      { where: { characterId } },
+    );
+    expect((await database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).id).toBe("origin_furnace");
+    await expect(database.transaction(transaction =>
+      world.move(characterId, "north", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_REALM_REQUIRED" });
+    await CharacterCultivation.update(
+      { realmId: "tribulation_crossing" },
+      { where: { characterId } },
+    );
+    await expect(database.transaction(transaction =>
+      world.move(characterId, "north", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_QUEST_REQUIRED" });
+    await QuestInstance.create({
+      characterId,
+      questId: "origin_furnace_vigil",
+      periodKey: "ONCE",
+      status: "COMPLETED",
+      progressData: "{}",
+      acceptedAt: new Date(),
+      completedAt: new Date(),
+    });
+    expect((await database.transaction(transaction =>
+      world.move(characterId, "north", transaction),
+    )).id).toBe("final_tribulation_field");
+    await expect(database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_REALM_REQUIRED" });
+    await CharacterCultivation.update(
+      { realmId: "true_immortal" },
+      { where: { characterId } },
+    );
+    await expect(database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_QUEST_REQUIRED" });
+    await QuestInstance.create({
+      characterId,
+      questId: "season_heaven_trial",
+      periodKey: "S:v15_celestial_ladder",
+      status: "COMPLETED",
+      progressData: "{}",
+      acceptedAt: new Date(),
+      completedAt: new Date(),
+    });
+    expect((await database.transaction(transaction =>
+      world.move(characterId, "east", transaction),
+    )).id).toBe("ascendant_platform");
+  });
+
+  it("内容门禁激活会幂等迁出门后旧角色并保留满足条件者", async () => {
+    const low = await authentication.register("legacy_gate_low", "旧区滞留者");
+    const qualified = await authentication.register(
+      "legacy_gate_ready",
+      "合规守界者",
+    );
+    await CharacterProfile.update(
+      { roomId: "law_fragment_court" },
+      { where: { characterId: [low.character.id, qualified.character.id] } },
+    );
+    await CharacterCultivation.update(
+      { realmId: "dao_integration" },
+      { where: { characterId: qualified.character.id } },
+    );
+    await database.transaction(async transaction => {
+      await QuestInstance.create({
+        characterId: qualified.character.id,
+        questId: "heaven_gate_registration",
+        periodKey: "ONCE",
+        status: "COMPLETED",
+        progressData: "{}",
+        acceptedAt: new Date("2026-07-18T00:00:00.000Z"),
+        completedAt: new Date("2026-07-18T00:01:00.000Z"),
+      }, { transaction });
+      await QuestInstance.create({
+        characterId: qualified.character.id,
+        questId: "starsea_navigation",
+        periodKey: "ONCE",
+        status: "COMPLETED",
+        progressData: "{}",
+        acceptedAt: new Date("2026-07-18T00:00:00.000Z"),
+        completedAt: new Date("2026-07-18T00:01:00.000Z"),
+      }, { transaction });
+    });
+    const reconciler = new RoomGateActivationReconciler(inventory);
+    const context = {
+      changes: [{
+        packId: "v16_gameplay_closure",
+        beforeChecksum: "sha256:before",
+        afterChecksum: "sha256:after",
+        beforeEnabled: true,
+        afterEnabled: true,
+      }],
+      databaseNow: new Date("2026-07-19T02:00:00.000Z"),
+    } as const;
+    await database.transaction(transaction =>
+      reconciler.reconcile(catalog, context, transaction));
+    expect((await CharacterProfile.findByPk(low.character.id))?.roomId).toBe(
+      catalog.defaultRoomId,
+    );
+    expect(
+      (await CharacterProfile.findByPk(qualified.character.id))?.roomId,
+    ).toBe("law_fragment_court");
+    const history = await ServerHistory.findAll({
+      where: { eventType: "ROOM_GATE_RELOCATE" },
+    });
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({
+      actorCharacterId: low.character.id,
+      createdAt: context.databaseNow,
+    });
+    expect(JSON.parse(history[0]!.metadata!)).toMatchObject({
+      sourceRoomId: "law_fragment_court",
+      targetRoomId: catalog.defaultRoomId,
+      databaseNow: context.databaseNow.toISOString(),
+    });
+    await database.transaction(transaction =>
+      reconciler.reconcile(catalog, context, transaction));
+    expect(await ServerHistory.count({
+      where: { eventType: "ROOM_GATE_RELOCATE" },
+    })).toBe(1);
+  });
+
   it("世界移动、准入条件、对话、交互、附近玩家和地图完整执行", async () => {
     const traveler = await authentication.register("world_traveler", "世界行者");
     const neighbor = await authentication.register("world_neighbor", "附近道友");
@@ -2978,6 +3882,8 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
           exits: [
             { direction: "north", target: "realm_gate" },
             { direction: "east", target: "item_gate" },
+            { direction: "northeast", target: "quest_gate" },
+            { direction: "southeast", target: "unique_item_gate" },
             { direction: "south", target: "time_gate" },
             { direction: "west", target: "removed_room" },
           ],
@@ -3024,6 +3930,33 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
           npcs: [],
           objects: [],
           entryConditions: [{ type: "ITEM", value: "bamboo_dew" }],
+        },
+        {
+          id: "quest_gate",
+          areaId: "integration_city",
+          name: "任务门",
+          description: "需要完成新人任务。",
+          aura: 2,
+          danger: 1,
+          exits: [{ direction: "southwest", target: "integration_start" }],
+          npcs: [],
+          objects: [],
+          entryConditions: [{ type: "QUEST", value: "newcomer_path" }],
+        },
+        {
+          id: "unique_item_gate",
+          areaId: "integration_city",
+          name: "唯一物品门",
+          description: "需要持有有效的唯一物品实例。",
+          aura: 2,
+          danger: 1,
+          exits: [{ direction: "northwest", target: "integration_start" }],
+          npcs: [],
+          objects: [],
+          entryConditions: [{
+            type: "ITEM",
+            value: "prototype_spirit_terminal",
+          }],
         },
         {
           id: "time_gate",
@@ -3079,7 +4012,17 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       .toContain("测试向导");
     expect(worldService.describe(worldCatalog.getRoom("quiet_room")!).at(-1))
       .toBe("出口：无");
-    expect(worldService.mapLines()).toHaveLength(5);
+    expect(worldService.mapLines()).toHaveLength(7);
+    expect(worldService.mapLines().join("\n")).toContain(
+      "需完成：灵网新人登记",
+    );
+    expect(worldService.mapView("integration_start").rooms.find(
+      room => room.id === "quest_gate",
+    )?.entryConditions).toEqual([{
+      type: "QUEST",
+      value: "newcomer_path",
+      label: "需完成：灵网新人登记",
+    }]);
     expect((await worldService.players(traveler.character.id)).join(" "))
       .toContain("附近道友");
     await expect(database.transaction(transaction =>
@@ -3090,7 +4033,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     )).rejects.toThrow(/出口目标不存在/u);
     await expect(database.transaction(transaction =>
       worldService.move(traveler.character.id, "北", transaction),
-    )).rejects.toThrow(/境界不足/u);
+    )).rejects.toMatchObject({ code: "ROOM_REALM_REQUIRED" });
     await CharacterCultivation.update(
       { realmId: "breath" },
       { where: { characterId: traveler.character.id } },
@@ -3104,7 +4047,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     );
     await expect(database.transaction(transaction =>
       worldService.move(traveler.character.id, "east", transaction),
-    )).rejects.toThrow(/缺少进入/u);
+    )).rejects.toMatchObject({ code: "ROOM_ITEM_REQUIRED" });
     await database.transaction(async transaction => {
       const character = await Character.findByPk(traveler.character.id, {
         transaction,
@@ -3116,6 +4059,74 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     expect((await database.transaction(transaction =>
       worldService.move(traveler.character.id, "东", transaction),
     )).id).toBe("item_gate");
+    await CharacterProfile.update(
+      { roomId: "integration_start" },
+      { where: { characterId: traveler.character.id } },
+    );
+    await expect(database.transaction(transaction =>
+      worldService.move(traveler.character.id, "ne", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_QUEST_REQUIRED" });
+    expect(await quests.hasCompletedEver(
+      traveler.character.id,
+      "newcomer_path",
+    )).toBe(false);
+    const questGateInstance = await QuestInstance.create({
+      characterId: traveler.character.id,
+      questId: "newcomer_path",
+      periodKey: "ONCE",
+      status: "READY",
+      progressData: "{}",
+      acceptedAt: new Date(),
+      completedAt: null,
+    });
+    await expect(database.transaction(transaction =>
+      worldService.move(traveler.character.id, "northeast", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_QUEST_REQUIRED" });
+    questGateInstance.status = "COMPLETED";
+    questGateInstance.completedAt = new Date();
+    await questGateInstance.save();
+    expect(await database.transaction(transaction => quests.hasCompletedEver(
+      traveler.character.id,
+      "newcomer_path",
+      transaction,
+    ))).toBe(true);
+    expect((await database.transaction(transaction =>
+      worldService.move(traveler.character.id, "东北", transaction),
+    )).id).toBe("quest_gate");
+    await CharacterProfile.update(
+      { roomId: "integration_start" },
+      { where: { characterId: traveler.character.id } },
+    );
+    await expect(database.transaction(transaction =>
+      worldService.move(traveler.character.id, "southeast", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_ITEM_REQUIRED" });
+    await ItemInstance.create({
+      characterId: traveler.character.id,
+      itemId: "prototype_spirit_terminal",
+      bound: true,
+      expiresAt: new Date(Date.now() - 60_000),
+      state: "EQUIPPED",
+      propertiesData: "{}",
+    });
+    await CharacterEquipment.create({
+      characterId: traveler.character.id,
+      slot: "ACCESSORY",
+      itemId: "prototype_spirit_terminal",
+    });
+    await expect(database.transaction(transaction =>
+      worldService.move(traveler.character.id, "southeast", transaction),
+    )).rejects.toMatchObject({ code: "ROOM_ITEM_REQUIRED" });
+    await ItemInstance.create({
+      characterId: traveler.character.id,
+      itemId: "prototype_spirit_terminal",
+      bound: true,
+      expiresAt: null,
+      state: "EQUIPPED",
+      propertiesData: "{}",
+    });
+    expect((await database.transaction(transaction =>
+      worldService.move(traveler.character.id, "东南", transaction),
+    )).id).toBe("unique_item_gate");
     await CharacterProfile.update(
       { roomId: "integration_start" },
       { where: { characterId: traveler.character.id } },
@@ -3324,12 +4335,17 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
           cultivation: "7",
           items: [
             { itemId: "bamboo_dew", quantity: 1 },
-            { itemId: "removed_reward", quantity: 1 },
           ],
         },
       }],
     });
-    const questService = new QuestService(questCatalog, ledger, inventory);
+    const questService = new QuestService(
+      questCatalog,
+      ledger,
+      inventory,
+      new DatabaseClock(database.sequelize),
+      config.timeZone,
+    );
     expect((await questService.list(first.character.id))[0]).toContain("AVAILABLE");
     await expect(database.transaction(transaction =>
       questService.accept(
@@ -3355,6 +4371,9 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
         transaction,
       ),
     )).toContain("已接取");
+    expect((await questService.list(first.character.id)).join("\n")).toContain(
+      "[ ] 访问两次。（0/2）",
+    );
     await expect(database.transaction(transaction =>
       questService.accept(
         first.character.id,
@@ -3435,7 +4454,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
         "quest-submit-complete",
         transaction,
       ),
-    )).toContain("不会重复发放");
+    )).toContain("奖励已发放");
     expect((await CharacterCultivation.findByPk(first.character.id))?.cultivation).toBe("7");
     expect(
       inventory.list((await Character.findByPk(first.character.id))!)
@@ -3448,6 +4467,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     await QuestInstance.create({
       characterId: first.character.id,
       questId: "removed_quest",
+      periodKey: "LEGACY",
       status: "ACTIVE",
       progressData: "{}",
       acceptedAt: new Date(),
@@ -3490,6 +4510,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     await QuestInstance.create({
       characterId: second.character.id,
       questId: "leaderboard_quest",
+      periodKey: "ONCE",
       status: "COMPLETED",
       progressData: "{}",
       acceptedAt: new Date(),
@@ -3519,7 +4540,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     const leaderboard = new LeaderboardService(catalog);
     expect((await leaderboard.list("rank"))[0]).toContain("榜单甲");
     expect((await leaderboard.list("realm"))[0]).toContain("榜单甲");
-    expect((await leaderboard.list("quest"))[0]).toContain("次");
+    expect((await leaderboard.list("quest"))[0]).toContain("个不同任务");
     expect((await leaderboard.list("expedition"))[0]).toContain("2 次");
     expect((await leaderboard.history())[0]).toContain("榜单历史记录");
     const noSeasonCatalog = new ContentCatalog({
@@ -3542,6 +4563,161 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     });
     expect(await new LeaderboardService(noSeasonCatalog).list("rank"))
       .toEqual(["当前没有启用的论道赛季。"]);
+  });
+
+  it("日常任务保留跨周期历史、冻结奖励并以实例键幂等提交", async () => {
+    let databaseNow = new Date("2026-07-19T03:00:00.000Z");
+    const fixedClock = {
+      now: vi.fn(async () => new Date(databaseNow)),
+    } as unknown as DatabaseClock;
+    const periodicQuests = new QuestService(
+      catalog,
+      ledger,
+      inventory,
+      fixedClock,
+      config.timeZone,
+    );
+    const registered = await authentication.register("daily_period", "日常委托人");
+    const characterId = registered.character.id;
+
+    const completeCurrent = async (requestId: string): Promise<string> => {
+      await database.transaction(transaction => periodicQuests.accept(
+        characterId,
+        "logistics_daily_trial",
+        "logistics_hall",
+        transaction,
+      ));
+      await database.transaction(async transaction => {
+        await periodicQuests.recordEvent(
+          characterId,
+          "TALK",
+          "npc_logistics_clerk",
+          1,
+          transaction,
+        );
+        await periodicQuests.recordEvent(
+          characterId,
+          "CRAFT",
+          "alchemy_daily_supply",
+          1,
+          transaction,
+        );
+      });
+      return database.transaction(transaction => periodicQuests.submit(
+        characterId,
+        "logistics_daily_trial",
+        requestId,
+        transaction,
+      ));
+    };
+
+    const firstResult = await completeCurrent("daily-period-submit-1");
+    expect(firstResult).toContain("奖励已发放");
+    const firstWallet = BigInt((await ledger.getCharacterWallet(
+      characterId,
+      "MUNDANE",
+    ))!.balance);
+    const firstTokens = inventory.list((await Character.findByPk(characterId))!)
+      .find(item => item.itemId === "artisan_token")?.quantity;
+
+    databaseNow = new Date("2026-07-20T03:00:00.000Z");
+    expect(await database.transaction(transaction => periodicQuests.submit(
+      characterId,
+      "logistics_daily_trial",
+      "daily-period-submit-1",
+      transaction,
+    ))).toBe(firstResult);
+    expect(BigInt((await ledger.getCharacterWallet(
+      characterId,
+      "MUNDANE",
+    ))!.balance)).toBe(firstWallet);
+    expect(inventory.list((await Character.findByPk(characterId))!)
+      .find(item => item.itemId === "artisan_token")?.quantity).toBe(firstTokens);
+
+    await completeCurrent("daily-period-submit-2");
+    const rows = await QuestInstance.findAll({
+      where: { characterId, questId: "logistics_daily_trial" },
+      order: [["periodKey", "ASC"]],
+    });
+    expect(rows.map(row => row.periodKey)).toEqual([
+      "D:2026-07-19",
+      "D:2026-07-20",
+    ]);
+    expect(rows.every(row => row.status === "COMPLETED" && row.definitionData && row.resultData))
+      .toBe(true);
+    const rewardTransactions = await LedgerTransaction.findAll({
+      where: { reason: "QUEST_REWARD" },
+    });
+    expect(rewardTransactions.every(row =>
+      /^qst:[a-f0-9]{60}$/u.test(row.requestId))).toBe(true);
+    const view = await periodicQuests.view(characterId);
+    const daily = view.quests.find(quest => quest.id === "logistics_daily_trial")!;
+    expect(daily).toMatchObject({
+      status: "COMPLETED",
+      period: { periodKey: "D:2026-07-20", availability: "OPEN" },
+      history: { completedPeriods: 2, previous: { status: "COMPLETED" } },
+    });
+    expect(await new LeaderboardService(catalog).list("quest"))
+      .toContainEqual(expect.stringContaining("1 个不同任务"));
+
+    const legacyCurrent = await authentication.register("daily_legacy", "旧日常委托人");
+    await QuestInstance.create({
+      characterId: legacyCurrent.character.id,
+      questId: "logistics_daily_trial",
+      periodKey: "LEGACY",
+      status: "COMPLETED",
+      progressData: "{}",
+      acceptedAt: new Date("2026-07-20T01:00:00.000Z"),
+      completedAt: new Date("2026-07-20T02:00:00.000Z"),
+    });
+    await database.transaction(transaction => periodicQuests.recordEvent(
+      legacyCurrent.character.id,
+      "TALK",
+      "npc_logistics_clerk",
+      1,
+      transaction,
+    ));
+    await expect(database.transaction(transaction => periodicQuests.accept(
+      legacyCurrent.character.id,
+      "logistics_daily_trial",
+      "logistics_hall",
+      transaction,
+    ))).rejects.toMatchObject({ code: "QUEST_ALREADY_ACCEPTED" });
+    expect(await QuestInstance.findOne({
+      where: { characterId: legacyCurrent.character.id },
+    })).toMatchObject({
+      periodKey: "D:2026-07-20",
+      status: "COMPLETED",
+      definitionData: expect.any(String),
+    });
+
+    const legacyExpired = await authentication.register("daily_expired", "过期日常委托人");
+    await QuestInstance.create({
+      characterId: legacyExpired.character.id,
+      questId: "logistics_daily_trial",
+      periodKey: "LEGACY",
+      status: "ACTIVE",
+      progressData: "{}",
+      acceptedAt: new Date("2026-07-19T01:00:00.000Z"),
+      completedAt: null,
+    });
+    await database.transaction(transaction => periodicQuests.recordEvent(
+      legacyExpired.character.id,
+      "TALK",
+      "npc_logistics_clerk",
+      1,
+      transaction,
+    ));
+    expect(await QuestInstance.findOne({
+      where: { characterId: legacyExpired.character.id },
+    })).toMatchObject({
+      periodKey: "D:2026-07-19",
+      status: "EXPIRED",
+      statusBeforeExpiry: "ACTIVE",
+    });
+    expect(await QuestPeriod.count({
+      where: { questId: "logistics_daily_trial" },
+    })).toBe(2);
   });
 
   it("生产任务覆盖工具校验、固定种子成败、隔离和重复结算", async () => {
@@ -3837,7 +5013,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       inventory.list((await Character.findByPk(registered.character.id))!)
         .find(item => item.itemId === "dawnleaf")?.quantity,
     ).toBeGreaterThan(0);
-    const gatheringQuest = (await quests.view(registered.character.id))
+    const gatheringQuest = (await quests.view(registered.character.id)).quests
       .find(quest => quest.id === "herbalists_first_cut")!;
     expect(gatheringQuest.steps.find(step => step.id === "craft_leaf_batch")?.current)
       .toBeGreaterThan(0);
@@ -3989,7 +5165,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       registered.character.id,
       "MUNDANE",
     ))!.balance)).toBe(walletBefore + 7_200n);
-    const orderQuest = (await quests.view(registered.character.id))
+    const orderQuest = (await quests.view(registered.character.id)).quests
       .find(quest => quest.id === "logistics_daily_trial")!;
     expect(orderQuest.steps.find(step => step.id === "complete_order")?.current).toBe(1);
   });
@@ -4410,6 +5586,120 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     expect(seasonEntries.reduce((sum, row) => sum + BigInt(row.amount), 0n)).toBe(0n);
   });
 
+  it("赛季任务随切换结算过期，并按具体关闭操作在回滚或再次激活时恢复", async () => {
+    await seasons.initialize();
+    const activePlayer = await authentication.register("season_quest_active", "赛季任务甲");
+    const completedPlayer = await authentication.register("season_quest_done", "赛季任务乙");
+    await database.transaction(transaction => quests.accept(
+      activePlayer.character.id,
+      "season_boundary_patrol",
+      "boundary_watch",
+      transaction,
+    ));
+    await database.transaction(async transaction => {
+      await quests.accept(
+        completedPlayer.character.id,
+        "season_boundary_patrol",
+        "boundary_watch",
+        transaction,
+      );
+      await quests.recordEvent(
+        completedPlayer.character.id,
+        "TALK",
+        "boundary_warden",
+        1,
+        transaction,
+      );
+      await quests.recordEvent(
+        completedPlayer.character.id,
+        "INTERACT",
+        "boundary_reading",
+        3,
+        transaction,
+      );
+      await quests.submit(
+        completedPlayer.character.id,
+        "season_boundary_patrol",
+        "season-quest-complete",
+        transaction,
+      );
+    });
+    const activeInstance = await QuestInstance.findOne({
+      where: { characterId: activePlayer.character.id, questId: "season_boundary_patrol" },
+    });
+    const completedInstance = await QuestInstance.findOne({
+      where: { characterId: completedPlayer.character.id, questId: "season_boundary_patrol" },
+    });
+    const period = await QuestPeriod.findByPk(activeInstance!.periodId!);
+    expect(activeInstance).toMatchObject({ status: "ACTIVE" });
+    expect(completedInstance).toMatchObject({ status: "COMPLETED" });
+    expect(period).toMatchObject({ status: "OPEN", seasonId: "v15_celestial_ladder" });
+
+    const operator = await AdminUser.create({
+      username: "season_quest_governor",
+      passwordHash: "test-only-hash",
+      role: "ADMIN",
+      active: true,
+      lastLoginAt: null,
+    });
+    const firstSwitch = await seasons.switchSeason("v1_opening_season", {
+      operator,
+      reason: "close active season quests",
+      requestId: "season-quest-switch-1",
+    });
+    await Promise.all([activeInstance!.reload(), completedInstance!.reload(), period!.reload()]);
+    expect(activeInstance).toMatchObject({
+      status: "EXPIRED",
+      statusBeforeExpiry: "ACTIVE",
+      expiredByOperationId: firstSwitch.id,
+    });
+    expect(completedInstance).toMatchObject({ status: "COMPLETED" });
+    expect(period).toMatchObject({ status: "CLOSED", closedByOperationId: firstSwitch.id });
+
+    await seasons.rollback({
+      operator,
+      reason: "restore active season quests",
+      requestId: "season-quest-rollback-1",
+    });
+    await Promise.all([activeInstance!.reload(), completedInstance!.reload(), period!.reload()]);
+    expect(activeInstance).toMatchObject({
+      status: "ACTIVE",
+      statusBeforeExpiry: null,
+      expiredByOperationId: null,
+      restoredAt: expect.any(Date),
+    });
+    expect(completedInstance).toMatchObject({ status: "COMPLETED" });
+    expect(period).toMatchObject({ status: "OPEN", closedByOperationId: null });
+
+    const secondSwitch = await seasons.switchSeason("v1_opening_season", {
+      operator,
+      reason: "close the restored season again",
+      requestId: "season-quest-switch-2",
+    });
+    await Promise.all([activeInstance!.reload(), period!.reload()]);
+    expect(activeInstance).toMatchObject({
+      status: "EXPIRED",
+      expiredByOperationId: secondSwitch.id,
+    });
+    expect(period).toMatchObject({ status: "CLOSED", closedByOperationId: secondSwitch.id });
+
+    await seasons.rollback({
+      operator,
+      reason: "restore the same period key again",
+      requestId: "season-quest-rollback-2",
+    });
+    await Promise.all([activeInstance!.reload(), completedInstance!.reload(), period!.reload()]);
+    expect(activeInstance).toMatchObject({ status: "ACTIVE" });
+    expect(completedInstance).toMatchObject({ status: "COMPLETED" });
+    expect(period).toMatchObject({ status: "OPEN" });
+    expect(await QuestPeriod.count({
+      where: { questId: "season_boundary_patrol" },
+    })).toBe(1);
+    expect(await LedgerTransaction.count({
+      where: { reason: "QUEST_REWARD" },
+    })).toBe(1);
+  });
+
   it("v1.5 首次运行从既有历史资料初始化上一赛季并应用继承", async () => {
     const registered = await authentication.register("season_upgrade", "继承修士");
     await RankedProfile.create({
@@ -4568,6 +5858,8 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       ledger,
       new InventoryService(basicCatalog),
       admin,
+      new DatabaseClock(database.sequelize),
+      quests,
     );
     await basicSeasons.initialize();
     const left = await authentication.register("basic_season_left", "兼容季甲");
@@ -4738,6 +6030,8 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       ledger,
       new InventoryService(noSeasonCatalog),
       admin,
+      new DatabaseClock(database.sequelize),
+      quests,
     );
     await expect(unconfigured.currentSeason()).rejects.toMatchObject({
       code: "SEASON_NOT_CONFIGURED",
@@ -4983,14 +6277,48 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     ))).rejects.toMatchObject({ code: "COURSE_COMPLETED" });
   });
 
+  it("含运行态门禁的内容激活在未配置状态协调器时失败关闭", async () => {
+    const manager = new ContentManager(
+      config.contentDirectory,
+      catalog,
+      database,
+      new AppLogger({ test: "content-gate-reconciler-required" }),
+    );
+    await expect(manager.initialize()).rejects.toThrow(
+      /未配置运行态状态协调器/u,
+    );
+    expect(await ContentPackInstallation.count()).toBe(0);
+  });
+
   it("内容包启停失败时保留旧目录并回滚安装状态", async () => {
+    const legacy = await authentication.register(
+      "legacy_exped_snap",
+      "旧秘境快照",
+    );
+    await CharacterProfile.update(
+      { roomId: "expedition_gate" },
+      { where: { characterId: legacy.character.id } },
+    );
+    await database.transaction((transaction) =>
+      expedition.enter(legacy.character.id, "tide_ruins", transaction),
+    );
+    const legacyInstance = await ExpeditionInstance.findOne({
+      where: { characterId: legacy.character.id, status: "ACTIVE" },
+    });
+    legacyInstance!.definitionData = null;
+    await legacyInstance!.save();
     const manager = new ContentManager(
       config.contentDirectory,
       catalog,
       database,
       new AppLogger({ test: "content-manager" }),
     );
+    const roomGates = new RoomGateActivationReconciler(inventory);
+    manager.setStateReconciler((candidate, context, transaction) =>
+      roomGates.reconcile(candidate, context, transaction));
     await manager.initialize();
+    await legacyInstance!.reload();
+    expect(legacyInstance!.definitionData).toContain("extractionFailureBps");
     const originalItems = catalog.items.length;
     await expect(manager.disable("m4_mvp_world")).rejects.toThrow(/缺少依赖/u);
     expect(catalog.items.length).toBe(originalItems);
@@ -5004,6 +6332,9 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       database,
       new AppLogger({ test: "content-preflight" }),
     );
+    const roomGates = new RoomGateActivationReconciler(inventory);
+    manager.setStateReconciler((candidateCatalog, context, transaction) =>
+      roomGates.reconcile(candidateCatalog, context, transaction));
     await manager.initialize();
     const candidate = {
       $schema: "../schema/content-pack-v2.schema.json",
@@ -5037,13 +6368,29 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     firstVersion.installedAt = new Date("2026-01-01T00:00:00.000Z");
     secondVersion.installedAt = new Date("2026-02-01T00:00:00.000Z");
     await Promise.all([firstVersion.save(), secondVersion.save()]);
+    const stateReconciler = vi.fn(async (
+      _candidate: ContentCatalog,
+      context: { databaseNow: Date },
+    ) => {
+      expect(context.databaseNow).toBeInstanceOf(Date);
+    });
+    manager.setStateReconciler(stateReconciler);
     await manager.enable(candidate.packId, second.checksum!);
+    expect(stateReconciler).toHaveBeenCalledTimes(1);
     expect((await ContentPackInstallation.findByPk(candidate.packId))?.activeChecksum)
       .toBe(second.checksum);
     await manager.rollback(candidate.packId);
+    expect(stateReconciler).toHaveBeenCalledTimes(2);
     expect((await ContentPackInstallation.findByPk(candidate.packId))?.activeChecksum)
       .toBe(first.checksum);
     expect(catalog.loadedPacks.map(pack => pack.id)).toContain(candidate.packId);
+    manager.setStateReconciler(async () => {
+      throw new Error("模拟门禁状态迁移失败");
+    });
+    await expect(manager.enable(candidate.packId, second.checksum!))
+      .rejects.toThrow(/模拟门禁状态迁移失败/u);
+    expect((await ContentPackInstallation.findByPk(candidate.packId))?.activeChecksum)
+      .toBe(first.checksum);
   });
 
   it("宗门申请、成长、队列、任务、外交、审计和管理冻结形成持久化闭环", async () => {
@@ -5535,6 +6882,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     const leader = await authentication.register("v13_raid_leader", "团本先锋");
     const support = await authentication.register("v13_raid_support", "团本支援");
     const outsider = await authentication.register("v13_raid_outsider", "团本外客");
+    const questEventSpy = vi.spyOn(quests, "recordEvent");
     expect(raids.list().join(" ")).toContain("four_arts_crucible");
     expect(await raids.status(leader.character.id)).toEqual(["没有团队秘境记录。"]);
     expect(await raids.replay(leader.character.id)).toEqual(["没有团队秘境重放记录。"]);
@@ -5726,6 +7074,13 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       ));
     }
     expect((await run!.reload()).status).toBe("CLEARED");
+    const clearEvents = questEventSpy.mock.calls.filter((call) =>
+      call[1] === "EVENT" && call[2] === "four_arts_crucible",
+    );
+    expect(clearEvents.map((call) => call[0]).sort()).toEqual(
+      [leader.character.id, support.character.id].sort(),
+    );
+    expect(clearEvents.every((call) => call[3] === 3)).toBe(true);
     expect((await raids.status(leader.character.id))[1]).toMatch(/全部|阶段/u);
     const extracted = await database.transaction(transaction => raids.extract(
       leader.character.id,
@@ -5738,6 +7093,9 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       "v13-raid-extract",
       transaction,
     ))).toBe(extracted);
+    expect(questEventSpy.mock.calls.filter((call) =>
+      call[1] === "EVENT" && call[2] === "four_arts_crucible",
+    )).toHaveLength(clearEvents.length);
     const loot = JSON.parse((await run!.reload()).lootData!) as {
       allocations: Array<{ proof: string }>;
     };
@@ -5747,6 +7105,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     expect(await RaidAction.count({ where: { raidRunId: run!.id } })).toBeGreaterThan(8);
     expect(await MailMessage.count()).toBe(2);
     expect((await raids.replay(support.character.id)).join(" ")).toContain("proof=");
+    questEventSpy.mockRestore();
   });
 
   it("世界多人事件校验区域、反挂机、多样行动、邮件奖励和重放", async () => {
@@ -5973,6 +7332,100 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       transaction,
     ))).toContain("完成");
     expect(await MailMessage.count()).toBe(16);
+  });
+
+  it("世界首领仅在成功结算且满足反挂机门槛后推进赛季任务", async () => {
+    const eligible = await authentication.register("quest_boss_eligible", "终劫协作者");
+    const repetitive = await authentication.register("quest_boss_repetitive", "终劫挂机者");
+    const progress = async (characterId: string) =>
+      JSON.parse((await QuestInstance.findOne({
+        where: { characterId, questId: "season_heaven_trial" },
+      }))!.progressData) as Record<string, number>;
+    for (const registered of [eligible, repetitive]) {
+      await CharacterProfile.update(
+        { roomId: "final_tribulation_field" },
+        { where: { characterId: registered.character.id } },
+      );
+      await database.transaction((transaction) =>
+        quests.accept(
+          registered.character.id,
+          "season_heaven_trial",
+          "final_tribulation_field",
+          transaction,
+        ),
+      );
+    }
+
+    const runBoss = async (
+      characterId: string,
+      requestPrefix: string,
+      actions: string[],
+    ) => {
+      await database.transaction((transaction) =>
+        multiplayerWorld.start(
+          "heaven_trial_season_boss",
+          `${requestPrefix}-start`,
+          transaction,
+        ),
+      );
+      const instance = await MultiplayerWorldInstance.findOne({
+        where: { requestId: `${requestPrefix}-start` },
+      });
+      for (const [index, action] of actions.entries()) {
+        if (index > 0) {
+          await MultiplayerWorldParticipant.update(
+            { lastActionAt: new Date(0) },
+            { where: { instanceId: instance!.id, characterId } },
+          );
+        }
+        await database.transaction((transaction) =>
+          multiplayerWorld.contribute(
+            characterId,
+            instance!.id,
+            action,
+            `${requestPrefix}-action-${index}`,
+            transaction,
+          ),
+        );
+      }
+      await instance!.reload();
+      const state = JSON.parse(instance!.stateData) as {
+        totalContribution: string;
+        definition: { targetContribution: string };
+      };
+      state.totalContribution = state.definition.targetContribution;
+      instance!.stateData = JSON.stringify(state);
+      await instance!.save();
+      expect((await progress(characterId)).actions).toBe(0);
+      await database.transaction((transaction) =>
+        multiplayerWorld.settle(instance!.id, false, transaction),
+      );
+      return instance!;
+    };
+
+    const completed = await runBoss(
+      eligible.character.id,
+      "quest-boss-eligible",
+      ["attack", "support", "attack", "defend", "support"],
+    );
+    expect((await progress(eligible.character.id)).actions).toBe(5);
+    expect(await database.transaction((transaction) =>
+      multiplayerWorld.settle(completed.id, false, transaction),
+    )).toContain("完成");
+    expect((await progress(eligible.character.id)).actions).toBe(5);
+
+    const rejected = await runBoss(
+      repetitive.character.id,
+      "quest-boss-repetitive",
+      ["attack", "attack", "attack", "attack", "attack"],
+    );
+    expect(await MultiplayerWorldParticipant.findOne({
+      where: {
+        instanceId: rejected.id,
+        characterId: repetitive.character.id,
+      },
+    })).toMatchObject({ eligible: false, actionCount: 5 });
+    expect((await progress(repetitive.character.id)).actions).toBe(0);
   });
 
   it("Discord 绑定码只存哈希且内部命令按 requestId 幂等", async () => {

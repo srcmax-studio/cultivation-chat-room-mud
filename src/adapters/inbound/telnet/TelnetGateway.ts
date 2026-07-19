@@ -76,14 +76,25 @@ export class TelnetGateway implements AccessGateway {
   }
 
   private accept(socket: Socket): void {
+    const remoteIp = socket.remoteAddress ?? "unknown";
+    const remoteAddress = `${remoteIp}:${socket.remotePort ?? 0}`;
+    socket.on("error", error => {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "ECONNRESET" || code === "EPIPE") return;
+      this.logger.warn("Telnet 客户端连接错误。", {
+        remoteAddress,
+        code: code ?? "UNKNOWN",
+        error: error.message,
+      });
+    });
     if (this.closing) {
-      socket.end("服务器正在安全退出。\r\n");
+      this.reject(socket, "服务器正在安全退出。\r\n");
       return;
     }
-    const remoteIp = socket.remoteAddress ?? "unknown";
     const admission = this.admission.acquire(remoteIp);
     if (!admission.accepted) {
-      socket.end(
+      this.reject(
+        socket,
         admission.reason === "GLOBAL_LIMIT"
           ? "服务器连接数已满，请稍后重试。\r\n"
           : "当前网络连接数过多，请稍后重试。\r\n",
@@ -95,7 +106,7 @@ export class TelnetGateway implements AccessGateway {
     const connection = new TelnetConnection(
       socket,
       remoteIp,
-      `${remoteIp}:${socket.remotePort ?? 0}`,
+      remoteAddress,
       this.config.ansi,
       this.config.maxPendingOutputBytes,
     );
@@ -160,12 +171,6 @@ export class TelnetGateway implements AccessGateway {
         connection.close("无法解析输入，连接已关闭。");
       }
     });
-    socket.on("error", error => {
-      this.logger.warn("Telnet 客户端连接错误。", {
-        connectionId: connection.id,
-        error: error.message,
-      });
-    });
     socket.on("close", () => {
       if (disconnected) return;
       disconnected = true;
@@ -188,5 +193,11 @@ export class TelnetGateway implements AccessGateway {
         connectionId: connection.id,
       });
     });
+  }
+
+  private reject(socket: Socket, message: string): void {
+    if (socket.destroyed) return;
+    socket.once("finish", () => socket.destroy());
+    socket.end(message);
   }
 }

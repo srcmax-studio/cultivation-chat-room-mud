@@ -134,6 +134,7 @@ const database = await mariadb.createConnection({
   user: process.env.DB_USER ?? "cultivation",
   password: process.env.DB_PASSWORD ?? "cultivation",
   database: process.env.DB_NAME ?? "cultivation_chat_room",
+  connectTimeout: Number(process.env.DB_CONNECT_TIMEOUT_MS ?? 5_000),
 });
 
 try {
@@ -173,6 +174,26 @@ try {
   await run(alice, "赛季任务与首领", "赛季 任务", /终劫审衡化身/u);
   await run(alice, "多人世界目录", "mp list", /tide_dragon_world_boss[\s\S]*harbor_tide_evacuation/u);
   await run(alice, "世界观词表", "lore", /九州灵网/u);
+
+  await database.query(
+    "UPDATE character_profiles SET room_id = 'ascension_terrace' WHERE character_id = (SELECT id FROM characters WHERE public_id = ?)",
+    [aliceIdentity.publicId],
+  );
+  await run(
+    alice,
+    "终局地图境界门禁",
+    "go up",
+    /需要达到「炼虚」才能进入「天门换乘台」/u,
+  );
+  const gatedRoom = await database.query<{ room_id: string }[]>(
+    "SELECT room_id FROM character_profiles WHERE character_id = (SELECT id FROM characters WHERE public_id = ?)",
+    [aliceIdentity.publicId],
+  );
+  assert.equal(gatedRoom[0]?.room_id, "ascension_terrace", "门禁失败后不应移动角色");
+  await database.query(
+    "UPDATE character_profiles SET room_id = 'city_square' WHERE character_id = (SELECT id FROM characters WHERE public_id = ?)",
+    [aliceIdentity.publicId],
+  );
 
   await run(alice, "观察房间", "look", /长宁城·中心广场/u);
   await run(alice, "当前位置", "where", /city_square/u);
@@ -307,7 +328,12 @@ try {
   );
   await run(alice, "秘境目录", "expedition list", /tide_ruins/u);
   await run(alice, "进入持久化秘境", "expedition enter tide_ruins", /已进入/u);
-  await run(alice, "秘境状态", "expedition status", /秘境进行中/u);
+  await run(
+    alice,
+    "秘境状态",
+    "expedition status",
+    /撤离失败率 10%（成功率 90%）/u,
+  );
   await run(alice, "秘境节点探索", "expedition explore", /完成节点|战斗失败/u);
   const expeditionResult = await alice.command("expedition extract");
   verify("秘境撤离幂等结算", expeditionResult, /撤离成功|撤离失败|战斗失败/u);

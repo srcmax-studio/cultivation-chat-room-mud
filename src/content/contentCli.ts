@@ -94,10 +94,21 @@ if (command === "pack") {
   scaffold(first, second);
 } else if (command === "diff") {
   if (!first || !second) usage();
-  console.log(JSON.stringify(tooling.diff(readJson(first), readJson(second)), null, 2));
+  const directory = directoryArgument(third);
+  console.log(JSON.stringify(tooling.diff(
+    readJson(first),
+    readJson(second),
+    loader.readBase(directory),
+    loader.readPacks(directory),
+  ), null, 2));
 } else if (command === "upgrade") {
   if (!first) usage();
-  const upgraded = tooling.upgrade(readJson(first));
+  const directory = directoryArgument(third);
+  const upgraded = tooling.upgrade(
+    readJson(first),
+    loader.readBase(directory),
+    loader.readPacks(directory),
+  );
   const target = second ?? first.replace(/\.json$/u, ".v2.json");
   writeJson(target, upgraded);
   console.log(`内容包已升级：${resolve(target)}`);
@@ -130,10 +141,14 @@ if (command === "pack") {
       ? readJson(first)
       : loader.readPacks(directory).find(candidate => candidate.packId === first);
     if (!pack) throw new Error(`未找到内容包：${first}`);
-    console.log(JSON.stringify(tooling.inspect(pack), null, 2));
+    console.log(JSON.stringify(tooling.inspect(
+      pack,
+      loader.readBase(directory),
+      loader.readPacks(directory),
+    ), null, 2));
   } else if (command === "graph") {
     console.log(JSON.stringify(
-      tooling.dependencyGraph(loader.readPacks(directory), second ?? "1.5.0"),
+      tooling.dependencyGraph(loader.readPacks(directory), second ?? "1.6.0"),
       null,
       2,
     ));
@@ -143,7 +158,7 @@ if (command === "pack") {
       loader.readBase(directory),
       loader.readPacks(directory),
       readJson(first),
-      third ?? "1.5.0",
+      third ?? "1.6.0",
     ), null, 2));
   } else if (command === "compat") {
     if (!first) usage();
@@ -151,7 +166,7 @@ if (command === "pack") {
       loader.readBase(directory),
       loader.readPacks(directory) as ContentPackData[],
       readJson(first),
-      third ?? "1.5.0",
+      third ?? "1.6.0",
     ), null, 2));
   } else {
     usage();

@@ -18,6 +18,7 @@ import {
   MultiplayerWorldParticipant,
 } from "../../infrastructure/database/models/V13Models.js";
 import type { OrganizationService } from "../organization/OrganizationService.js";
+import type { QuestService } from "../quest/QuestService.js";
 
 type WorldAction = "ATTACK" | "DEFEND" | "SUPPORT" | "INTERACT";
 type Definition = WorldBossDefinition | MultiplayerEventDefinition;
@@ -30,7 +31,8 @@ interface WorldState {
 export class MultiplayerWorldService {
   constructor(
     private readonly catalog: ContentCatalog,
-    private readonly organizations?: OrganizationService,
+    private readonly organizations: OrganizationService | undefined,
+    private readonly quests: QuestService,
   ) {}
 
   async list(): Promise<string[]> {
@@ -228,7 +230,7 @@ export class MultiplayerWorldService {
     }
     const participants = await MultiplayerWorldParticipant.findAll({
       where: { instanceId },
-      order: [["contribution", "DESC"]],
+      order: [["characterId", "ASC"]],
       transaction,
       lock: transaction.LOCK.UPDATE,
     });
@@ -257,6 +259,13 @@ export class MultiplayerWorldService {
           "WORLD_EVENT",
           state.definition.id,
           1,
+          transaction,
+        );
+        await this.quests.recordEvent(
+          participant.characterId,
+          "EVENT",
+          state.definition.id,
+          participant.actionCount,
           transaction,
         );
       }

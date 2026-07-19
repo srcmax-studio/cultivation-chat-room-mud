@@ -1,5 +1,9 @@
-import { QueryTypes, type Transaction } from "sequelize";
+import { Op, QueryTypes, type Transaction } from "sequelize";
 import type { Database } from "../../infrastructure/database/Database.js";
+import { createExpeditionSnapshot } from "../../domain/expedition/ExpeditionSnapshot.js";
+import { resolveQuestPeriod } from "../../domain/quest/QuestPeriodPolicy.js";
+import { ExpeditionInstance } from "../../infrastructure/database/models/ExpeditionInstance.js";
+import { QuestPeriod } from "../../infrastructure/database/models/QuestPeriod.js";
 import {
   ContentPackInstallation,
   ContentPackVersion,
@@ -42,6 +46,25 @@ export interface ContentInstallationSnapshot {
   version: string | null;
 }
 
+export interface ContentInstallationChange {
+  packId: string;
+  beforeChecksum: string | null;
+  afterChecksum: string | null;
+  beforeEnabled: boolean;
+  afterEnabled: boolean;
+}
+
+export interface ContentActivationContext {
+  changes: readonly ContentInstallationChange[];
+  databaseNow: Date;
+}
+
+export type ContentStateReconciler = (
+  candidate: ContentCatalog,
+  context: ContentActivationContext,
+  transaction: Transaction,
+) => Promise<void>;
+
 export interface ContentRolloutPreflightReport extends ContentPreflightReport {
   stagingDatabase: string;
   diff: PackDiff[];
@@ -80,18 +103,29 @@ function normalize(pack: ContentPackData): ContentPackData {
 export class ContentManager {
   private readonly loader = new ContentLoader();
   private readonly tooling = new ContentTooling();
+  private stateReconciler: ContentStateReconciler | undefined;
 
   constructor(
     private readonly directory: string,
     private readonly catalog: ContentCatalog,
     private readonly database: Database,
     private readonly logger: AppLogger,
-    private readonly gameVersion = "1.5.0",
+    private readonly gameVersion = "1.6.0",
   ) {}
 
+  setStateReconciler(reconciler: ContentStateReconciler): void {
+    this.stateReconciler = reconciler;
+  }
+
   async initialize(): Promise<void> {
-    for (const pack of this.loader.readPacks(this.directory).map(normalize)) {
-      await this.database.transaction(async transaction => {
+    const packs = this.loader
+      .readPacks(this.directory)
+      .map(normalize)
+      .sort((left, right) => left.packId.localeCompare(right.packId, "en-US"));
+    let candidate: ContentCatalog | undefined;
+    await this.database.transaction(async transaction => {
+      const changes: ContentInstallationChange[] = [];
+      for (const pack of packs) {
         const [version] = await ContentPackVersion.findOrCreate({
           where: {
             packId: pack.packId,
@@ -120,8 +154,17 @@ export class ContentManager {
             activeChecksum: pack.checksum!,
             lastError: null,
           }, { transaction });
-          return;
+          changes.push({
+            packId: pack.packId,
+            beforeChecksum: null,
+            afterChecksum: version.checksum,
+            beforeEnabled: false,
+            afterEnabled: true,
+          });
+          continue;
         }
+        const beforeChecksum = installation.activeChecksum;
+        const beforeEnabled = installation.enabled;
         const active = installation.activeChecksum
           ? await ContentPackVersion.findOne({
               where: { packId: pack.packId, checksum: installation.activeChecksum },
@@ -134,9 +177,25 @@ export class ContentManager {
           installation.lastError = null;
           await installation.save({ transaction });
         }
-      });
-    }
-    await this.reload();
+        if (
+          beforeChecksum !== installation.activeChecksum ||
+          beforeEnabled !== installation.enabled
+        ) {
+          changes.push({
+            packId: pack.packId,
+            beforeChecksum,
+            afterChecksum: installation.activeChecksum,
+            beforeEnabled,
+            afterEnabled: installation.enabled,
+          });
+        }
+      }
+      candidate = this.buildCandidate(await this.activePackData(transaction));
+      await this.reconcileCandidate(candidate, changes, transaction);
+    });
+    this.catalog.replaceWith(candidate!);
+    this.logActivation(candidate!);
+    await this.backfillActiveExpeditionSnapshots();
   }
 
   async list(): Promise<ContentPackStatus[]> {
@@ -221,7 +280,12 @@ export class ContentManager {
           gameVersion: candidatePack.gameVersion ?? "*",
           name: `${packId} empty baseline`,
         } satisfies ContentPackData;
-    const diff = this.tooling.diff(currentPack, candidatePack);
+    const diff = this.tooling.diff(
+      currentPack,
+      candidatePack,
+      this.loader.readBase(this.directory),
+      await this.activePackData(),
+    );
     const migrationCompatibility = await this.stagingMigrationCompatibility(stagingDatabase);
     const checks = migrationCompatibility.compatible
       ? await this.referenceImpact(diff)
@@ -382,6 +446,39 @@ export class ContentManager {
         { where: { enabled: true } },
       );
       throw error;
+    }
+  }
+
+  private async backfillActiveExpeditionSnapshots(): Promise<void> {
+    const updated = await this.database.transaction(async (transaction) => {
+      const rows = await ExpeditionInstance.findAll({
+        where: { status: "ACTIVE", definitionData: null },
+        order: [["id", "ASC"]],
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      for (const row of rows) {
+        const definition = this.catalog.findExpedition(row.definitionId);
+        if (!definition) {
+          throw new ContentValidationError([
+            `活动秘境 ${row.id} 引用了不存在的定义：${row.definitionId}`,
+          ]);
+        }
+        try {
+          row.definitionData = JSON.stringify(
+            createExpeditionSnapshot(definition, this.catalog),
+          );
+        } catch (error) {
+          throw new ContentValidationError([
+            `活动秘境 ${row.id} 无法生成完整定义快照：${error instanceof Error ? error.message : String(error)}`,
+          ]);
+        }
+        await row.save({ transaction });
+      }
+      return rows.length;
+    });
+    if (updated > 0) {
+      this.logger.info("已固化旧活动秘境定义快照。", { count: updated });
     }
   }
 
@@ -597,10 +694,24 @@ export class ContentManager {
           lock: transaction.LOCK.UPDATE,
         });
         if (!installation) throw new Error(`内容包未安装：${packId}`);
+        const beforeChecksum = installation.activeChecksum;
+        const beforeEnabled = installation.enabled;
         await change(installation, transaction);
         installation.lastError = null;
         await installation.save({ transaction });
         candidate = this.buildCandidate(await this.activePackData(transaction));
+        const changes =
+          beforeChecksum !== installation.activeChecksum ||
+          beforeEnabled !== installation.enabled
+            ? [{
+                packId,
+                beforeChecksum,
+                afterChecksum: installation.activeChecksum,
+                beforeEnabled,
+                afterEnabled: installation.enabled,
+              }]
+            : [];
+        await this.reconcileCandidate(candidate, changes, transaction);
       });
     } catch (error) {
       await ContentPackInstallation.update(
@@ -619,6 +730,128 @@ export class ContentManager {
       packs,
       { enforceReleaseQuotas: true, gameVersion: this.gameVersion },
     );
+  }
+
+  private async reconcileCandidate(
+    candidate: ContentCatalog,
+    changes: readonly ContentInstallationChange[],
+    transaction: Transaction,
+  ): Promise<void> {
+    if (!changes.length) return;
+    this.assertRuntimePeriodicScheduleIdentity(candidate);
+    const row = await this.database.sequelize.query<{ databaseNowMs: string | number }>(
+      `SELECT CAST(
+         ROUND(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000)
+         AS UNSIGNED
+       ) AS databaseNowMs`,
+      { type: QueryTypes.SELECT, plain: true, transaction },
+    );
+    const databaseNowMs = Number(row?.databaseNowMs);
+    if (!Number.isSafeInteger(databaseNowMs) || databaseNowMs <= 0) {
+      throw new ContentValidationError(["无法读取可靠的数据库时间，内容状态迁移已中止。"]);
+    }
+    const context = {
+      changes,
+      databaseNow: new Date(databaseNowMs),
+    } satisfies ContentActivationContext;
+    if (!this.stateReconciler) {
+      if (candidate.rooms.some(room => room.entryConditions?.length)) {
+        throw new ContentValidationError([
+          "内容目录包含房间准入条件，但未配置运行态状态协调器。",
+        ]);
+      }
+    } else {
+      // 先迁移角色房间状态，再锁任务周期；与赛季结算的 profile → period
+      // 锁顺序保持一致，失败时两者仍由同一事务原子回滚。
+      await this.stateReconciler(candidate, context, transaction);
+    }
+    await this.assertPeriodicQuestCompatibility(candidate, context.databaseNow, transaction);
+  }
+
+  private assertRuntimePeriodicScheduleIdentity(candidate: ContentCatalog): void {
+    const errors: string[] = [];
+    for (const current of this.catalog.quests) {
+      const next = candidate.quests.find(quest => quest.id === current.id);
+      if (!current.schedule && !next?.schedule) continue;
+      const currentSeason = current.schedule?.seasonId
+        ? this.catalog.findSeason(current.schedule.seasonId)
+        : undefined;
+      const nextSeason = next?.schedule?.seasonId
+        ? candidate.findSeason(next.schedule.seasonId)
+        : undefined;
+      const currentIdentity = current.schedule ? JSON.stringify({
+        period: current.schedule.period,
+        timezone: current.schedule.timezone,
+        seasonId: current.schedule.seasonId ?? null,
+        seasonStartsAt: currentSeason?.startsAt ?? null,
+        seasonEndsAt: currentSeason?.endsAt ?? null,
+      }) : null;
+      const nextIdentity = next?.schedule ? JSON.stringify({
+        period: next.schedule.period,
+        timezone: next.schedule.timezone,
+        seasonId: next.schedule.seasonId ?? null,
+        seasonStartsAt: nextSeason?.startsAt ?? null,
+        seasonEndsAt: nextSeason?.endsAt ?? null,
+      }) : null;
+      if (currentIdentity !== nextIdentity) {
+        errors.push(
+          `任务 ${current.id} 的运行态周期定义不能改变；请在周期边界通过无玩家流量的版本启动完成切换。`,
+        );
+      }
+    }
+    if (errors.length) throw new ContentValidationError(errors);
+  }
+
+  private async assertPeriodicQuestCompatibility(
+    candidate: ContentCatalog,
+    databaseNow: Date,
+    transaction: Transaction,
+  ): Promise<void> {
+    const periods = await QuestPeriod.findAll({
+      where: {
+        status: "OPEN",
+        startsAt: { [Op.lte]: databaseNow },
+        endsAt: { [Op.gt]: databaseNow },
+      },
+      order: [["questId", "ASC"], ["periodKey", "ASC"]],
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    const errors: string[] = [];
+    for (const period of periods) {
+      const quest = candidate.quests.find(item => item.id === period.questId);
+      if (!quest?.schedule) {
+        errors.push(
+          `任务 ${period.questId} 的活动周期 ${period.periodKey} 尚未结束，不能移除任务或周期定义。`,
+        );
+        continue;
+      }
+      try {
+        const season = quest.schedule.seasonId
+          ? candidate.findSeason(quest.schedule.seasonId)
+          : undefined;
+        const window = resolveQuestPeriod(quest.id, quest.schedule, databaseNow, season);
+        if (
+          !window.active ||
+          window.periodKey !== period.periodKey ||
+          window.period !== period.period ||
+          window.timezone !== period.timezone ||
+          window.seasonId !== period.seasonId ||
+          window.seed !== period.seed ||
+          window.startsAt.getTime() !== period.startsAt.getTime() ||
+          window.endsAt.getTime() !== period.endsAt.getTime()
+        ) {
+          errors.push(
+            `任务 ${period.questId} 的活动周期 ${period.periodKey} 已冻结，不能在 ${period.endsAt.toISOString()} 前改变周期、时区或赛季边界。`,
+          );
+        }
+      } catch (error) {
+        errors.push(
+          `任务 ${period.questId} 的活动周期 ${period.periodKey} 与候选内容不兼容：${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+    if (errors.length) throw new ContentValidationError(errors);
   }
 
   private logActivation(candidate: ContentCatalog): void {

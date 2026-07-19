@@ -5,6 +5,7 @@ import semver from "semver";
 import { ContentCatalog } from "./ContentCatalog.js";
 import { ContentComposer } from "./ContentComposer.js";
 import { ContentValidationError } from "./ContentValidationError.js";
+import { normalizeLegacyRoomEntryConditions } from "./LegacyContentNormalizer.js";
 import type {
   ContentPackData,
   ContentDiagnostic,
@@ -14,9 +15,71 @@ import type {
 } from "./ContentTypes.js";
 import { ContentPackResolver } from "./ContentPackResolver.js";
 import { FormalContentSchema } from "./FormalContentSchema.js";
+import { MAX_ROOM_ENTRY_CONDITIONS } from "./ContentTypes.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function containsTerminalControlCharacter(value: string): boolean {
+  return [...value].some(character => {
+    const code = character.codePointAt(0)!;
+    return code <= 0x1f || code === 0x7f;
+  });
+}
+
+function isQuestSchedule(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const keys = Object.keys(value);
+  return (
+    keys.every(key => ["period", "timezone", "seasonId"].includes(key)) &&
+    keys.includes("period") &&
+    keys.includes("timezone") &&
+    ["DAILY", "WEEKLY", "SEASONAL"].includes(String(value.period)) &&
+    isNonEmptyString(value.timezone) &&
+    (value.seasonId === undefined || isNonEmptyString(value.seasonId))
+  );
+}
+
+function isRoomEntryCondition(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const keys = Object.keys(value);
+  return (
+    keys.length === 2 &&
+    keys.includes("type") &&
+    keys.includes("value") &&
+    ["REALM", "ITEM", "QUEST"].includes(String(value.type)) &&
+    isNonEmptyString(value.value)
+  );
+}
+
+function isLegacyRoomEntryCondition(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const keys = Object.keys(value);
+  if (
+    !keys.includes("type") ||
+    !keys.includes("value") ||
+    keys.some(key => !["type", "value", "key", "operator"].includes(key)) ||
+    !isNonEmptyString(value.type) ||
+    (value.key !== undefined && typeof value.key !== "string") ||
+    (value.operator !== undefined &&
+      !["EQ", "NE", "GTE", "LTE", "HAS"].includes(String(value.operator)))
+  ) {
+    return false;
+  }
+  if (!["REALM", "ITEM", "QUEST"].includes(value.type)) {
+    // 让归一化器给旧版未知类型返回可定位的兼容错误，避免在此处退化成泛化字段错误。
+    return true;
+  }
+  if (value.type !== "REALM") return isNonEmptyString(value.value);
+  return isNonEmptyString(value.value) ||
+    (typeof value.value === "number" &&
+      Number.isSafeInteger(value.value) &&
+      value.value >= 0);
 }
 
 function uniqueIds(
@@ -35,28 +98,88 @@ function uniqueIds(
   return ids;
 }
 
+interface QuestTargetReferences {
+  roomIds: Set<string>;
+  techniqueIds: Set<string>;
+  npcIds: Set<string>;
+  objectIds: Set<string>;
+  craftIds: Set<string>;
+  combatIds: Set<string>;
+  eventIds: Set<string>;
+}
+
+const LEGACY_QUEST_EVENT_TARGETS = new Set([
+  "samsara_memory_recovery:recover:MEDITATE:memory_sequence",
+  "comet_mining_safety:survey:INTERACT:comet_crack",
+  "season_boundary_patrol:readings:INTERACT:boundary_reading",
+]);
+
 function validateStepTarget(
   step: QuestStepDefinition,
-  roomIds: Set<string>,
-  techniqueIds: Set<string>,
-  npcIds: Set<string>,
+  references: QuestTargetReferences,
   problems: string[],
   questId: string,
+  allowLegacyEventTargets: boolean,
 ): void {
+  const legacyTarget = allowLegacyEventTargets && LEGACY_QUEST_EVENT_TARGETS.has(
+    `${questId}:${step.id}:${step.type}:${step.target ?? ""}`,
+  );
   if (step.amount < 1 || !Number.isSafeInteger(step.amount)) {
     problems.push(`任务 ${questId} 的步骤 ${step.id} 数量无效。`);
   }
-  if (step.type === "VISIT" && (!step.target || !roomIds.has(step.target))) {
+  if (
+    step.type === "VISIT" &&
+    (!step.target || !references.roomIds.has(step.target))
+  ) {
     problems.push(`任务 ${questId} 的 VISIT 目标不存在：${step.target}`);
   }
   if (
     step.type === "PRACTICE" &&
-    (!step.target || !techniqueIds.has(step.target))
+    (!step.target || !references.techniqueIds.has(step.target))
   ) {
     problems.push(`任务 ${questId} 的 PRACTICE 目标不存在：${step.target}`);
   }
-  if (step.type === "TALK" && (!step.target || !npcIds.has(step.target))) {
+  if (
+    step.type === "TALK" &&
+    (!step.target || !references.npcIds.has(step.target))
+  ) {
     problems.push(`任务 ${questId} 的 TALK 目标不存在：${step.target}`);
+  }
+  if (
+    step.type === "MEDITATE" &&
+    step.target !== undefined &&
+    !references.roomIds.has(step.target) &&
+    !legacyTarget
+  ) {
+    problems.push(`任务 ${questId} 的 MEDITATE 房间没有运行时生产者：${step.target}`);
+  }
+  if (
+    step.type === "INTERACT" &&
+    (!step.target || !references.objectIds.has(step.target)) &&
+    !legacyTarget
+  ) {
+    problems.push(`任务 ${questId} 的 INTERACT 目标没有运行时生产者：${step.target}`);
+  }
+  if (
+    step.type === "CRAFT" &&
+    (!step.target || !references.craftIds.has(step.target))
+  ) {
+    problems.push(`任务 ${questId} 的 CRAFT 目标没有运行时生产者：${step.target}`);
+  }
+  if (
+    step.type === "COMBAT" &&
+    (!step.target || !references.combatIds.has(step.target))
+  ) {
+    problems.push(`任务 ${questId} 的 COMBAT 目标没有运行时生产者：${step.target}`);
+  }
+  if (
+    step.type === "EVENT" &&
+    (!step.target || !references.eventIds.has(step.target))
+  ) {
+    problems.push(`任务 ${questId} 的 EVENT 目标没有运行时生产者：${step.target}`);
+  }
+  if (step.type === "CHOOSE") {
+    problems.push(`任务 ${questId} 的 CHOOSE 步骤没有运行时生产者：${step.target}`);
   }
 }
 
@@ -83,7 +206,11 @@ export class ContentLoader {
   }
 
   readBase(directory: string): GameContentData {
-    return this.validateShape(this.readJson(join(directory, "game-content.json")));
+    const raw = this.readJson(join(directory, "game-content.json"));
+    return this.validateShape(raw, {
+      allowLegacyRoomEntryConditions:
+        isRecord(raw) && Number(raw.schemaVersion) === 1,
+    });
   }
 
   readPacks(directory: string): ContentPackData[] {
@@ -95,30 +222,103 @@ export class ContentLoader {
   loadData(
     data: GameContentData,
     packs: readonly ContentPackData[] = [],
-    options: { enforceReleaseQuotas?: boolean; gameVersion?: string } = {},
+    options: {
+      enforceReleaseQuotas?: boolean;
+      gameVersion?: string;
+      allowIncompleteRealmProgression?: boolean;
+      allowLegacyQuestEventTargets?: boolean;
+    } = {},
   ): ContentCatalog {
     const startedAt = performance.now();
-    const base = this.validateShape(data);
+    const shapedBase = this.validateShape(data, {
+      allowLegacyRoomEntryConditions: data.schemaVersion === 1,
+    });
     const validatedPacks = packs.map((pack) => this.validatePackShape(pack));
     const orderedPacks = new ContentPackResolver().resolve(
       validatedPacks,
-      options.gameVersion ?? "1.5.0",
+      options.gameVersion ?? "1.6.0",
     );
-    const composed = new ContentComposer().compose(base, orderedPacks);
+    const legacyNormalization = normalizeLegacyRoomEntryConditions(
+      shapedBase,
+      orderedPacks,
+    );
+    const base = this.validateShape(legacyNormalization.base ?? shapedBase);
+    const composed = new ContentComposer().compose(
+      base,
+      legacyNormalization.packs,
+    );
     const validated = this.validateShape(composed.data);
-    const gameVersion = options.gameVersion ?? "1.5.0";
+    const gameVersion = options.gameVersion ?? "1.6.0";
+    const allowLegacyQuestEventTargets =
+      options.allowLegacyQuestEventTargets ??
+      (
+        semver.lt(gameVersion, "1.6.0") &&
+        !composed.packs.some((pack) => pack.id === "v16_gameplay_closure")
+      );
     this.validateReferences(
       validated,
       options.enforceReleaseQuotas ?? false,
       gameVersion,
+      options.allowIncompleteRealmProgression !== true,
+      allowLegacyQuestEventTargets,
     );
     const definitionCount = Object.values(validated)
       .filter(Array.isArray)
       .reduce((total, entries) => total + entries.length, 0);
+    const diagnostics = [
+      ...validatedPacks.flatMap(pack => this.packDiagnostics(pack)),
+      ...legacyNormalization.conversions.map(conversion => ({
+        severity: "warning" as const,
+        code: "LEGACY_ROOM_ENTRY_CONDITION",
+        packId: conversion.packId,
+        path: `room:${conversion.roomId}:entryConditions`,
+        message: `内容包 ${conversion.packId} 的房间 ${conversion.roomId} 已将旧准入值 ${conversion.originalValue} 归一化为 ${conversion.normalizedValue}。`,
+      })),
+    ];
+    if (
+      allowLegacyQuestEventTargets &&
+      validated.quests.some((quest) => quest.steps.some((step) =>
+        LEGACY_QUEST_EVENT_TARGETS.has(
+          `${quest.id}:${step.id}:${step.type}:${step.target ?? ""}`,
+        ),
+      ))
+    ) {
+      diagnostics.push({
+        severity: "warning",
+        code: "LEGACY_QUEST_EVENT_TARGETS",
+        message: "兼容载入 v1.5 历史任务事件目标；启用 v16_gameplay_closure 后将使用可执行生产链。",
+      });
+    }
+    if (
+      semver.lt(gameVersion, "1.6.0") &&
+      validated.expeditions.some((expedition) =>
+        expedition.stages.some((stage) =>
+          stage.extractionFailureBps === undefined,
+        ),
+      )
+    ) {
+      diagnostics.push({
+        severity: "warning",
+        code: "LEGACY_EXPEDITION_DANGER",
+        message: "兼容载入 v1.5 历史秘境 danger；v1.6 内容必须显式提供 extractionFailureBps。",
+      });
+    }
+    if (
+      semver.lt(gameVersion, "1.6.0") &&
+      validated.quests.some(quest =>
+        ["DAILY", "WEEKLY", "WORLD"].includes(quest.category) &&
+        !quest.schedule)
+    ) {
+      diagnostics.push({
+        severity: "warning",
+        code: "LEGACY_QUEST_SCHEDULE",
+        message: "兼容载入未声明 schedule 的 v1.5 周期任务；v1.6 必须显式声明数据库周期。",
+      });
+    }
     return new ContentCatalog(
       validated,
       composed.packs,
-      validatedPacks.flatMap(pack => this.packDiagnostics(pack)),
+      diagnostics,
       {
         durationMs: Math.round((performance.now() - startedAt) * 1000) / 1000,
         packCount: composed.packs.length,
@@ -226,9 +426,11 @@ export class ContentLoader {
       "techniques",
       "martialArts",
       "quests",
+      "questExtensions",
       "academyCourses",
       "enemies",
       "expeditions",
+      "expeditionExtensions",
       "companyIndustries",
       "legacyAliases",
       "breakthroughEvents",
@@ -292,11 +494,102 @@ export class ContentLoader {
         `Schema v2 内容包 ${raw.packId} 必须声明 packVersion 和 gameVersion。`,
       ]);
     }
+    const legacyRoomConditions = raw.schemaVersion === 1;
+    for (const extension of (raw.roomExtensions ?? []) as unknown[]) {
+      if (
+        !isRecord(extension) ||
+        !isNonEmptyString(extension.roomId) ||
+        (extension.entryConditions !== undefined &&
+          (!Array.isArray(extension.entryConditions) ||
+            extension.entryConditions.length === 0 ||
+            !extension.entryConditions.every(condition =>
+              legacyRoomConditions
+                ? isLegacyRoomEntryCondition(condition)
+                : isRoomEntryCondition(condition))))
+      ) {
+        throw new ContentValidationError([
+          `内容包 ${raw.packId} 的 roomExtensions 准入条件字段不完整。`,
+        ]);
+      }
+    }
+    for (const room of (raw.rooms ?? []) as unknown[]) {
+      if (
+        isRecord(room) &&
+        room.entryConditions !== undefined &&
+        (!Array.isArray(room.entryConditions) ||
+          !room.entryConditions.every(condition =>
+            legacyRoomConditions
+              ? isLegacyRoomEntryCondition(condition)
+              : isRoomEntryCondition(condition)))
+      ) {
+        throw new ContentValidationError([
+          `内容包 ${raw.packId} 的 rooms 准入条件字段不完整。`,
+        ]);
+      }
+    }
+    for (const extension of (raw.questExtensions ?? []) as unknown[]) {
+      if (
+        !isRecord(extension) ||
+        !isNonEmptyString(extension.questId) ||
+        (extension.title !== undefined && !isNonEmptyString(extension.title)) ||
+        (extension.description !== undefined &&
+          !isNonEmptyString(extension.description)) ||
+        (extension.schedule !== undefined &&
+          !isQuestSchedule(extension.schedule)) ||
+        (extension.title === undefined &&
+          extension.description === undefined &&
+          extension.schedule === undefined &&
+          extension.stepExtensions === undefined) ||
+        (extension.stepExtensions !== undefined &&
+          (!Array.isArray(extension.stepExtensions) ||
+            !extension.stepExtensions.every((step) =>
+              isRecord(step) &&
+              isNonEmptyString(step.stepId) &&
+              (step.type === undefined ||
+                ["VISIT", "TALK", "PRACTICE", "MEDITATE", "INTERACT", "CRAFT", "COMBAT", "CHOOSE", "EVENT"].includes(String(step.type))) &&
+              (step.target === undefined ||
+                step.target === null ||
+                isNonEmptyString(step.target)) &&
+              (step.amount === undefined ||
+                (Number.isSafeInteger(step.amount) && Number(step.amount) >= 1)) &&
+              (step.text === undefined || isNonEmptyString(step.text)) &&
+              [step.type, step.target, step.amount, step.text].some(
+                (value) => value !== undefined,
+              ),
+            )))
+      ) {
+        throw new ContentValidationError([
+          `内容包 ${raw.packId} 的 questExtensions 字段不完整。`,
+        ]);
+      }
+    }
+    for (const extension of (raw.expeditionExtensions ?? []) as unknown[]) {
+      if (
+        !isRecord(extension) ||
+        !isNonEmptyString(extension.expeditionId) ||
+        !Array.isArray(extension.stageExtensions) ||
+        extension.stageExtensions.length === 0 ||
+        !extension.stageExtensions.every((stage) =>
+          isRecord(stage) &&
+          isNonEmptyString(stage.stageId) &&
+          Number.isSafeInteger(stage.extractionFailureBps) &&
+          Number(stage.extractionFailureBps) >= 0 &&
+          Number(stage.extractionFailureBps) <= 10_000,
+        )
+      ) {
+        throw new ContentValidationError([
+          `内容包 ${raw.packId} 的 expeditionExtensions 字段不完整。`,
+        ]);
+      }
+    }
     if (raw.schemaVersion === 2) this.formalSchema.assert(raw);
     return raw as unknown as ContentPackData;
   }
 
-  private validateShape(raw: unknown): GameContentData {
+  private validateShape(
+    raw: unknown,
+    options: { allowLegacyRoomEntryConditions?: boolean } = {},
+  ): GameContentData {
     const problems: string[] = [];
     if (!isRecord(raw) || ![1, 2].includes(Number(raw.schemaVersion))) {
       throw new ContentValidationError(["schemaVersion 必须为 1 或 2。"]);
@@ -403,6 +696,12 @@ export class ContentLoader {
         !Array.isArray(room.exits) ||
         !Array.isArray(room.npcs) ||
         !Array.isArray(room.objects) ||
+        (room.entryConditions !== undefined &&
+          (!Array.isArray(room.entryConditions) ||
+            !room.entryConditions.every(condition =>
+              options.allowLegacyRoomEntryConditions
+                ? isLegacyRoomEntryCondition(condition)
+                : isRoomEntryCondition(condition)))) ||
         !room.exits.every(
           (exit) =>
             isRecord(exit) &&
@@ -510,7 +809,11 @@ export class ContentLoader {
             typeof stage.name === "string" &&
             typeof stage.description === "string" &&
             typeof stage.unlockMinute === "number" &&
-            typeof stage.danger === "number" &&
+            (typeof stage.danger === "number" ||
+              typeof stage.extractionFailureBps === "number") &&
+            (stage.danger === undefined || typeof stage.danger === "number") &&
+            (stage.extractionFailureBps === undefined ||
+              typeof stage.extractionFailureBps === "number") &&
             (stage.enemyId === undefined ||
               typeof stage.enemyId === "string") &&
             Array.isArray(stage.rewards) &&
@@ -590,7 +893,9 @@ export class ContentLoader {
         typeof quest.description !== "string" ||
         !["NORMAL", "LONG", "BRANCH", "GROUP", "SECT", "PRODUCTION", "DAILY", "WEEKLY", "WORLD"].includes(String(quest.category)) ||
         !Array.isArray(quest.steps) ||
+        (quest.schedule !== undefined && !isQuestSchedule(quest.schedule)) ||
         !isRecord(quest.rewards) ||
+        quest.steps.length === 0 ||
         !quest.steps.every(
           (step) =>
             isRecord(step) &&
@@ -902,6 +1207,8 @@ export class ContentLoader {
     data: GameContentData,
     enforceReleaseQuotas: boolean,
     gameVersion: string,
+    enforceRealmProgression: boolean,
+    allowLegacyQuestEventTargets: boolean,
   ): void {
     const problems: string[] = [];
     const itemIds = uniqueIds("items", data.items, problems);
@@ -910,9 +1217,9 @@ export class ContentLoader {
     const techniqueIds = uniqueIds("techniques", data.techniques, problems);
     uniqueIds("martialArts", data.martialArts, problems);
     const enemyIds = uniqueIds("enemies", data.enemies, problems);
-    uniqueIds("expeditions", data.expeditions, problems);
+    const expeditionIds = uniqueIds("expeditions", data.expeditions, problems);
     uniqueIds("companyIndustries", data.companyIndustries, problems);
-    uniqueIds("quests", data.quests, problems);
+    const questIds = uniqueIds("quests", data.quests, problems);
     uniqueIds("academyCourses", data.academyCourses, problems);
     uniqueIds("breakthroughEvents", data.breakthroughEvents, problems);
     uniqueIds("glossary", data.glossary, problems);
@@ -976,16 +1283,69 @@ export class ContentLoader {
     uniqueIds("sectLevels", sectLevels, problems);
     uniqueIds("sectTasks", sectTasks, problems);
     const sectResearchIds = uniqueIds("sectResearch", sectResearch, problems);
-    uniqueIds("teamRaids", teamRaids, problems);
-    uniqueIds("worldBosses", worldBosses, problems);
-    uniqueIds("multiplayerEvents", multiplayerEvents, problems);
+    const teamRaidIds = uniqueIds("teamRaids", teamRaids, problems);
+    const worldBossIds = uniqueIds("worldBosses", worldBosses, problems);
+    const multiplayerEventIds = uniqueIds("multiplayerEvents", multiplayerEvents, problems);
     const courseIds = new Set(data.academyCourses.map((course) => course.id));
 
     const npcIds = new Set(
       data.rooms.flatMap((room) => room.npcs.map((npc) => npc.id)),
     );
-    if (!roomIds.has(data.defaultRoomId)) {
+    const objectIds = new Set(
+      data.rooms.flatMap((room) => room.objects.map((object) => object.id)),
+    );
+    const lootTablesById = new Map(lootTables.map((table) => [table.id, table]));
+    const gatheringItemIds = gatheringZones.flatMap((zone) =>
+      zone.nodes.flatMap((node) => {
+        const table = node.lootTableId
+          ? lootTablesById.get(node.lootTableId)
+          : undefined;
+        return [
+          ...(node.itemId ? [node.itemId] : []),
+          ...(table?.entries.map((entry) => entry.itemId) ?? []),
+          ...(table?.pity ? [table.pity.guaranteedItemId] : []),
+        ];
+      }),
+    );
+    const craftIds = new Set([
+      ...gatheringItemIds,
+      ...recipeIds,
+      ...productionOrderIds,
+    ]);
+    const combatIds = new Set([
+      "ranked",
+      ...data.expeditions.flatMap((expedition) =>
+        expedition.stages.flatMap((stage) => stage.enemyId ? [stage.enemyId] : []),
+      ),
+    ]);
+    const eventIds = new Set([
+      ...expeditionIds,
+      ...teamRaidIds,
+      ...worldBossIds,
+      ...multiplayerEventIds,
+    ]);
+    const questTargetReferences: QuestTargetReferences = {
+      roomIds,
+      techniqueIds,
+      npcIds,
+      objectIds,
+      craftIds,
+      combatIds,
+      eventIds,
+    };
+    const normalizedDefaultRoomId = data.defaultRoomId
+      .trim()
+      .toLocaleLowerCase("en-US");
+    const defaultRoom = data.rooms.find(room =>
+      room.id.trim().toLocaleLowerCase("en-US") === normalizedDefaultRoomId,
+    );
+    if (!roomIds.has(normalizedDefaultRoomId)) {
       problems.push(`默认房间不存在：${data.defaultRoomId}`);
+    } else if (
+      (defaultRoom?.entryConditions?.length ?? 0) > 0 ||
+      (defaultRoom?.activeTime !== undefined && defaultRoom.activeTime !== "ANY")
+    ) {
+      problems.push(`默认房间必须始终可进入：${data.defaultRoomId}`);
     }
     for (const item of data.items) {
       if (!/^\d+$/u.test(item.price) || BigInt(item.price) < 0n) {
@@ -1042,8 +1402,33 @@ export class ContentLoader {
         problems.push(`房间 ${room.id} 存在重复出口方向或场景对象 ID。`);
       }
       for (const exit of room.exits) {
-        if (!roomIds.has(exit.target)) {
+        if (!roomIds.has(exit.target.trim().toLocaleLowerCase("en-US"))) {
           problems.push(`房间 ${room.id} 的出口目标不存在：${exit.target}`);
+        }
+      }
+      const conditionKeys = new Set<string>();
+      if ((room.entryConditions?.length ?? 0) > MAX_ROOM_ENTRY_CONDITIONS) {
+        problems.push(
+          `房间 ${room.id} 的准入条件超过上限 ${MAX_ROOM_ENTRY_CONDITIONS}。`,
+        );
+      }
+      for (const condition of room.entryConditions ?? []) {
+        const normalizedValue = condition.value
+          .trim()
+          .toLocaleLowerCase("en-US");
+        const key = `${condition.type}:${normalizedValue}`;
+        if (conditionKeys.has(key)) {
+          problems.push(`房间 ${room.id} 重复声明准入条件：${key}`);
+        }
+        conditionKeys.add(key);
+        const referenceExists =
+          (condition.type === "REALM" && realmIds.has(normalizedValue)) ||
+          (condition.type === "ITEM" && itemIds.has(normalizedValue)) ||
+          (condition.type === "QUEST" && questIds.has(normalizedValue));
+        if (!referenceExists) {
+          problems.push(
+            `房间 ${room.id} 的 ${condition.type} 准入目标不存在：${condition.value}`,
+          );
         }
       }
     }
@@ -1136,14 +1521,28 @@ export class ContentLoader {
         problems,
       );
       for (const stage of expedition.stages) {
+        const extractionRiskInvalid = semver.gte(gameVersion, "1.6.0")
+          ? !Number.isSafeInteger(stage.extractionFailureBps) ||
+            Number(stage.extractionFailureBps) < 0 ||
+            Number(stage.extractionFailureBps) > 10_000
+          : stage.extractionFailureBps !== undefined
+            ? !Number.isSafeInteger(stage.extractionFailureBps) ||
+              stage.extractionFailureBps < 0 ||
+              stage.extractionFailureBps > 10_000
+            : !Number.isFinite(stage.danger) ||
+              Number(stage.danger) < 0 ||
+              Number(stage.danger) > 20;
         if (
           (stage.enemyId && !enemyIds.has(stage.enemyId)) ||
+          !Number.isSafeInteger(stage.unlockMinute) ||
           stage.unlockMinute < 0 ||
-          stage.danger < 0 ||
+          extractionRiskInvalid ||
           stage.rewards.some(
             (reward) =>
               !itemIds.has(reward.itemId) ||
+              !Number.isSafeInteger(reward.quantity) ||
               reward.quantity < 1 ||
+              !Number.isFinite(reward.chance) ||
               reward.chance < 0 ||
               reward.chance > 1,
           )
@@ -1207,6 +1606,26 @@ export class ContentLoader {
       }
       breakthroughPairs.add(pair);
     }
+    if (enforceRealmProgression) {
+      for (const [index, realm] of orderedRealms.slice(0, -1).entries()) {
+        const nextRealm = orderedRealms[index + 1]!;
+        if (nextRealm.order !== realm.order + 1) {
+          problems.push(
+            `境界链在 ${realm.id} 之后不连续：下一个境界 ${nextRealm.id} 的 order 应为 ${realm.order + 1}。`,
+          );
+        }
+        if (realm.breakthrough === null) {
+          problems.push(
+            `非最终境界 ${realm.id} 缺少进入 ${nextRealm.id} 的突破条件。`,
+          );
+        }
+        if (!breakthroughPairs.has(`${realm.id}:${nextRealm.id}`)) {
+          problems.push(
+            `境界链 ${realm.id} -> ${nextRealm.id} 缺少相邻突破事件。`,
+          );
+        }
+      }
+    }
     for (const quest of data.quests) {
       if (quest.startRoom && !roomIds.has(quest.startRoom)) {
         problems.push(`任务 ${quest.id} 的起始房间不存在：${quest.startRoom}`);
@@ -1215,17 +1634,72 @@ export class ContentLoader {
       for (const step of quest.steps) {
         validateStepTarget(
           step,
-          roomIds,
-          techniqueIds,
-          npcIds,
+          questTargetReferences,
           problems,
           quest.id,
+          allowLegacyQuestEventTargets,
         );
       }
       for (const reward of quest.rewards.items ?? []) {
         if (!itemIds.has(reward.itemId) || reward.quantity < 1) {
           problems.push(`任务 ${quest.id} 的物品奖励无效：${reward.itemId}`);
         }
+      }
+      if ([quest.title, quest.description, ...quest.steps.map(step => step.text)]
+        .some(containsTerminalControlCharacter)) {
+        problems.push(`任务 ${quest.id} 的展示文本包含终端控制字符。`);
+      }
+      if (quest.schedule) {
+        try {
+          new Intl.DateTimeFormat("en-US", {
+            timeZone: quest.schedule.timezone,
+          }).format(new Date(0));
+        } catch {
+          problems.push(
+            `任务 ${quest.id} 的周期时区无效：${quest.schedule.timezone}`,
+          );
+        }
+        const expectedCategory = quest.schedule.period === "DAILY"
+          ? "DAILY"
+          : quest.schedule.period === "WEEKLY"
+            ? "WEEKLY"
+            : "WORLD";
+        if (quest.category !== expectedCategory) {
+          problems.push(
+            `任务 ${quest.id} 的 ${quest.schedule.period} 周期与分类 ${quest.category} 不一致。`,
+          );
+        }
+        if (quest.schedule.period === "SEASONAL" && !quest.schedule.seasonId) {
+          problems.push(`任务 ${quest.id} 的 SEASONAL 周期必须绑定赛季。`);
+        }
+        if (quest.schedule.seasonId) {
+          const season = seasons.find(candidate =>
+            candidate.id === quest.schedule!.seasonId);
+          const startsAt = Date.parse(season?.startsAt ?? "");
+          const endsAt = Date.parse(season?.endsAt ?? "");
+          if (!season) {
+            problems.push(
+              `任务 ${quest.id} 的周期赛季不存在：${quest.schedule.seasonId}`,
+            );
+          } else if (
+            !Number.isFinite(startsAt) ||
+            !Number.isFinite(endsAt) ||
+            startsAt >= endsAt
+          ) {
+            problems.push(
+              `任务 ${quest.id} 的周期赛季 ${season.id} 缺少有效起止时间。`,
+            );
+          } else if (!(season.questIds ?? []).includes(quest.id)) {
+            problems.push(
+              `任务 ${quest.id} 绑定赛季 ${season.id}，但未列入该赛季 questIds。`,
+            );
+          }
+        }
+      } else if (
+        semver.gte(gameVersion, "1.6.0") &&
+        ["DAILY", "WEEKLY", "WORLD"].includes(quest.category)
+      ) {
+        problems.push(`v1.6 周期任务 ${quest.id} 必须声明显式 schedule。`);
       }
     }
     for (const dialogue of dialogues) {
@@ -1483,7 +1957,6 @@ export class ContentLoader {
         (index > 0 && BigInt(level.experienceRequired) <= BigInt(orderedSectLevels[index - 1]!.experienceRequired)),
       )
     ) problems.push("宗门等级必须连续，经验门槛递增且容量有效。");
-    const teamRaidIds = new Set(teamRaids.map(raid => raid.id));
     const worldActivityIds = new Set([
       ...worldBosses.map(boss => boss.id),
       ...multiplayerEvents.map(event => event.id),

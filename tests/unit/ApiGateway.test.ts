@@ -1,5 +1,6 @@
+import { once } from "node:events";
 import type { Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import { createConnection, type AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiGateway } from "../../src/adapters/inbound/api/ApiGateway.js";
 import type { AdminAuthService } from "../../src/application/admin/AdminAuthService.js";
@@ -54,6 +55,25 @@ const user = {
   role: "ADMIN",
   active: true,
 } as AdminUser;
+
+async function invalidRequestTarget(port: number): Promise<string> {
+  const socket = createConnection({ host: "127.0.0.1", port });
+  let response = "";
+  socket.setEncoding("utf8");
+  socket.on("data", chunk => { response += String(chunk); });
+  socket.on("error", () => undefined);
+  await once(socket, "connect");
+  const closed = once(socket, "close");
+  socket.write([
+    "GET http://[ HTTP/1.1",
+    `Host: 127.0.0.1:${port}`,
+    "Connection: close",
+    "",
+    "",
+  ].join("\r\n"));
+  await closed;
+  return response;
+}
 
 function jsonRecord(value: Record<string, unknown>) {
   return { toJSON: () => value };
@@ -253,6 +273,9 @@ describe("ApiGateway", () => {
     const test = harness(true, { trustedProxies: ["127.0.0.1"] });
     await test.gateway.listen();
     try {
+      const invalidResponse = await invalidRequestTarget(Number(new URL(test.base()).port));
+      expect(invalidResponse).toContain("400 Bad Request");
+      expect(invalidResponse).toContain("INVALID_REQUEST_TARGET");
       const login = await test.request("/v1/admin/auth/login", {
         method: "POST",
         forwardedFor: "198.51.100.20",

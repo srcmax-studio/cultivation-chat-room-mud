@@ -5,6 +5,7 @@ import { ExpeditionInstance } from "../../infrastructure/database/models/Expedit
 import { QuestInstance } from "../../infrastructure/database/models/QuestInstance.js";
 import { RankedProfile } from "../../infrastructure/database/models/RankedProfile.js";
 import { ServerHistory } from "../../infrastructure/database/models/ServerHistory.js";
+import { QueryTypes } from "sequelize";
 import type { SeasonService } from "../season/SeasonService.js";
 export class LeaderboardService {
   constructor(
@@ -61,10 +62,27 @@ export class LeaderboardService {
       );
       return output.length ? output : ["暂无境界排行记录。"];
     }
-    const rows =
-      type === "quest"
-        ? await QuestInstance.findAll({ where: { status: "COMPLETED" } })
-        : await ExpeditionInstance.findAll({ where: { status: "EXTRACTED" } });
+    if (type === "quest") {
+      const rows = await QuestInstance.sequelize!.query<{
+        characterId: string;
+        completedQuests: string | number;
+      }>(
+        `SELECT character_id AS characterId,
+                COUNT(DISTINCT quest_id) AS completedQuests
+           FROM quest_instances
+          WHERE status = 'COMPLETED'
+          GROUP BY character_id
+          ORDER BY completedQuests DESC, character_id ASC
+          LIMIT 10`,
+        { type: QueryTypes.SELECT },
+      );
+      const n = await this.names(rows.map(row => row.characterId));
+      const output = rows.map((row, index) =>
+        `${index + 1}. ${n.get(row.characterId)} — ${Number(row.completedQuests)} 个不同任务`,
+      );
+      return output.length ? output : ["暂无任务排行记录。"];
+    }
+    const rows = await ExpeditionInstance.findAll({ where: { status: "EXTRACTED" } });
     const counts = new Map<string, number>();
     for (const r of rows)
       counts.set(r.characterId, (counts.get(r.characterId) ?? 0) + 1);

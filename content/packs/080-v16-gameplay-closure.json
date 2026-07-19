@@ -1,0 +1,249 @@
+{
+  "$schema": "../schema/content-pack-v2.schema.json",
+  "schemaVersion": 2,
+  "packId": "v16_gameplay_closure",
+  "packVersion": "1.6.3",
+  "gameVersion": ">=1.6.0 <2.0.0",
+  "name": "玩法闭环与任务指引",
+  "description": "通过显式任务、秘境与房间扩展连接玩法事件，统一撤离失败率，按成长开放地图，并为日常、周常和赛季任务声明数据库周期。",
+  "dependencies": [
+    { "packId": "v15_endgame", "version": "^1.5.0" }
+  ],
+  "loadAfter": ["v15_endgame"],
+  "expeditionExtensions": [
+    {
+      "expeditionId": "tide_ruins",
+      "stageExtensions": [
+        { "stageId": "shore", "extractionFailureBps": 1000 },
+        { "stageId": "wreck", "extractionFailureBps": 3000 },
+        { "stageId": "core", "extractionFailureBps": 5500 }
+      ]
+    },
+    {
+      "expeditionId": "fourcraft_ruins_depths",
+      "stageExtensions": [
+        { "stageId": "ruins_furnace", "extractionFailureBps": 1500 },
+        { "stageId": "ruins_forge", "extractionFailureBps": 2000 },
+        { "stageId": "ruins_core", "extractionFailureBps": 2500 }
+      ]
+    },
+    {
+      "expeditionId": "thunderwood_hidden_ring",
+      "stageExtensions": [
+        { "stageId": "ring_outer", "extractionFailureBps": 2000 },
+        { "stageId": "ring_inner", "extractionFailureBps": 2500 }
+      ]
+    },
+    {
+      "expeditionId": "broken_constellation_recovery",
+      "stageExtensions": [
+        { "stageId": "trace", "extractionFailureBps": 3500 },
+        { "stageId": "isolate", "extractionFailureBps": 4000 },
+        { "stageId": "restore", "extractionFailureBps": 4500 }
+      ]
+    },
+    {
+      "expeditionId": "samsara_memory_dive",
+      "stageExtensions": [
+        { "stageId": "anchor", "extractionFailureBps": 5000 },
+        { "stageId": "sequence", "extractionFailureBps": 6000 },
+        { "stageId": "surface", "extractionFailureBps": 5500 }
+      ]
+    },
+    {
+      "expeditionId": "origin_furnace_stabilization",
+      "stageExtensions": [
+        { "stageId": "divert", "extractionFailureBps": 6500 },
+        { "stageId": "merge", "extractionFailureBps": 7500 },
+        { "stageId": "cool", "extractionFailureBps": 7000 }
+      ]
+    }
+  ],
+  "roomExtensions": [
+    {
+      "roomId": "artisan_crossroads",
+      "entryConditions": [
+        { "type": "REALM", "value": "meridian" },
+        { "type": "QUEST", "value": "equipment_orientation" }
+      ]
+    },
+    {
+      "roomId": "heaven_gate_transit",
+      "entryConditions": [
+        { "type": "REALM", "value": "void_refining" }
+      ]
+    },
+    {
+      "roomId": "star_sea_beacon",
+      "entryConditions": [
+        { "type": "QUEST", "value": "heaven_gate_registration" }
+      ]
+    },
+    {
+      "roomId": "dao_ruins_gate",
+      "entryConditions": [
+        { "type": "REALM", "value": "dao_integration" },
+        { "type": "QUEST", "value": "starsea_navigation" }
+      ]
+    },
+    {
+      "roomId": "causality_bridge",
+      "entryConditions": [
+        { "type": "QUEST", "value": "dao_ruins_entry" }
+      ]
+    },
+    {
+      "roomId": "myriad_mirror_hall",
+      "entryConditions": [
+        { "type": "QUEST", "value": "dao_ruins_entry" }
+      ]
+    },
+    {
+      "roomId": "origin_furnace",
+      "entryConditions": [
+        { "type": "REALM", "value": "mahayana" }
+      ]
+    },
+    {
+      "roomId": "final_tribulation_field",
+      "entryConditions": [
+        { "type": "REALM", "value": "tribulation_crossing" },
+        { "type": "QUEST", "value": "origin_furnace_vigil" }
+      ]
+    },
+    {
+      "roomId": "ascendant_platform",
+      "entryConditions": [
+        { "type": "REALM", "value": "true_immortal" },
+        { "type": "QUEST", "value": "season_heaven_trial" }
+      ]
+    },
+    {
+      "roomId": "comet_mine",
+      "objects": [
+        {
+          "id": "comet_crack",
+          "name": "彗核活动裂隙",
+          "description": "裂隙会随彗核自转改变位置，可重复复测并记录新的安全线。"
+        }
+      ]
+    },
+    {
+      "roomId": "boundary_watch",
+      "objects": [
+        {
+          "id": "boundary_reading",
+          "name": "界膜读数仪",
+          "description": "每次交互都会生成一份当前界膜读数，供守望者汇总巡查。"
+        }
+      ]
+    }
+  ],
+  "questExtensions": [
+    {
+      "questId": "thunderwood_phase_study",
+      "description": "抵达雷纹木林后进入雷木隐环，记录并处理首阶段出现的雷木游灵。",
+      "stepExtensions": [
+        {
+          "stepId": "fight_sprite",
+          "text": "使用 expedition enter thunderwood_hidden_ring 进入秘境，再用 expedition explore 击败雷木游灵。"
+        }
+      ]
+    },
+    {
+      "questId": "four_arts_mastery_path",
+      "description": "走完四院与山野材料链，并完成四艺遗坊深层的全部三个探索阶段。",
+      "stepExtensions": [
+        {
+          "stepId": "complete_ruins",
+          "text": "队长在 fourcraft_ruins 执行 expedition enter fourcraft_ruins_depths，队员用 expedition join <实例>；于 0/12/28 分钟各由队长执行 expedition explore。"
+        }
+      ]
+    },
+    {
+      "questId": "samsara_memory_recovery",
+      "description": "在轮回古井辨别自身记忆与道墟回声，通过三分钟吐纳保存原始时间顺序。",
+      "stepExtensions": [
+        {
+          "stepId": "recover",
+          "target": "samsara_well",
+          "text": "留在轮回古井，使用 meditate 3 累计吐纳三分钟。"
+        }
+      ]
+    },
+    {
+      "questId": "origin_furnace_vigil",
+      "description": "进入太初法炉稳定秘境，按解锁时间依次完成分流、合璧与冷却三个阶段。",
+      "stepExtensions": [
+        {
+          "stepId": "stabilize",
+          "text": "队长执行 expedition enter origin_furnace_stabilization，队员用 expedition join <实例>；于 0/40/85 分钟各由队长执行 expedition explore。"
+        }
+      ]
+    },
+    {
+      "questId": "season_ladder_placement",
+      "schedule": {
+        "period": "WEEKLY",
+        "timezone": "Asia/Shanghai",
+        "seasonId": "v15_celestial_ladder"
+      },
+      "title": "巡天周常：五场可复验论道",
+      "description": "接取后完成当前赛季的五场论道；胜负都会计数，不要求角色仍处于定级阶段。",
+      "stepExtensions": [
+        {
+          "stepId": "matches",
+          "text": "使用 challenge <玩家> ranked 发起论道，由对方使用 duel accept 接受，共完成五场。"
+        }
+      ]
+    },
+    {
+      "questId": "season_heaven_trial",
+      "schedule": {
+        "period": "SEASONAL",
+        "timezone": "Asia/Shanghai",
+        "seasonId": "v15_celestial_ladder"
+      },
+      "description": "参与终劫审衡化身挑战，以至少两种行动达到五次有效行动门槛，并等待事件成功结算。",
+      "stepExtensions": [
+        {
+          "stepId": "actions",
+          "text": "无实例时执行 worldplay start heaven_trial_season_boss，再用 worldplay list 取实例；交替执行 worldplay act <实例> <attack|defend|support>，总贡献达标后执行 worldplay settle <实例>。"
+        }
+      ]
+    },
+    {
+      "questId": "comet_mining_safety",
+      "description": "在彗核采掘带重复复测活动裂隙，以三份新读数重画本轮安全线。",
+      "stepExtensions": [
+        {
+          "stepId": "survey",
+          "text": "留在彗核采掘带，使用 interact comet_crack 复测三次。"
+        }
+      ]
+    },
+    {
+      "questId": "season_boundary_patrol",
+      "schedule": {
+        "period": "WEEKLY",
+        "timezone": "Asia/Shanghai",
+        "seasonId": "v15_celestial_ladder"
+      },
+      "title": "巡天周常：界膜三次读数",
+      "description": "在界膜守望站连续提交三次界膜读数，作为本周巡查记录。",
+      "stepExtensions": [
+        {
+          "stepId": "readings",
+          "text": "留在界膜守望站，使用 interact boundary_reading 提交三次读数。"
+        }
+      ]
+    },
+    {
+      "questId": "logistics_daily_trial",
+      "schedule": {
+        "period": "DAILY",
+        "timezone": "Asia/Shanghai"
+      }
+    }
+  ]
+}

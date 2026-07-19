@@ -48,6 +48,7 @@ import {
   type EquipmentView,
   type InventoryView,
   type MapView,
+  type QuestListView,
   type QuestView,
   type SceneView,
   type SessionView,
@@ -294,7 +295,7 @@ export function CommandComposer({ onSend }: { onSend(command: string): void }) {
   );
 }
 
-function WorldPane({ latest, send }: { latest: ReadonlyMap<string, CommandResultPayload>; send(command: string): void }) {
+export function WorldPane({ latest, send }: { latest: ReadonlyMap<string, CommandResultPayload>; send(command: string): void }) {
   const scene = resultData<SceneView>(latest.get("look"), "scene");
   const map = resultData<MapView>(latest.get("map"), "map");
   const [mapOpen, setMapOpen] = useState(false);
@@ -318,6 +319,11 @@ function WorldPane({ latest, send }: { latest: ReadonlyMap<string, CommandResult
             {scene.exits.map(exit => (
               <button key={`${exit.direction}:${exit.targetId}`} type="button" onClick={() => send(`go ${exit.direction}`)}>
                 <span>{exit.direction}</span><strong>{exit.targetName}</strong><ChevronRight size={15} />
+                {(exit.requirements?.length ?? 0) > 0 && (
+                  <small className="entry-requirements">
+                    准入（同时满足）：{exit.requirements!.map(requirement => requirement.label).join("；")}
+                  </small>
+                )}
               </button>
             ))}
           </div>
@@ -330,7 +336,14 @@ function WorldPane({ latest, send }: { latest: ReadonlyMap<string, CommandResult
         </div>
       ) : <ResultBlock result={latest.get("look")} empty="正在读取场景…" />}
       <div className="quick-list">
-        <button type="button" onClick={() => { setMapOpen(value => !value); if (!map) send("map"); }}><Map size={16} />地图</button>
+        <button type="button" onClick={() => {
+          if (mapOpen) {
+            setMapOpen(false);
+            return;
+          }
+          setMapOpen(true);
+          send("map");
+        }}><Map size={16} />地图</button>
         <button type="button" onClick={() => send("players")}><Users size={16} />附近</button>
         <button type="button" onClick={() => send("events list")}><Sparkles size={16} />事件</button>
       </div>
@@ -345,13 +358,24 @@ function WorldPane({ latest, send }: { latest: ReadonlyMap<string, CommandResult
                 className={`${room.current ? "current" : ""} ${room.id === selected?.id ? "selected" : ""}`}
                 onClick={() => setSelectedRoom(room.id)}
               >
-                <span>{room.areaId}</span><strong>{room.name}</strong><small>险 {room.danger}</small>
+                <span>{room.areaId}</span><strong>{room.name}</strong><small className="danger">险 {room.danger}</small>
+                {(room.entryConditions?.length ?? 0) > 0 && <small className="gate-count">准入要求 {room.entryConditions!.length}</small>}
               </button>
             )) ?? <p className="empty-state">正在载入地图…</p>}
           </div>
           {selected && (
             <footer>
-              <div><strong>{selected.name}</strong><span>灵气 {selected.aura.toFixed(1)} · 危险 {selected.danger}</span></div>
+              <div>
+                <strong>{selected.name}</strong>
+                <span>灵气 {selected.aura.toFixed(1)} · 危险 {selected.danger}</span>
+                {(selected.entryConditions?.length ?? 0) > 0 && (
+                  <ul aria-label="准入要求">
+                    {selected.entryConditions!.map(requirement => (
+                      <li key={`${requirement.type}:${requirement.value}`}>{requirement.label}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
               {directExit && <button type="button" onClick={() => send(`go ${directExit.direction}`)}>前往<ChevronRight size={15} /></button>}
             </footer>
           )}
@@ -523,8 +547,86 @@ function InventoryPanel({
   );
 }
 
-function QuestPanel({ result, send }: { result?: CommandResultPayload; send(command: string): void }) {
-  const data = resultData<QuestView>(result, "quests");
+const QUEST_CATEGORY_LABELS: Record<string, string> = {
+  NORMAL: "普通",
+  LONG: "长线",
+  BRANCH: "支线",
+  GROUP: "组队",
+  SECT: "宗门",
+  PRODUCTION: "生产",
+  DAILY: "日常",
+  WEEKLY: "周常",
+  WORLD: "世界",
+};
+
+const QUEST_STATUS_LABELS: Record<string, string> = {
+  AVAILABLE: "可接取",
+  ACTIVE: "进行中",
+  READY: "待提交",
+  COMPLETED: "已完成",
+  ABANDONED: "已放弃",
+  EXPIRED: "已过期",
+  UPCOMING: "即将开放",
+  UNAVAILABLE: "未开放",
+};
+
+const QUEST_AVAILABILITY_LABELS: Record<string, string> = {
+  OPEN: "开放中",
+  UPCOMING: "未开始",
+  CLOSED: "已截止",
+};
+
+function formatQuestTime(value: string, timeZone: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  try {
+    return new Intl.DateTimeFormat("zh-CN", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).format(date);
+  } catch {
+    return date.toLocaleString("zh-CN");
+  }
+}
+
+function questStatusLabel(quest: QuestView): string {
+  if (quest.status === "COMPLETED" && quest.period) return "本期已完成";
+  return QUEST_STATUS_LABELS[quest.status] ?? quest.status;
+}
+
+function questSortRank(quest: QuestView): number {
+  if (quest.status === "READY") return 0;
+  if (quest.status === "ACTIVE") return 1;
+  if (
+    quest.period?.availability === "OPEN" &&
+    ["AVAILABLE", "ABANDONED"].includes(quest.status)
+  ) return 2;
+  if (["AVAILABLE", "ABANDONED"].includes(quest.status)) return 3;
+  if (quest.status === "COMPLETED") return 4;
+  if (quest.period?.availability === "OPEN") return 5;
+  if (quest.period) return 6;
+  return 7;
+}
+
+function questAction(quest: QuestView): { label: string; command?: string; disabled?: boolean } | null {
+  if (quest.period?.availability === "UPCOMING") return { label: "未开始", disabled: true };
+  if (quest.period?.availability === "CLOSED") return { label: "已截止", disabled: true };
+  if (quest.status === "AVAILABLE") return { label: "接取", command: `accept ${quest.id}` };
+  if (quest.status === "ABANDONED") return { label: "重新接取", command: `accept ${quest.id}` };
+  if (quest.status === "READY") return { label: "提交", command: `submit ${quest.id}` };
+  if (quest.status === "ACTIVE") return { label: "放弃", command: `abandon ${quest.id}` };
+  if (quest.status === "UPCOMING") return { label: "未开始", disabled: true };
+  if (quest.status === "UNAVAILABLE") return { label: "未开放", disabled: true };
+  return null;
+}
+
+export function QuestPanel({ result, send }: { result?: CommandResultPayload; send(command: string): void }) {
+  const data = resultData<QuestListView>(result, "quests");
   const [tracked, setTracked] = useState(() => localStorage.getItem("cultivation-mud-tracked-quest"));
   const track = (id: string) => {
     setTracked(id);
@@ -532,33 +634,71 @@ function QuestPanel({ result, send }: { result?: CommandResultPayload; send(comm
   };
   if (!data) return <ResultBlock result={result} />;
   const sorted = [...data.quests].sort((left, right) =>
+    questSortRank(left) - questSortRank(right) ||
     Number(right.id === tracked) - Number(left.id === tracked) ||
-    ["ACTIVE", "READY", "AVAILABLE", "COMPLETED", "ABANDONED"].indexOf(left.status) -
-      ["ACTIVE", "READY", "AVAILABLE", "COMPLETED", "ABANDONED"].indexOf(right.status),
+    left.title.localeCompare(right.title, "zh-CN"),
   );
   return (
     <div className="quest-tracker">
-      {sorted.map(quest => (
-        <article key={quest.id} className={quest.id === tracked ? "tracked" : ""}>
-          <header><div><span>{quest.category}</span><h3>{quest.title}</h3></div><button type="button" aria-label={`追踪${quest.title}`} onClick={() => track(quest.id)}>{quest.id === tracked ? <CheckCircle2 size={17} /> : <Check size={17} />}</button></header>
-          <p>{quest.description}</p>
-          <div className="quest-steps">
-            {quest.steps.map(step => (
-              <div key={step.id} className={step.complete ? "complete" : ""}>
-                <span>{step.complete ? <Check size={13} /> : null}{step.text}</span>
-                <progress max={step.required} value={step.current} aria-label={`${step.text}进度`} />
-                <small>{step.current}/{step.required}</small>
+      <div className="quest-list-time" aria-label="任务目录时间">
+        <span>服务器时间</span>
+        <time dateTime={data.serverNow}>{formatQuestTime(data.serverNow, data.timeZone)}</time>
+        <small>{data.timeZone}</small>
+      </div>
+      {sorted.map(quest => {
+        const action = questAction(quest);
+        const periodTimeZone = quest.period?.timezone ?? data.timeZone;
+        const statusClass = quest.status.toLocaleLowerCase("en-US").replaceAll("_", "-");
+        return (
+          <article key={quest.id} className={quest.id === tracked ? "tracked" : ""} data-status={quest.status}>
+            <header>
+              <div><span>{QUEST_CATEGORY_LABELS[quest.category] ?? quest.category}</span><h3>{quest.title}</h3></div>
+              <button type="button" aria-label={`追踪${quest.title}`} aria-pressed={quest.id === tracked} onClick={() => track(quest.id)}>{quest.id === tracked ? <CheckCircle2 size={18} /> : <Check size={18} />}</button>
+            </header>
+            <p>{quest.description}</p>
+            {quest.startRoomName && <div className="quest-start-room"><span>接取地点</span><strong>{quest.startRoomName}</strong></div>}
+            {quest.period && (
+              <section className="quest-period" aria-label={`${quest.title}周期`}>
+                <div className="quest-period-heading">
+                  <span>本期</span>
+                  <strong>{quest.period.label}</strong>
+                  <b className={`availability-${quest.period.availability.toLocaleLowerCase("en-US")}`}>{QUEST_AVAILABILITY_LABELS[quest.period.availability]}</b>
+                </div>
+                <div className="quest-period-times">
+                  <span>{quest.period.availability === "UPCOMING" ? "开放于" : "起始"} <time dateTime={quest.period.startsAt}>{formatQuestTime(quest.period.startsAt, periodTimeZone)}</time></span>
+                  <span>截止 <time dateTime={quest.period.endsAt}>{formatQuestTime(quest.period.endsAt, periodTimeZone)}</time></span>
+                  <span>刷新 {quest.period.refreshAt
+                    ? <time dateTime={quest.period.refreshAt}>{formatQuestTime(quest.period.refreshAt, periodTimeZone)}</time>
+                    : <em>无固定时间</em>}</span>
+                </div>
+                <small>{periodTimeZone}</small>
+              </section>
+            )}
+            {quest.history && (
+              <div className="quest-history">
+                <span>历史：累计完成 {quest.history.completedPeriods} 期</span>
+                <span>{quest.history.previous
+                  ? `上一记录：${quest.history.previous.label} · ${QUEST_STATUS_LABELS[quest.history.previous.status] ?? quest.history.previous.status}`
+                  : "暂无上期记录"}</span>
+                {quest.history.previous?.completedAt && <time dateTime={quest.history.previous.completedAt}>完成于 {formatQuestTime(quest.history.previous.completedAt, periodTimeZone)}</time>}
               </div>
-            ))}
-          </div>
-          <footer>
-            {quest.status === "AVAILABLE" && <button type="button" onClick={() => send(`accept ${quest.id}`)}>接取</button>}
-            {quest.status === "READY" && <button type="button" onClick={() => send(`submit ${quest.id}`)}>提交</button>}
-            {quest.status === "ACTIVE" && <button type="button" onClick={() => send(`abandon ${quest.id}`)}>放弃</button>}
-            <span>{quest.status}</span>
-          </footer>
-        </article>
-      ))}
+            )}
+            <div className="quest-steps">
+              {quest.steps.map(step => (
+                <div key={step.id} className={step.complete ? "complete" : ""}>
+                  <span>{step.complete ? <Check size={13} /> : null}{step.text}</span>
+                  <progress max={step.required} value={step.current} aria-label={`${step.text}进度`} />
+                  <small>{step.current}/{step.required}</small>
+                </div>
+              ))}
+            </div>
+            <footer>
+              {action && <button type="button" disabled={action.disabled} onClick={() => action.command && send(action.command)}>{action.label}</button>}
+              <span className={`quest-status status-${statusClass}`}>{questStatusLabel(quest)}</span>
+            </footer>
+          </article>
+        );
+      })}
     </div>
   );
 }
@@ -609,7 +749,7 @@ function InspectorPane({ latest, send }: { latest: ReadonlyMap<string, CommandRe
       <div className="inspector-tabs" role="tablist">
         {tabs.map(item => {
           const Icon = item.icon;
-          return <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} className={tab === item.id ? "active" : ""} title={item.label} onClick={() => setTab(item.id)}><Icon size={17} /><span>{item.label}</span></button>;
+          return <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} className={tab === item.id ? "active" : ""} title={item.label} onClick={() => { setTab(item.id); if (item.id === "quests") send("quests"); }}><Icon size={17} /><span>{item.label}</span></button>;
         })}
       </div>
       <div className="inspector-content">
@@ -717,7 +857,7 @@ function SettingsPanel({ open, close }: { open: boolean; close(): void }) {
   );
 }
 
-function OnboardingPanel({
+export function OnboardingPanel({
   open,
   close,
   latest,
@@ -732,7 +872,7 @@ function OnboardingPanel({
     { id: "scene", label: "确认当前场景", command: "look", done: Boolean(resultData<SceneView>(latest.get("look"), "scene")) },
     { id: "character", label: "查看角色状态", command: "status", done: Boolean(resultData<CharacterView>(latest.get("status"), "character")) },
     { id: "map", label: "载入九州地图", command: "map", done: Boolean(resultData<MapView>(latest.get("map"), "map")) },
-    { id: "quests", label: "选择修行任务", command: "quests", done: Boolean(resultData<QuestView>(latest.get("quests"), "quests")) },
+    { id: "quests", label: "查看任务与周期", command: "quests", done: Boolean(resultData<QuestListView>(latest.get("quests"), "quests")) },
   ];
   const completed = tasks.filter(task => task.done).length;
   useEffect(() => {

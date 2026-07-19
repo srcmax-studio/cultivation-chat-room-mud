@@ -31,8 +31,9 @@ jobs:
       DB_NAME: cultivation_chat_room_test
       DB_USER: root
       DB_PASSWORD: test-root-password
+      CONTENT_STAGING_DATABASE: cultivation_chat_room_test_staging
       NODE_ENV: test
-      APP_VERSION: 1.1.0
+      APP_VERSION: 1.6.0
       WS_COMMANDS_PER_WINDOW: 1000
       WS_MAX_CONNECTIONS: 200
       WS_MAX_CONNECTIONS_PER_IP: 200
@@ -61,11 +62,34 @@ jobs:
         run: npm run test:coverage
       - name: Workspace tests
         run: npm run test --workspaces --if-present
+      - name: Prepare content staging database
+        run: |
+          node --input-type=module <<'NODE'
+          import mariadb from "mariadb";
+          const database = process.env.CONTENT_STAGING_DATABASE;
+          if (!database || !/^[A-Za-z0-9_]{1,96}$/u.test(database)) {
+            throw new Error("CONTENT_STAGING_DATABASE is invalid.");
+          }
+          const connection = await mariadb.createConnection({
+            host: process.env.DB_HOST,
+            port: Number(process.env.DB_PORT),
+            user: process.env.DB_USER,
+            password: process.env.DB_PASSWORD,
+          });
+          try {
+            await connection.query(
+              `CREATE DATABASE IF NOT EXISTS \`${database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`,
+            );
+          } finally {
+            await connection.end();
+          }
+          NODE
+          DB_NAME="$CONTENT_STAGING_DATABASE" npm run db:migrate
       - name: Start compiled application
         run: |
           node dist/src/Main.js > e2e-app.log 2>&1 &
           echo $! > e2e-app.pid
-          for attempt in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:3002/readyz; then
               exit 0
             fi

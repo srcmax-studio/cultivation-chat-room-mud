@@ -98,6 +98,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); out
 .exit-list button { display: grid; grid-template-columns: 58px minmax(0, 1fr) 18px; align-items: center; min-height: 42px; border: 1px solid var(--line); border-radius: 4px; padding: 0 9px; background: #111713; color: #cdd8d0; text-align: left; cursor: pointer; }
 .exit-list button span { color: var(--jade); font: 10px ui-monospace, monospace; text-transform: uppercase; }
 .exit-list button strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.exit-list button .entry-requirements { grid-column: 2 / 4; color: var(--gold); font-size: 10px; line-height: 1.45; white-space: normal; }
 .scene-actors { display: flex; flex-wrap: wrap; gap: 5px; }
 .scene-actors button { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; border: 1px solid var(--line); border-radius: 4px; padding: 0 8px; background: transparent; color: var(--muted); font-size: 11px; cursor: pointer; }
 .quick-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
@@ -154,12 +155,14 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); out
 .map-room-list > button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; min-height: 52px; border: 1px solid var(--line); border-radius: 4px; padding: 7px 9px; background: var(--input); color: var(--text); text-align: left; cursor: pointer; }
 .map-room-list > button span { grid-column: 1 / -1; color: var(--muted); font-size: 9px; }
 .map-room-list > button strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-.map-room-list > button small { color: var(--danger); }
+.map-room-list > button .danger { color: var(--danger); }
+.map-room-list > button .gate-count { grid-column: 1 / -1; color: var(--gold); font-size: 9px; }
 .map-room-list > button.current { border-color: var(--gold); }
 .map-room-list > button.selected { background: var(--jade-dark); }
 .map-explorer footer { border-top: 1px solid var(--line); }
 .map-explorer footer div { display: grid; gap: 2px; }
 .map-explorer footer span { color: var(--muted); font-size: 10px; }
+.map-explorer footer ul { display: grid; gap: 2px; margin: 5px 0 0; padding-left: 16px; color: var(--gold); font-size: 10px; }
 .map-explorer footer > button { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; border: 1px solid #4c9f72; border-radius: 4px; background: #2f7c54; color: white; cursor: pointer; }
 
 .character-dashboard { display: grid; gap: 14px; }
@@ -198,23 +201,46 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); out
 .equipment-strip > button span { color: var(--muted); font-size: 9px; }
 .equipment-strip > button strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; }
 
-.quest-tracker { display: grid; gap: 7px; }
-.quest-tracker article { display: grid; gap: 7px; border: 1px solid var(--line); border-radius: 6px; padding: 9px; }
+.quest-tracker { display: grid; min-width: 0; gap: 8px; }
+.quest-list-time { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; min-width: 0; border-bottom: 1px solid var(--line); padding: 0 2px 9px; color: var(--muted); font-size: 10px; }
+.quest-list-time time { min-width: 0; color: var(--text); font: 10px ui-monospace, monospace; overflow-wrap: anywhere; }
+.quest-list-time small { font: 9px ui-monospace, monospace; overflow-wrap: anywhere; text-align: right; }
+.quest-tracker article { display: grid; min-width: 0; gap: 8px; overflow: hidden; border: 1px solid var(--line); border-radius: 6px; padding: 9px; }
 .quest-tracker article.tracked { border-left: 3px solid var(--gold); }
 .quest-tracker header, .quest-tracker footer { display: flex; align-items: center; justify-content: space-between; gap: 7px; }
 .quest-tracker header div { min-width: 0; }
 .quest-tracker header span { color: var(--muted); font-size: 8px; }
 .quest-tracker h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 2px 0 0; font-size: 12px; }
-.quest-tracker header button { display: grid; width: 28px; height: 28px; place-items: center; border: 0; background: transparent; color: var(--gold); }
+.quest-tracker header button { display: grid; flex: none; width: 44px; height: 44px; place-items: center; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--gold); cursor: pointer; }
+.quest-tracker header button:hover, .quest-tracker header button:focus-visible { border-color: var(--line); background: var(--surface-2); }
 .quest-tracker article > p { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.45; }
+.quest-start-room { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 7px; min-width: 0; color: var(--muted); font-size: 9px; }
+.quest-start-room strong { min-width: 0; color: var(--text); font-size: 9px; overflow-wrap: anywhere; }
+.quest-period { display: grid; min-width: 0; gap: 6px; border: 1px solid color-mix(in srgb, var(--gold) 38%, var(--line)); border-radius: 4px; padding: 8px; background: color-mix(in srgb, var(--gold) 6%, transparent); }
+.quest-period-heading { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px; min-width: 0; }
+.quest-period-heading > span { color: var(--muted); font-size: 9px; }
+.quest-period-heading > strong { min-width: 0; font-size: 11px; overflow-wrap: anywhere; }
+.quest-period-heading > b { border-radius: 999px; padding: 2px 5px; color: var(--muted); background: var(--surface-2); font-size: 10px; white-space: nowrap; }
+.quest-period-heading > b.availability-open { color: var(--jade); }
+.quest-period-heading > b.availability-closed { color: var(--danger); }
+.quest-period-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; min-width: 0; }
+.quest-period-times > span { display: grid; gap: 2px; min-width: 0; color: var(--muted); font-size: 10px; }
+.quest-period-times time, .quest-period-times em { min-width: 0; color: var(--text); font: 10px ui-monospace, monospace; font-style: normal; overflow-wrap: anywhere; }
+.quest-period > small { color: var(--muted); font: 9px ui-monospace, monospace; overflow-wrap: anywhere; }
+.quest-history { display: flex; flex-wrap: wrap; gap: 3px 8px; min-width: 0; border-left: 2px solid var(--line); padding-left: 7px; color: var(--muted); font-size: 10px; line-height: 1.45; }
+.quest-history time { width: 100%; font: 10px ui-monospace, monospace; overflow-wrap: anywhere; }
 .quest-steps { display: grid; gap: 5px; }
 .quest-steps > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; }
-.quest-steps span { display: flex; align-items: center; gap: 4px; font-size: 9px; }
+.quest-steps span { display: flex; min-width: 0; align-items: center; gap: 4px; font-size: 9px; overflow-wrap: anywhere; }
 .quest-steps progress { grid-column: 1; width: 100%; height: 5px; accent-color: var(--jade); }
 .quest-steps small { grid-column: 2; grid-row: 1 / span 2; align-self: center; color: var(--muted); font: 9px ui-monospace, monospace; }
 .quest-steps .complete span { color: var(--jade); }
-.quest-tracker footer button { min-height: 28px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-2); font-size: 9px; }
-.quest-tracker footer span { margin-left: auto; color: var(--muted); font: 8px ui-monospace, monospace; }
+.quest-tracker footer { flex-wrap: wrap; }
+.quest-tracker footer button { min-width: 72px; min-height: 44px; border: 1px solid var(--line); border-radius: 4px; padding: 0 12px; background: var(--surface-2); color: var(--text); font-size: 10px; cursor: pointer; }
+.quest-tracker footer button:disabled { cursor: not-allowed; opacity: .58; }
+.quest-status { margin-left: auto; border-radius: 999px; padding: 3px 6px; color: var(--muted); background: var(--surface-2); font: 10px ui-monospace, monospace; white-space: nowrap; }
+.quest-status.status-active, .quest-status.status-ready { color: var(--jade); }
+.quest-status.status-expired, .quest-status.status-unavailable { color: var(--danger); }
 
 .session-manager { display: grid; gap: 7px; border-top: 1px solid var(--line); padding-top: 12px; }
 .session-manager > header { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
@@ -372,6 +398,7 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
   .combat-entry { grid-template-columns: 36px minmax(0, 1fr); }
   .combat-entry > span { display: none; }
   .combat-header select { max-width: 120px; }
+  .quest-period-times { grid-template-columns: 1fr; }
   .onboarding-panel { top: 58px; right: 8px; }
   .settings-panel { top: 52px; }
 }

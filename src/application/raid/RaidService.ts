@@ -25,6 +25,7 @@ import {
 import type { InventoryService } from "../inventory/InventoryService.js";
 import type { PartyService } from "../party/PartyService.js";
 import type { OrganizationService } from "../organization/OrganizationService.js";
+import type { QuestService } from "../quest/QuestService.js";
 
 type RaidCombatAction = "ATTACK" | "DEFEND" | "SUPPORT";
 
@@ -59,7 +60,8 @@ export class RaidService {
     private readonly catalog: ContentCatalog,
     private readonly inventory: InventoryService,
     private readonly parties: PartyService,
-    private readonly organizations?: OrganizationService,
+    private readonly organizations: OrganizationService | undefined,
+    private readonly quests: QuestService,
   ) {}
 
   list(): string[] {
@@ -268,6 +270,7 @@ export class RaidService {
       where: { raidRunId: run.id, status: "ACTIVE" },
       transaction,
     });
+    let clearedNow = false;
     if (state.roundActors.length >= participants.length) {
       if (state.stageProgress >= stage.targetContribution) {
         state.clearedStageIds.push(stage.id);
@@ -279,6 +282,7 @@ export class RaidService {
         if (next) message += ` 阶段完成，进入「${next.name}」。`;
         else {
           run.status = "CLEARED";
+          clearedNow = true;
           message += " 全部阶段完成，可以撤离并分配战利品。";
         }
       } else if (state.round >= stage.maxRounds) {
@@ -308,6 +312,19 @@ export class RaidService {
         createdAt: new Date(),
       }, { transaction }),
     ]);
+    if (clearedNow) {
+      for (const member of [...participants].sort((left, right) =>
+        left.characterId.localeCompare(right.characterId, "en-US"),
+      )) {
+        await this.quests.recordEvent(
+          member.characterId,
+          "EVENT",
+          raid.id,
+          raid.stages.length,
+          transaction,
+        );
+      }
+    }
     return message;
   }
 

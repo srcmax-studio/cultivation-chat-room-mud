@@ -11,6 +11,7 @@ export interface DatabaseConfig {
   logging: boolean
   connectAttempts?: number
   connectRetryMs?: number
+  connectTimeoutMs?: number
 }
 
 export interface WebSocketConfig {
@@ -188,6 +189,7 @@ export function loadConfig(): AppConfig {
       logging: process.env.DB_LOGGING === 'true',
       connectAttempts: integer('DB_CONNECT_ATTEMPTS', 30),
       connectRetryMs: integer('DB_CONNECT_RETRY_MS', 2000, 100),
+      connectTimeoutMs: integer('DB_CONNECT_TIMEOUT_MS', 5000, 100),
     },
     websocket: {
       host: process.env.WS_HOST ?? '127.0.0.1',

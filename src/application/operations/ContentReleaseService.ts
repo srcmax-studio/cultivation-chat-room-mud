@@ -279,6 +279,38 @@ export class ContentReleaseService {
         "ROLLOUT_REFERENCES_IN_USE",
       );
     }
+    if (rollout.percentageBps < 10_000) {
+      const candidate = await this.content.buildRolloutCandidate(
+        rollout.packId,
+        rollout.checksum,
+      );
+      const touched = (section: PackDiff["section"]): Set<string> => new Set(
+        report.diff
+          .filter(change => change.section === section)
+          .flatMap(change => [...change.added, ...change.removed, ...change.changed]),
+      );
+      const questIds = new Set([
+        ...touched("quests"),
+        ...touched("questExtensions"),
+      ]);
+      const itemIds = new Set([
+        ...touched("items"),
+        ...touched("itemExtensions"),
+      ]);
+      const seasonIds = touched("seasons");
+      const unsafe = candidate.quests.filter(quest =>
+        quest.schedule && (
+          questIds.has(quest.id) ||
+          (quest.schedule.seasonId && seasonIds.has(quest.schedule.seasonId)) ||
+          (quest.rewards.items ?? []).some(reward => itemIds.has(reward.itemId))
+        ));
+      if (unsafe.length) {
+        throw new CommandError(
+          `周期任务在当前期共享全服快照，不能灰度变更：${unsafe.map(quest => quest.id).join("、")}。请使用 100% 受众并在周期边界发布。`,
+          "ROLLOUT_PERIODIC_QUEST_CANARY_UNSAFE",
+        );
+      }
+    }
     const statefulAdds = report.diff.flatMap(change =>
       STATEFUL_SECTIONS.has(change.section) ? change.added : [],
     );

@@ -17,7 +17,14 @@ import type { ContentCatalog } from "../../src/content/catalog/ContentCatalog.js
 import { ContentLoader } from "../../src/content/catalog/ContentLoader.js";
 import type { ContentPackData } from "../../src/content/catalog/ContentTypes.js";
 import { ContentManager } from "../../src/content/runtime/ContentManager.js";
+import { RoomGateActivationReconciler } from "../../src/application/world/RoomGateActivationReconciler.js";
+import { resolveQuestPeriod } from "../../src/domain/quest/QuestPeriodPolicy.js";
+import {
+  parseQuestDefinitionSnapshot,
+  serializeQuestDefinitionSnapshot,
+} from "../../src/domain/quest/QuestSnapshot.js";
 import { Database } from "../../src/infrastructure/database/Database.js";
+import { DatabaseClock } from "../../src/infrastructure/database/DatabaseClock.js";
 import { MigrationRunner } from "../../src/infrastructure/database/MigrationRunner.js";
 import { Account } from "../../src/infrastructure/database/models/Account.js";
 import { AuditLog } from "../../src/infrastructure/database/models/AuditLog.js";
@@ -25,6 +32,7 @@ import { Character } from "../../src/infrastructure/database/models/Character.js
 import { GroupMember } from "../../src/infrastructure/database/models/GroupMember.js";
 import { ModerationAppeal } from "../../src/infrastructure/database/models/ModerationAppeal.js";
 import { PlayerGroup } from "../../src/infrastructure/database/models/PlayerGroup.js";
+import { QuestPeriod } from "../../src/infrastructure/database/models/QuestPeriod.js";
 import {
   Organization,
   WorldEventInstance,
@@ -71,9 +79,11 @@ describe.skipIf(!enabled)("v1.4 operations database integration", { timeout: 30_
     "operations_event_runs",
     "operations_calendar_events",
     "moderation_appeals",
+    "group_task_claims",
     "group_members",
     "player_groups",
     "world_event_instances",
+    "quest_periods",
     "mail_messages",
     "admin_audit_logs",
     "audit_logs",
@@ -173,13 +183,18 @@ describe.skipIf(!enabled)("v1.4 operations database integration", { timeout: 30_
       username: config.database.username,
       password: config.database.password,
       logging: false,
+      dialectOptions: { connectTimeout: config.database.connectTimeoutMs ?? 5_000 },
     });
     await staging.authenticate();
     await new MigrationRunner(staging, logger).up();
     await staging.close();
 
     catalog = new ContentLoader().load("content");
-    content = new ContentManager("content", catalog, database, logger, "1.5.0");
+    const inventory = new InventoryService(catalog);
+    content = new ContentManager("content", catalog, database, logger, "1.6.0");
+    const roomGates = new RoomGateActivationReconciler(inventory);
+    content.setStateReconciler((candidate, context, transaction) =>
+      roomGates.reconcile(candidate, context, transaction));
     await content.initialize();
     const targets = new TargetResolver();
     const ledger = new LedgerService();
@@ -194,7 +209,6 @@ describe.skipIf(!enabled)("v1.4 operations database integration", { timeout: 30_
       stagingDatabase,
       logger,
     );
-    const inventory = new InventoryService(catalog);
     eventService = new EventService(catalog, ledger, inventory, "Asia/Shanghai");
     calendar = new OperationsCalendarService(
       database,
@@ -528,6 +542,78 @@ describe.skipIf(!enabled)("v1.4 operations database integration", { timeout: 30_
       if (uploadedChecksum) {
         await ContentPackVersion.destroy({ where: { packId, checksum: uploadedChecksum } });
       }
+    }
+  });
+
+  it("所有内容启用入口都拒绝改变活动任务周期，并允许定义在下期生效", async () => {
+    const packId = "v16_gameplay_closure";
+    const snapshot = await content.installationSnapshot(packId);
+    const quest = catalog.quests.find(item => item.id === "logistics_daily_trial")!;
+    const originalTitle = quest.title;
+    const databaseNow = await new DatabaseClock(database.sequelize).now();
+    const window = resolveQuestPeriod(quest.id, quest.schedule!, databaseNow);
+    const rewardItems = [...new Set(quest.rewards.items?.map(item => item.itemId) ?? [])]
+      .map(itemId => catalog.items.find(item => item.id === itemId)!);
+    let period: QuestPeriod | undefined;
+
+    try {
+      const source = JSON.parse(
+        await readFile("content/packs/080-v16-gameplay-closure.json", "utf8"),
+      ) as ContentPackData;
+      const unsafe = structuredClone(source);
+      unsafe.packVersion = "1.6.4";
+      delete unsafe.checksum;
+      const unsafeDaily = unsafe.questExtensions?.find(item =>
+        item.questId === "logistics_daily_trial");
+      expect(unsafeDaily?.schedule).toBeDefined();
+      unsafeDaily!.schedule = { ...unsafeDaily!.schedule!, timezone: "UTC" };
+      const unsafeUpload = await content.upload(unsafe, adminUser.id);
+      // 即使尚无玩家首写周期行，运行态 schedule identity 仍必须拒绝变化，
+      // 避免旧 accept 事务在内容切换后补写旧边界。
+      await expect(content.enable(packId, unsafeUpload.checksum!))
+        .rejects.toThrow(/运行态周期定义不能改变/u);
+      expect(await QuestPeriod.count()).toBe(0);
+      period = await QuestPeriod.create({
+        questId: quest.id,
+        periodKey: window.periodKey,
+        period: window.period,
+        timezone: window.timezone,
+        seasonId: window.seasonId,
+        seed: window.seed,
+        startsAt: window.startsAt,
+        endsAt: window.endsAt,
+        definitionData: serializeQuestDefinitionSnapshot(quest, rewardItems),
+        status: "OPEN",
+        closedAt: null,
+        closedByOperationId: null,
+      });
+      await expect(content.activateVersion(packId, unsafeUpload.checksum!, () => undefined))
+        .rejects.toThrow(/运行态周期定义不能改变/u);
+      await expect(content.restoreInstallation({
+        packId,
+        enabled: true,
+        checksum: unsafeUpload.checksum!,
+        version: unsafe.packVersion!,
+      })).rejects.toThrow(/运行态周期定义不能改变/u);
+      expect(await content.installationSnapshot(packId)).toMatchObject(snapshot);
+      expect(catalog.quests.find(item => item.id === quest.id)?.schedule?.timezone)
+        .toBe("Asia/Shanghai");
+
+      const safe = structuredClone(source);
+      safe.packVersion = "1.6.5";
+      delete safe.checksum;
+      const safeDaily = safe.questExtensions?.find(item =>
+        item.questId === "logistics_daily_trial");
+      expect(safeDaily).toBeDefined();
+      safeDaily!.title = `${originalTitle}（下期文案）`;
+      const safeUpload = await content.upload(safe, adminUser.id);
+      await content.enable(packId, safeUpload.checksum!);
+      expect(catalog.quests.find(item => item.id === quest.id)?.title)
+        .toBe(`${originalTitle}（下期文案）`);
+      expect(parseQuestDefinitionSnapshot(period.definitionData).definition.title)
+        .toBe(originalTitle);
+    } finally {
+      await content.restoreInstallation(snapshot);
     }
   });
 
@@ -1083,6 +1169,17 @@ describe.skipIf(!enabled)("v1.4 operations database integration", { timeout: 30_
     });
     await expect(releases.dryRun(rollout.id, adminUser, "v14-preflight-references"))
       .rejects.toMatchObject({ code: "ROLLOUT_REFERENCES_IN_USE" });
+    preflight.mockResolvedValueOnce({
+      ...baseline,
+      diff: [{
+        section: "questExtensions",
+        added: [],
+        removed: [],
+        changed: ["logistics_daily_trial"],
+      }],
+    });
+    await expect(releases.dryRun(rollout.id, adminUser, "v14-preflight-periodic-quest"))
+      .rejects.toMatchObject({ code: "ROLLOUT_PERIODIC_QUEST_CANARY_UNSAFE" });
     preflight.mockResolvedValueOnce({
       ...baseline,
       diff: [{ section: "items", added: ["new_state"], removed: [], changed: [] }],

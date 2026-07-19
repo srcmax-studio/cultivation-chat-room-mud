@@ -33,7 +33,7 @@
     },
     "items": { "$ref": "#/$defs/definitions" },
     "itemExtensions": { "$ref": "#/$defs/itemExtensions" },
-    "rooms": { "$ref": "#/$defs/definitions" },
+    "rooms": { "$ref": "#/$defs/rooms" },
     "roomExtensions": { "$ref": "#/$defs/roomExtensions" },
     "realms": { "$ref": "#/$defs/definitions" },
     "realmExtensions": { "$ref": "#/$defs/realmExtensions" },
@@ -41,11 +41,13 @@
     "martialArts": { "$ref": "#/$defs/definitions" },
     "enemies": { "$ref": "#/$defs/definitions" },
     "expeditions": { "$ref": "#/$defs/definitions" },
+    "expeditionExtensions": { "$ref": "#/$defs/expeditionExtensions" },
     "companyIndustries": { "$ref": "#/$defs/definitions" },
     "legacyAliases": { "type": "array", "items": { "type": "object" } },
     "breakthroughEvents": { "$ref": "#/$defs/definitions" },
     "glossary": { "$ref": "#/$defs/definitions" },
     "quests": { "$ref": "#/$defs/definitions" },
+    "questExtensions": { "$ref": "#/$defs/questExtensions" },
     "academyCourses": { "$ref": "#/$defs/definitions" },
     "dialogues": { "$ref": "#/$defs/definitions" },
     "lootTables": { "type": "array", "items": { "$ref": "#/$defs/lootTable" } },
@@ -126,9 +128,85 @@
       "items": {
         "type": "object",
         "required": ["roomId"],
-        "properties": { "roomId": { "$ref": "#/$defs/id" } },
-        "additionalProperties": true
+        "properties": {
+          "roomId": { "$ref": "#/$defs/id" },
+          "exits": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/roomExit" }
+          },
+          "npcs": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/roomActor" }
+          },
+          "objects": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/roomActor" }
+          },
+          "entryConditions": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/roomEntryCondition" },
+            "minItems": 1,
+            "maxItems": 8,
+            "uniqueItems": true
+          }
+        },
+        "additionalProperties": false
       }
+    },
+    "rooms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "areaId", "name", "description", "aura", "danger", "exits", "npcs", "objects"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "areaId": { "$ref": "#/$defs/id" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "description": { "type": "string", "minLength": 1, "maxLength": 2000 },
+          "aura": { "type": "number" },
+          "danger": { "type": "number" },
+          "exits": { "type": "array", "items": { "$ref": "#/$defs/roomExit" } },
+          "npcs": { "type": "array", "items": { "$ref": "#/$defs/roomActor" } },
+          "objects": { "type": "array", "items": { "$ref": "#/$defs/roomActor" } },
+          "entryConditions": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/roomEntryCondition" },
+            "maxItems": 8,
+            "uniqueItems": true
+          },
+          "activeTime": { "enum": ["ANY", "DAY", "NIGHT"] }
+        },
+        "additionalProperties": false
+      }
+    },
+    "roomExit": {
+      "type": "object",
+      "required": ["direction", "target"],
+      "properties": {
+        "direction": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "target": { "$ref": "#/$defs/id" }
+      },
+      "additionalProperties": false
+    },
+    "roomActor": {
+      "type": "object",
+      "required": ["id", "name", "description"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "dialogue": { "type": "string", "minLength": 1, "maxLength": 2000 }
+      },
+      "additionalProperties": false
+    },
+    "roomEntryCondition": {
+      "type": "object",
+      "required": ["type", "value"],
+      "properties": {
+        "type": { "enum": ["REALM", "ITEM", "QUEST"] },
+        "value": { "$ref": "#/$defs/id" }
+      },
+      "additionalProperties": false
     },
     "realmExtensions": {
       "type": "array",
@@ -136,6 +214,91 @@
         "type": "object",
         "required": ["realmId", "breakthrough"],
         "properties": { "realmId": { "$ref": "#/$defs/id" }, "breakthrough": {} },
+        "additionalProperties": false
+      }
+    },
+    "questSchedule": {
+      "type": "object",
+      "required": ["period", "timezone"],
+      "properties": {
+        "period": { "enum": ["DAILY", "WEEKLY", "SEASONAL"] },
+        "timezone": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "seasonId": { "$ref": "#/$defs/id" }
+      },
+      "additionalProperties": false
+    },
+    "questExtensions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["questId"],
+        "properties": {
+          "questId": { "$ref": "#/$defs/id" },
+          "title": { "type": "string", "minLength": 1 },
+          "description": { "type": "string", "minLength": 1 },
+          "schedule": { "$ref": "#/$defs/questSchedule" },
+          "stepExtensions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["stepId"],
+              "properties": {
+                "stepId": { "$ref": "#/$defs/id" },
+                "type": { "enum": ["VISIT", "TALK", "PRACTICE", "MEDITATE", "INTERACT", "CRAFT", "COMBAT", "CHOOSE", "EVENT"] },
+                "target": {
+                  "oneOf": [
+                    { "$ref": "#/$defs/id" },
+                    { "type": "null" }
+                  ]
+                },
+                "amount": { "type": "integer", "minimum": 1 },
+                "text": { "type": "string", "minLength": 1 }
+              },
+              "anyOf": [
+                { "required": ["type"] },
+                { "required": ["target"] },
+                { "required": ["amount"] },
+                { "required": ["text"] }
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1
+          }
+        },
+        "anyOf": [
+          { "required": ["title"] },
+          { "required": ["description"] },
+          { "required": ["schedule"] },
+          { "required": ["stepExtensions"] }
+        ],
+        "additionalProperties": false
+      }
+    },
+    "expeditionExtensions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["expeditionId", "stageExtensions"],
+        "properties": {
+          "expeditionId": { "$ref": "#/$defs/id" },
+          "stageExtensions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["stageId", "extractionFailureBps"],
+              "properties": {
+                "stageId": { "$ref": "#/$defs/id" },
+                "extractionFailureBps": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1
+          }
+        },
         "additionalProperties": false
       }
     },

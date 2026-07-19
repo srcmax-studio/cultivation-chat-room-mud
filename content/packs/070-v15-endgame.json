@@ -16,6 +16,12 @@
       "exits": [{ "direction": "up", "target": "heaven_gate_transit" }]
     }
   ],
+  "realmExtensions": [
+    {
+      "realmId": "void_refining",
+      "breakthrough": { "cultivation": "10000000", "mind": 180, "body": 155 }
+    }
+  ],
   "realms": [
     {
       "id": "dao_integration",

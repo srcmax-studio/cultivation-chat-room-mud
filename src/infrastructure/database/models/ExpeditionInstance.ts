@@ -6,6 +6,7 @@ export class ExpeditionInstance extends Model {
   declare characterId: string;
   declare status: ExpeditionStatus;
   declare seed: string;
+  declare definitionData: string | null;
   declare partyData: string;
   declare exploredData: string;
   declare startedAt: Date;
@@ -32,6 +33,11 @@ export class ExpeditionInstance extends Model {
         },
         status: { type: DataTypes.STRING(16), allowNull: false },
         seed: { type: DataTypes.STRING(64), allowNull: false },
+        definitionData: {
+          type: DataTypes.TEXT("long"),
+          allowNull: true,
+          field: "definition_data",
+        },
         partyData: {
           type: DataTypes.TEXT,
           allowNull: false,

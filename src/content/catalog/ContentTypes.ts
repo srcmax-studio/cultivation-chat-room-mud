@@ -97,6 +97,13 @@ export interface RoomActorDefinition {
   dialogue?: string;
 }
 
+export const MAX_ROOM_ENTRY_CONDITIONS = 8;
+
+export interface RoomEntryCondition {
+  type: "REALM" | "ITEM" | "QUEST";
+  value: string;
+}
+
 export interface RoomDefinition {
   id: string;
   areaId: string;
@@ -107,7 +114,7 @@ export interface RoomDefinition {
   exits: RoomExitDefinition[];
   npcs: RoomActorDefinition[];
   objects: RoomActorDefinition[];
-  entryConditions?: RuleCondition[];
+  entryConditions?: RoomEntryCondition[];
   activeTime?: "ANY" | "DAY" | "NIGHT";
 }
 
@@ -275,6 +282,18 @@ export interface QuestRewardDefinition {
   items?: Array<{ itemId: string; quantity: number }>;
 }
 
+export type QuestSchedulePeriod = "DAILY" | "WEEKLY" | "SEASONAL";
+
+/**
+ * 可重复任务的全服周期定义。周期边界按 IANA 时区计算；绑定赛季后，
+ * 任务只会在该赛季处于运行态时开放。
+ */
+export interface QuestScheduleDefinition {
+  period: QuestSchedulePeriod;
+  timezone: string;
+  seasonId?: string;
+}
+
 export interface QuestDefinition {
   id: string;
   title: string;
@@ -290,8 +309,25 @@ export interface QuestDefinition {
     | "WORLD";
   description: string;
   startRoom?: string;
+  schedule?: QuestScheduleDefinition;
   steps: QuestStepDefinition[];
   rewards: QuestRewardDefinition;
+}
+
+export interface QuestStepExtensionDefinition {
+  stepId: string;
+  type?: QuestEventType;
+  target?: string | null;
+  amount?: number;
+  text?: string;
+}
+
+export interface QuestExtensionDefinition {
+  questId: string;
+  title?: string;
+  description?: string;
+  schedule?: QuestScheduleDefinition;
+  stepExtensions?: QuestStepExtensionDefinition[];
 }
 
 export interface AcademyCourseDefinition {
@@ -354,6 +390,7 @@ export interface RoomExtensionDefinition {
   exits?: RoomExitDefinition[];
   npcs?: RoomActorDefinition[];
   objects?: RoomActorDefinition[];
+  entryConditions?: RoomEntryCondition[];
 }
 
 /** 可由 TypeScript 对象或 JSON 文件直接导入的增量内容包。 */
@@ -383,11 +420,13 @@ export interface ContentPackData {
   martialArts?: MartialArtDefinition[];
   enemies?: EnemyDefinition[];
   expeditions?: ExpeditionDefinition[];
+  expeditionExtensions?: ExpeditionExtensionDefinition[];
   companyIndustries?: CompanyIndustryDefinition[];
   legacyAliases?: LegacyAliasDefinition[];
   breakthroughEvents?: BreakthroughEventDefinition[];
   glossary?: GlossaryDefinition[];
   quests?: QuestDefinition[];
+  questExtensions?: QuestExtensionDefinition[];
   academyCourses?: AcademyCourseDefinition[];
   dialogues?: DialogueDefinition[];
   lootTables?: LootTableDefinition[];
@@ -464,10 +503,23 @@ export interface ExpeditionStageDefinition {
   id: string;
   name: string;
   unlockMinute: number;
-  danger: number;
+  /** @deprecated v1.5 及更早内容使用的含混危险值；v1.6 起使用 extractionFailureBps。 */
+  danger?: number;
+  /** 当前阶段撤离失败概率（基点），范围 0..10000。 */
+  extractionFailureBps?: number;
   enemyId?: string;
   rewards: Array<{ itemId: string; quantity: number; chance: number }>;
   description: string;
+}
+
+export interface ExpeditionStageExtensionDefinition {
+  stageId: string;
+  extractionFailureBps: number;
+}
+
+export interface ExpeditionExtensionDefinition {
+  expeditionId: string;
+  stageExtensions: ExpeditionStageExtensionDefinition[];
 }
 
 export interface ExpeditionDefinition {

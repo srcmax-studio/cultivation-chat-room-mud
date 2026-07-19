@@ -11,6 +11,8 @@ const ANSI = {
   scene: "\u001b[33m",
 };
 
+const UNSAFE_TERMINAL_CHARACTERS = /\p{Cc}+/gu;
+
 export class TelnetConnection implements ClientConnection {
   readonly id = randomUUID();
   readonly channel = "telnet" as const;
@@ -35,9 +37,9 @@ export class TelnetConnection implements ClientConnection {
 
   sendResult(result: CommandResult): void {
     const lines = [
-      ...(result.title ? [`【${result.title}】`] : []),
-      ...result.lines,
-      ...(result.prompt ? [result.prompt] : []),
+      ...(result.title ? [`【${this.sanitizeField(result.title)}】`] : []),
+      ...result.lines.map(line => this.sanitizeField(line)),
+      ...(result.prompt ? [this.sanitizeField(result.prompt)] : []),
     ];
     const text = `${lines.join("\r\n")}\r\n`;
     const color = ANSI[result.type];
@@ -61,7 +63,14 @@ export class TelnetConnection implements ClientConnection {
   }
 
   private normalize(message: string): string {
-    return `${message.replace(/\r?\n/gu, "\r\n")}\r\n`;
+    const lines = message
+      .split(/\r\n|\r|\n/gu)
+      .map(line => this.sanitizeField(line));
+    return `${lines.join("\r\n")}\r\n`;
+  }
+
+  private sanitizeField(value: string): string {
+    return value.replace(UNSAFE_TERMINAL_CHARACTERS, "\ufffd");
   }
 
   private write(payload: string): void {

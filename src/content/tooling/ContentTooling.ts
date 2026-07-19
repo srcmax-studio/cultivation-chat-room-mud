@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { ContentLoader } from "../catalog/ContentLoader.js";
+import { normalizeLegacyRoomEntryConditions } from "../catalog/LegacyContentNormalizer.js";
 import {
   contentPackChecksum,
   ContentPackResolver,
@@ -21,11 +22,13 @@ export const CONTENT_DEFINITION_SECTIONS = [
   "martialArts",
   "enemies",
   "expeditions",
+  "expeditionExtensions",
   "companyIndustries",
   "legacyAliases",
   "breakthroughEvents",
   "glossary",
   "quests",
+  "questExtensions",
   "academyCourses",
   "dialogues",
   "lootTables",
@@ -86,11 +89,36 @@ function entries(pack: ContentPackData, section: DefinitionSection): unknown[] {
 function definitionId(value: unknown, index: number): string {
   if (value && typeof value === "object") {
     const record = value as Record<string, unknown>;
-    for (const key of ["id", "itemId", "roomId", "realmId"]) {
+    for (const key of [
+      "id",
+      "itemId",
+      "roomId",
+      "realmId",
+      "questId",
+      "expeditionId",
+      "professionId",
+    ]) {
       if (typeof record[key] === "string") return record[key];
     }
   }
   return `#${index}`;
+}
+
+function indexedEntries(
+  pack: ContentPackData,
+  section: DefinitionSection,
+): Map<string, unknown> {
+  const grouped = new Map<string, unknown[]>();
+  for (const [index, value] of entries(pack, section).entries()) {
+    const id = definitionId(value, index);
+    const values = grouped.get(id) ?? [];
+    values.push(value);
+    grouped.set(id, values);
+  }
+  return new Map([...grouped].map(([id, values]) => [
+    id,
+    values.length === 1 ? values[0] : values,
+  ]));
 }
 
 function canonical(value: unknown): string {
@@ -113,7 +141,7 @@ export class ContentTooling {
       schemaVersion: 2,
       packId,
       packVersion: "0.1.0",
-      gameVersion: ">=1.5.0 <2.0.0",
+      gameVersion: ">=1.6.0 <2.0.0",
       name: "新内容包",
       description: "请描述内容包提供的玩法和兼容边界。",
       dependencies: [],
@@ -123,11 +151,22 @@ export class ContentTooling {
     };
   }
 
-  inspect(raw: unknown): PackInspection {
+  inspect(
+    raw: unknown,
+    base?: GameContentData,
+    installed: readonly ContentPackData[] = [],
+  ): PackInspection {
     const pack = this.loader.validatePack(raw);
+    const normalization = normalizeLegacyRoomEntryConditions(
+      base,
+      [...installed.filter(candidate => candidate.packId !== pack.packId), pack],
+    );
+    const normalizedPack = normalization.packs.find(
+      candidate => candidate.packId === pack.packId,
+    )!;
     const definitions = Object.fromEntries(
       CONTENT_DEFINITION_SECTIONS
-        .map(section => [section, entries(pack, section).length] as const)
+        .map(section => [section, entries(normalizedPack, section).length] as const)
         .filter(([, count]) => count > 0),
     );
     return {
@@ -137,7 +176,18 @@ export class ContentTooling {
       gameVersion: pack.gameVersion ?? "*",
       checksum: `sha256:${contentPackChecksum(pack)}`,
       definitions,
-      diagnostics: this.loader.packDiagnostics(pack),
+      diagnostics: [
+        ...this.loader.packDiagnostics(pack),
+        ...normalization.conversions
+          .filter(conversion => conversion.packId === pack.packId)
+          .map(conversion => ({
+            severity: "warning" as const,
+            code: "LEGACY_ROOM_ENTRY_CONDITION",
+            packId: conversion.packId,
+            path: `room:${conversion.roomId}:entryConditions`,
+            message: `旧房间准入值 ${conversion.originalValue} 将归一化为 ${conversion.normalizedValue}。`,
+          })),
+      ],
     };
   }
 
@@ -167,16 +217,29 @@ export class ContentTooling {
     };
   }
 
-  diff(leftRaw: unknown, rightRaw: unknown): PackDiff[] {
-    const left = this.loader.validatePack(leftRaw);
-    const right = this.loader.validatePack(rightRaw);
+  diff(
+    leftRaw: unknown,
+    rightRaw: unknown,
+    base?: GameContentData,
+    installed: readonly ContentPackData[] = [],
+  ): PackDiff[] {
+    const leftSource = this.loader.validatePack(leftRaw);
+    const rightSource = this.loader.validatePack(rightRaw);
+    const context = installed.filter(candidate =>
+      candidate.packId !== leftSource.packId &&
+      candidate.packId !== rightSource.packId,
+    );
+    const left = normalizeLegacyRoomEntryConditions(
+      base,
+      [...context, leftSource],
+    ).packs.find(candidate => candidate.packId === leftSource.packId)!;
+    const right = normalizeLegacyRoomEntryConditions(
+      base,
+      [...context, rightSource],
+    ).packs.find(candidate => candidate.packId === rightSource.packId)!;
     return CONTENT_DEFINITION_SECTIONS.flatMap(section => {
-      const leftEntries = new Map(
-        entries(left, section).map((value, index) => [definitionId(value, index), value]),
-      );
-      const rightEntries = new Map(
-        entries(right, section).map((value, index) => [definitionId(value, index), value]),
-      );
+      const leftEntries = indexedEntries(left, section);
+      const rightEntries = indexedEntries(right, section);
       const added = [...rightEntries.keys()].filter(id => !leftEntries.has(id)).sort();
       const removed = [...leftEntries.keys()].filter(id => !rightEntries.has(id)).sort();
       const changed = [...rightEntries.keys()]
@@ -211,7 +274,7 @@ export class ContentTooling {
       "productionOrders",
     ] as const;
     return {
-      pack: this.inspect(candidate),
+      pack: this.inspect(candidate, base, installed),
       impact: Object.fromEntries(sections.map(section => [section, {
         before: before[section].length,
         after: after[section].length,
@@ -245,16 +308,24 @@ export class ContentTooling {
     }
   }
 
-  upgrade(raw: unknown): ContentPackData {
+  upgrade(
+    raw: unknown,
+    base?: GameContentData,
+    installed: readonly ContentPackData[] = [],
+  ): ContentPackData {
     const pack = this.loader.validatePack(raw);
     if (pack.schemaVersion === 2) return structuredClone(pack);
-    const upgraded = structuredClone(pack);
+    const normalized = normalizeLegacyRoomEntryConditions(
+      base,
+      [...installed.filter(candidate => candidate.packId !== pack.packId), pack],
+    ).packs.find(candidate => candidate.packId === pack.packId)!;
+    const upgraded = structuredClone(normalized);
     upgraded.$schema = "../schema/content-pack-v2.schema.json";
     upgraded.schemaVersion = 2;
     upgraded.packVersion ??= "1.0.0";
     upgraded.gameVersion ??= ">=1.0.0 <2.0.0";
     delete upgraded.checksum;
-    return upgraded;
+    return this.loader.validatePack(upgraded);
   }
 
   deterministicSeed(seed: string, samples = 8): number[] {

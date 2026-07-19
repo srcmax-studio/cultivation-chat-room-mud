@@ -25,6 +25,31 @@ function commandKey(command: string): string {
   return command.trim().split(/\s/u)[0]?.toLocaleLowerCase("en-US") ?? "";
 }
 
+export function resultCacheKeys(
+  command: string,
+  result: CommandResultPayload,
+): string[] {
+  const keys = new Set([commandKey(command)]);
+  if (result.view) keys.add(result.view);
+  if (result.view === "scene") keys.add("look");
+  if (result.view === "character") keys.add("status");
+  return [...keys].filter(Boolean);
+}
+
+const QUEST_MUTATION_COMMANDS = new Set([
+  "accept", "ac", "接取", "接任务",
+  "abandon", "ab", "放弃任务", "弃任务",
+  "submit", "su", "提交任务", "交任务",
+]);
+
+export function questRefreshCommand(
+  command: string | undefined,
+  result: CommandResultPayload,
+): "quests" | null {
+  if (!command || result.type === "error") return null;
+  return QUEST_MUTATION_COMMANDS.has(commandKey(command)) ? "quests" : null;
+}
+
 function requestId(): string {
   return globalThis.crypto?.randomUUID?.() ?? `web:${Date.now()}:${Math.random().toString(36).slice(2)}`;
 }
@@ -149,7 +174,7 @@ export function useGameSocket(): GameSocketState {
       ws.send(JSON.stringify({
         type: "hello",
         protocolVersion: ACCESS_PROTOCOL_VERSION,
-        client: "player-web/1.5.0",
+        client: "player-web/1.6.0",
       }));
     });
     ws.addEventListener("message", event => {
@@ -285,14 +310,16 @@ export function useGameSocket(): GameSocketState {
         const id = message.protocolVersion === 2 ? message.requestId : undefined;
         const command = settlePending(id);
         if (command) {
-          const key = commandKey(command);
           setLatest(current => {
             const next = new Map(current);
-            next.set(key, message.result);
-            if (message.result.view === "scene") next.set("look", message.result);
+            for (const key of resultCacheKeys(command, message.result)) {
+              next.set(key, message.result);
+            }
             return next;
           });
         }
+        const refreshCommand = questRefreshCommand(command, message.result);
+        if (refreshCommand) transmitCommand(ws, refreshCommand);
         append({
           kind: "result",
           channel: "system",
@@ -320,7 +347,7 @@ export function useGameSocket(): GameSocketState {
       if (socket.current !== ws) return;
       append({ kind: "error", channel: "system", text: "连接发生错误，正在准备重试。" });
     });
-  }, [append, bootstrap, settlePending]);
+  }, [append, bootstrap, settlePending, transmitCommand]);
 
   useEffect(() => {
     connect();
@@ -338,6 +365,15 @@ export function useGameSocket(): GameSocketState {
     const current = socket.current;
     return current ? transmitCommand(current, command) : null;
   }, [transmitCommand]);
+
+  useEffect(() => {
+    if (!authenticated) return;
+    const refreshVisibleQuests = () => {
+      if (document.visibilityState === "visible") send("quests");
+    };
+    document.addEventListener("visibilitychange", refreshVisibleQuests);
+    return () => document.removeEventListener("visibilitychange", refreshVisibleQuests);
+  }, [authenticated, send]);
 
   const authenticate = useCallback((
     mode: "login" | "register",

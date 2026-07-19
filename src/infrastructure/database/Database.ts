@@ -22,6 +22,8 @@ export class Database {
       dialectOptions: {
         // 货币与修为使用 DECIMAL(65, 0)，必须以字符串读取以避免 IEEE-754 精度损失。
         bigNumberStrings: true,
+        // MariaDB 驱动默认仅等待约 1 秒；在容器冷启动或高负载时容易产生瞬时误判。
+        connectTimeout: config.database.connectTimeoutMs ?? 5_000,
       },
       logging: config.database.logging
         ? message => logger.info('数据库查询。', { sql: message })

@@ -1,6 +1,6 @@
 # 玩家网页
 
-`@cultivation-mud/player-web` 是 v1.5.0 的响应式 PWA 客户端，使用 Access Protocol v2 连接正式 WebSocket Gateway，并与 v1 服务端消息保持可读回退。
+`@cultivation-mud/player-web` 是 v1.6.0 的响应式 PWA 客户端，使用 Access Protocol v2 连接正式 WebSocket Gateway，并与 v1 服务端消息保持可读回退。
 
 ## 功能
 
