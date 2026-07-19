@@ -1,0 +1,407 @@
+{
+  "schemaVersion": 1,
+  "product": "cultivation-chat-room-mud",
+  "version": "1.6.0",
+  "gitSha": "a6f16ce89068e80a6a5c108cd252c0f83e18e874",
+  "verification": {
+    "startedAt": "2026-07-19T04:03:00.000Z",
+    "completedAt": "2026-07-19T04:29:24.486Z",
+    "durationSeconds": 1584,
+    "results": {
+      "localVerification": {
+        "status": "passed",
+        "command": "LOCAL_TEST_DB_CONTAINER=cultivation-mud-v16-release2-20260719 LOCAL_TEST_DB_PORT=36308 LOCAL_TEST_WS_PORT=36313 LOCAL_TEST_OPS_PORT=36314 LOCAL_TEST_TELNET_PORT=36315 LOCAL_TEST_API_PORT=36316 LOCAL_TEST_STAGING_DB_NAME=cultivation_chat_room_v16_release2_stage npm run verify:local",
+        "details": {
+          "node": "22.23.1",
+          "cleanInstall": true,
+          "fullPipelineExitCode": 0,
+          "verifiedCodeSha": "e65efbf5eedb6bf587d00d3127da30457b6ade94",
+          "releaseDocumentationSha": "a6f16ce89068e80a6a5c108cd252c0f83e18e874"
+        }
+      },
+      "install": {
+        "status": "passed",
+        "command": "npm ci"
+      },
+      "build": {
+        "status": "passed",
+        "command": "npm run build",
+        "details": {
+          "server": true,
+          "adminWeb": true,
+          "discordBot": true,
+          "playerWeb": true
+        }
+      },
+      "typecheck": {
+        "status": "passed",
+        "command": "npm run check"
+      },
+      "lint": {
+        "status": "passed",
+        "command": "npm run lint"
+      },
+      "contentValidation": {
+        "status": "passed",
+        "command": "npm run content:validate",
+        "details": {
+          "packs": 8,
+          "definitions": 553,
+          "locations": 80,
+          "items": 150,
+          "techniques": 50,
+          "martialArts": 30,
+          "quests": 45,
+          "courses": 7,
+          "realms": 12,
+          "breakthroughEvents": 11,
+          "expeditions": 6,
+          "teamRaids": 3,
+          "worldBosses": 4,
+          "professions": 7,
+          "caves": 1,
+          "seasons": 2
+        }
+      },
+      "serverTests": {
+        "status": "passed",
+        "command": "npm run test:coverage",
+        "details": {
+          "testFiles": 42,
+          "tests": 235,
+          "realMariaDb": true
+        }
+      },
+      "realMariaDbIntegration": {
+        "status": "passed",
+        "command": "TEST_DB_* npm run test:coverage",
+        "details": {
+          "testFiles": 2,
+          "tests": 74,
+          "questPeriods": true,
+          "groupTaskClaims": true,
+          "seasonOperations": true
+        }
+      },
+      "workspaceTests": {
+        "status": "passed",
+        "command": "npm run test --workspaces --if-present",
+        "details": {
+          "adminWeb": 5,
+          "discordBot": 19,
+          "playerWeb": 10
+        }
+      },
+      "webSocketE2e": {
+        "status": "passed",
+        "command": "npm run test:e2e:websocket",
+        "details": {
+          "steps": 143
+        }
+      },
+      "protocolV2E2e": {
+        "status": "passed",
+        "command": "npm run test:e2e:protocol-v2",
+        "details": {
+          "steps": 7
+        }
+      },
+      "telnetE2e": {
+        "status": "passed",
+        "command": "npm run test:e2e:telnet",
+        "details": {
+          "steps": 25,
+          "registrationTimeoutMs": 15000
+        }
+      },
+      "accessContracts": {
+        "status": "passed",
+        "command": "npm run test:e2e:contracts",
+        "details": {
+          "steps": 47,
+          "webSocket": true,
+          "telnet": true,
+          "discord": true
+        }
+      },
+      "adminApiE2e": {
+        "status": "passed",
+        "command": "npm run test:e2e:admin",
+        "details": {
+          "steps": 23
+        }
+      },
+      "browserE2e": {
+        "status": "passed",
+        "command": "npm run test:e2e:browser",
+        "details": {
+          "desktop": true,
+          "mobile": true,
+          "player": true,
+          "admin": true,
+          "expectedWebSocketUrl": "ws://127.0.0.1:36313/game",
+          "playerOrigin": "http://127.0.0.1:4173",
+          "originPreflight": true,
+          "independentFailureDiagnosticsProbe": {
+            "status": "passed",
+            "partOfFinalPipeline": false,
+            "artifactDirectory": "/tmp/cultivation-mud-browser-diagnostics"
+          }
+        }
+      },
+      "slowConsumer": {
+        "status": "passed",
+        "command": "npm run test:slow-consumer",
+        "details": {
+          "closeCode": 1013,
+          "closeReason": "slow_consumer"
+        }
+      },
+      "databaseFaultRecovery": {
+        "status": "passed",
+        "command": "npm run test:fault",
+        "details": {
+          "readinessFailedDuringInterruption": true,
+          "recovered": true
+        }
+      },
+      "backupRestore": {
+        "status": "passed",
+        "command": "npm run backup:drill",
+        "details": {
+          "migrations": 17,
+          "imbalance": 0,
+          "negativeWallets": 0,
+          "orphanEntries": 0,
+          "activeStates": 0
+        }
+      },
+      "socketLifecycleRegression": {
+        "status": "passed",
+        "command": "npm run test:coverage:global",
+        "details": {
+          "rawReset": true,
+          "malformedUpgrade": true,
+          "admissionReleased": true,
+          "invalidRequestTargetReturns400": true
+        }
+      },
+      "dependencyAudit": {
+        "status": "passed",
+        "command": "npm audit --registry=https://registry.npmjs.org --audit-level=high",
+        "details": {
+          "vulnerabilities": 0,
+          "high": 0,
+          "critical": 0
+        }
+      },
+      "dockerImages": {
+        "status": "passed",
+        "command": "docker build --target <server|player-web|admin-web|discord-bot>",
+        "details": {
+          "server": {
+            "id": "sha256:a19d54d40caba25e15189ae252e01a0c3f0491af543186b853fc4e051157ba3e",
+            "user": "node",
+            "migrationCli": true
+          },
+          "playerWeb": {
+            "id": "sha256:6af064c2809eeeec55aca35899666cf49d8c3fcca6c123b2d8f4364738375d11",
+            "user": "101"
+          },
+          "adminWeb": {
+            "id": "sha256:a4e44c502b9ecdba25f06eca1a34d4903d352801ed29f21359f69db25afc57f3",
+            "user": "101"
+          },
+          "discordBot": {
+            "id": "sha256:112f508a5702c1ebf40403defb041e4648e9fb485479f15688fd2a82f0009216",
+            "user": "node"
+          },
+          "builtFromGitSha": "e65efbf5eedb6bf587d00d3127da30457b6ade94"
+        }
+      },
+      "processRestart": {
+        "status": "not_run",
+        "command": "npm run test:restart",
+        "reason": "The final verification covered database fault recovery and backup restore but did not run the separate process restart scenario."
+      }
+    }
+  },
+  "database": {
+    "migrationCount": 17,
+    "migrations": [
+      "001-create-reborn-core",
+      "002-create-m2-gameplay",
+      "003-create-m3-social",
+      "004-create-m4-mvp",
+      "005-create-equipment-and-martial-arts",
+      "006-create-expedition-participants",
+      "007-create-v1-platform",
+      "008-create-v1-integration-audit",
+      "009-create-caves",
+      "010-create-player-sessions",
+      "011-create-v12-professions",
+      "012-create-v13-multiplayer",
+      "013-create-v14-operations",
+      "014-create-v15-seasons",
+      "015-add-expedition-definition-snapshots",
+      "016-create-quest-periods",
+      "017-create-group-task-claims"
+    ],
+    "compatibility": {
+      "emptyDatabase": "001-to-017 passed",
+      "v1Database": "not_run in the final verification window",
+      "repeatRun": "passed in QA main and staging drills",
+      "v1_6_0": {
+        "qaMainAndStaging": "upgraded to 017",
+        "groupTaskClaimMigration": "repeat-safe"
+      },
+      "ledgerImbalance": 0,
+      "negativeWallets": 0,
+      "orphanEntries": 0
+    }
+  },
+  "content": {
+    "files": {
+      "game-content.json": "sha256:ddadde44fc85d196339c5fce6b27e9fd5f9f1622ff27a9d8c0d5f7acc70a2d94",
+      "010-changning-north.json": "sha256:e5ed7ea89904ee55db623f0cb5d29104733856f1376a79cd6e64d821bca4ffa9",
+      "020-m4-mvp.json": "sha256:d3b98095837970a87ea2254cf95d51673d5b6961865eb3c98f58b2fffcd0beac",
+      "030-s3-s9-foundation.json": "sha256:4ab6961e4336737dcc8c448bd50e73ee0998ac949bc844e98b5e8623b4296a13",
+      "040-v1-systems.json": "sha256:9c0d8d894d42758bd21b9063eeacec7590bff47c8ee485baae18311b8cb22bc4",
+      "050-v12-four-arts.json": "sha256:c6521a465be390f7106bb832ddb52850fdc25c2d5607b99ae9185ffd8f918fca",
+      "060-v13-multiplayer-world.json": "sha256:f8abddec893aa035a656045585b141e16fc3649fabba435fbfeab66670e5e155",
+      "070-v15-endgame.json": "sha256:4d7dfab8db3db4a3d35578c016c8b8d1bf10cad06dec8e6f355ee540d5f73f4c",
+      "080-v16-gameplay-closure.json": "sha256:bd458020b9678a7d7b24c4d9d73fa9a6a484d7546d1d23e75db8eeeaaa671c11"
+    }
+  },
+  "coverage": {
+    "core": {
+      "total": {
+        "lines": {
+          "total": 5365,
+          "covered": 4920,
+          "skipped": 0,
+          "pct": 91.7
+        },
+        "statements": {
+          "total": 5928,
+          "covered": 5302,
+          "skipped": 0,
+          "pct": 89.43
+        },
+        "functions": {
+          "total": 1005,
+          "covered": 951,
+          "skipped": 0,
+          "pct": 94.62
+        },
+        "branches": {
+          "total": 4273,
+          "covered": 3441,
+          "skipped": 0,
+          "pct": 80.52
+        },
+        "branchesTrue": {
+          "total": 0,
+          "covered": 0,
+          "skipped": 0,
+          "pct": 100
+        }
+      }
+    },
+    "global": {
+      "total": {
+        "lines": {
+          "total": 9884,
+          "covered": 8595,
+          "skipped": 0,
+          "pct": 86.95
+        },
+        "statements": {
+          "total": 10836,
+          "covered": 9261,
+          "skipped": 0,
+          "pct": 85.46
+        },
+        "functions": {
+          "total": 1943,
+          "covered": 1737,
+          "skipped": 0,
+          "pct": 89.39
+        },
+        "branches": {
+          "total": 8341,
+          "covered": 6508,
+          "skipped": 0,
+          "pct": 78.02
+        },
+        "branchesTrue": {
+          "total": 0,
+          "covered": 0,
+          "skipped": 0,
+          "pct": 100
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "status": "passed",
+    "high": 0,
+    "critical": 0,
+    "total": 0
+  },
+  "image": {
+    "digest": "sha256:a19d54d40caba25e15189ae252e01a0c3f0491af543186b853fc4e051157ba3e",
+    "status": "built"
+  },
+  "stability": {
+    "short": {
+      "status": "passed",
+      "command": "SOAK_DURATION_SECONDS=10 SOAK_CLIENTS=5 SOAK_TICK_MS=500 SOAK_COMMAND_INTERVAL_MS=1000 npm run test:soak",
+      "requestedDurationSeconds": 10,
+      "actualDurationSeconds": 10.323,
+      "clients": 5,
+      "commands": 50,
+      "messages": 170,
+      "reconnects": 0,
+      "readinessFailures": 0,
+      "errors": 0,
+      "memoryStart": 184107008,
+      "memoryEnd": 89325568,
+      "memoryDelta": -94781440
+    },
+    "long72Hour": {
+      "status": "not_run",
+      "command": "SOAK_DURATION_SECONDS=259200 npm run test:soak",
+      "reason": "A full 72-hour deployment run was not completed; the 10-second proportional run cannot replace it."
+    }
+  },
+  "load": {
+    "status": "passed",
+    "command": "LOAD_CONNECTIONS=500 npm run test:load",
+    "connections": 500,
+    "elapsedMs": 1206,
+    "connectP50Ms": 59,
+    "connectP95Ms": 76,
+    "connectMaxMs": 81
+  },
+  "recovery": {
+    "status": "passed",
+    "databaseInterruption": {
+      "status": "passed",
+      "readinessFailedDuringInterruption": true,
+      "recovered": true
+    },
+    "backupRestore": {
+      "status": "passed",
+      "migrations": 17,
+      "imbalance": 0,
+      "negativeWallets": 0,
+      "orphanEntries": 0,
+      "activeStates": 0
+    },
+    "processRestart": {
+      "status": "not_run",
+      "reason": "Not run in this final verification window."
+    }
+  }
+}
