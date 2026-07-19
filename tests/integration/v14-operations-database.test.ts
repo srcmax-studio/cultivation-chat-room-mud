@@ -183,6 +183,7 @@ describe.skipIf(!enabled)("v1.4 operations database integration", { timeout: 30_
       username: config.database.username,
       password: config.database.password,
       logging: false,
+      dialectOptions: { connectTimeout: config.database.connectTimeoutMs ?? 5_000 },
     });
     await staging.authenticate();
     await new MigrationRunner(staging, logger).up();

@@ -33,6 +33,7 @@ const database = await mariadb.createConnection({
   user: process.env.DB_USER ?? "cultivation",
   password: process.env.DB_PASSWORD ?? "cultivation",
   database: process.env.DB_NAME ?? "cultivation_chat_room",
+  connectTimeout: Number(process.env.DB_CONNECT_TIMEOUT_MS ?? 5_000),
 });
 
 try {

@@ -4,7 +4,8 @@ import { loadConfig } from "../../src/bootstrap/config.js";
 
 const keys = [
   "NODE_ENV", "DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD",
-  "DB_LOGGING", "DB_CONNECT_ATTEMPTS", "DB_CONNECT_RETRY_MS", "GAME_TIME_ZONE",
+  "DB_LOGGING", "DB_CONNECT_ATTEMPTS", "DB_CONNECT_RETRY_MS", "DB_CONNECT_TIMEOUT_MS",
+  "GAME_TIME_ZONE",
       "CONTENT_DIR", "WS_HOST", "WS_PORT", "WS_PATH", "WS_ALLOWED_ORIGINS",
       "WS_REQUIRE_ORIGIN",
   "WS_TRUSTED_PROXIES",
@@ -41,6 +42,7 @@ describe("loadConfig", () => {
     const config = loadConfig();
     expect(config.environment).toBe("development");
     expect(config.contentDirectory).toBe(resolve("content"));
+    expect(config.database.connectTimeoutMs).toBe(5_000);
     expect(config.websocket).toMatchObject({ host: "127.0.0.1", port: 3001, path: "/game" });
     expect(config.telnet).toMatchObject({ enabled: true, host: "127.0.0.1", ansi: false });
     expect(config.api.enabled).toBe(true);
@@ -50,6 +52,7 @@ describe("loadConfig", () => {
     Object.assign(process.env, {
       NODE_ENV: "test", DB_HOST: "db", DB_PORT: "3307", DB_NAME: "mud", DB_USER: "runner",
       DB_PASSWORD: "secret", DB_LOGGING: "true", DB_CONNECT_ATTEMPTS: "4", DB_CONNECT_RETRY_MS: "100",
+      DB_CONNECT_TIMEOUT_MS: "4500",
       GAME_TIME_ZONE: "UTC", CONTENT_DIR: "fixtures/content", WS_HOST: "0.0.0.0", WS_PORT: "4101",
       WS_PATH: "/socket", WS_ALLOWED_ORIGINS: "https://one.example, https://two.example",
       WS_TRUSTED_PROXIES: "10.0.0.1, 172.16.0.0/12",
@@ -61,7 +64,13 @@ describe("loadConfig", () => {
       OPERATIONS_SCHEDULER_INTERVAL_MS: "2500",
     });
     const config = loadConfig();
-    expect(config.database).toMatchObject({ host: "db", port: 3307, logging: true, connectAttempts: 4 });
+    expect(config.database).toMatchObject({
+      host: "db",
+      port: 3307,
+      logging: true,
+      connectAttempts: 4,
+      connectTimeoutMs: 4_500,
+    });
     expect(config.websocket.allowedOrigins).toEqual(["https://one.example", "https://two.example"]);
     expect(config.websocket.trustedProxies).toEqual(["10.0.0.1", "172.16.0.0/12"]);
     expect(config.telnet).toMatchObject({ enabled: false, ansi: true });
@@ -85,6 +94,7 @@ describe("loadConfig", () => {
     ["DB_PORT", "0", /DB_PORT/u],
     ["DB_PORT", "3.5", /DB_PORT/u],
     ["DB_CONNECT_RETRY_MS", "99", /DB_CONNECT_RETRY_MS/u],
+    ["DB_CONNECT_TIMEOUT_MS", "99", /DB_CONNECT_TIMEOUT_MS/u],
     ["TELNET_ENABLED", "yes", /TELNET_ENABLED/u],
     ["GAME_TIME_ZONE", "Mars/Olympus", /GAME_TIME_ZONE/u],
     ["WS_PATH", "game", /WS_PATH/u],
