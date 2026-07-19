@@ -92,9 +92,11 @@ export class ApiGateway implements AccessGateway {
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const requestId = this.requestId(request);
     const startedAt = Date.now();
-    const url = new URL(request.url ?? "/", "http://localhost");
+    let path = request.url ?? "/";
     try {
       this.securityHeaders(request, response);
+      const url = this.requestUrl(request.url);
+      path = url.pathname;
       if (request.method === "OPTIONS") {
         response.writeHead(204);
         response.end();
@@ -146,7 +148,7 @@ export class ApiGateway implements AccessGateway {
           : "INTERNAL_ERROR";
       const status = this.status(code);
       if (!(error instanceof CommandError) && !(error instanceof ContentValidationError)) {
-        this.logger.error("API 请求失败。", error, { requestId, path: url.pathname });
+        this.logger.error("API 请求失败。", error, { requestId, path });
       }
       this.json(response, status, {
         error: code,
@@ -159,7 +161,7 @@ export class ApiGateway implements AccessGateway {
       this.logger.info("API 请求完成。", {
         requestId,
         method: request.method ?? "UNKNOWN",
-        path: url.pathname,
+        path,
         durationMs: Date.now() - startedAt,
       });
     }
@@ -807,6 +809,14 @@ export class ApiGateway implements AccessGateway {
     return typeof supplied === "string" && /^[A-Za-z0-9:_-]{8,64}$/u.test(supplied)
       ? supplied
       : randomUUID();
+  }
+
+  private requestUrl(target: string | undefined): URL {
+    try {
+      return new URL(target ?? "/", "http://localhost");
+    } catch {
+      throw new CommandError("请求目标格式无效。", "INVALID_REQUEST_TARGET");
+    }
   }
 
   private status(code: string): number {

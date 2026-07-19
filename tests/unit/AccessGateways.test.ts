@@ -163,6 +163,30 @@ async function malformedWebSocketUpgrade(port: number): Promise<string> {
   return response;
 }
 
+async function invalidRequestTarget(port: number, upgrade: boolean): Promise<string> {
+  const socket = createConnection({ host: "127.0.0.1", port });
+  let response = "";
+  socket.setEncoding("utf8");
+  socket.on("data", chunk => { response += String(chunk); });
+  socket.on("error", () => undefined);
+  await once(socket, "connect");
+  const closed = once(socket, "close");
+  socket.write([
+    "GET http://[ HTTP/1.1",
+    `Host: 127.0.0.1:${port}`,
+    `Connection: ${upgrade ? "Upgrade" : "close"}`,
+    ...(upgrade ? [
+      "Upgrade: websocket",
+      "Sec-WebSocket-Version: 13",
+      "Sec-WebSocket-Key: dW5pdC10ZXN0LWtleQ==",
+    ] : []),
+    "",
+    "",
+  ].join("\r\n"));
+  await closed;
+  return response;
+}
+
 async function resetTcpConnection(port: number): Promise<void> {
   const socket = createConnection({ host: "127.0.0.1", port });
   socket.on("error", () => undefined);
@@ -312,6 +336,9 @@ describe("WebSocketGateway", () => {
     const address = websocketAddress(gateway);
     let client: Awaited<ReturnType<typeof openWebSocket>> | undefined;
     try {
+      const port = Number(new URL(address.http).port);
+      expect(await invalidRequestTarget(port, false)).toContain("400 Bad Request");
+      expect(await invalidRequestTarget(port, true)).toContain("400 Bad Request");
       const response = await malformedWebSocketUpgrade(Number(new URL(address.http).port));
       expect(response).toContain("400 Bad Request");
       expect(gateway.connectionCount()).toBe(0);

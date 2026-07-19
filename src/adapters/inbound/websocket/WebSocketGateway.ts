@@ -14,6 +14,14 @@ import {
   WebSocketProtocolError,
 } from "./WebSocketProtocol.js";
 
+function requestPath(target: string | undefined): string | undefined {
+  try {
+    return new URL(target ?? "/", "http://localhost").pathname;
+  } catch {
+    return undefined;
+  }
+}
+
 export class WebSocketGateway implements AccessGateway {
   readonly name = "websocket";
   private server: Server | undefined;
@@ -49,8 +57,9 @@ export class WebSocketGateway implements AccessGateway {
       perMessageDeflate: false,
     });
     const server = createServer((request, response) => {
-      const path = new URL(request.url ?? "/", "http://localhost").pathname;
-      response.writeHead(path === this.config.path ? 426 : 404, {
+      const path = requestPath(request.url);
+      const status = path === undefined ? 400 : path === this.config.path ? 426 : 404;
+      response.writeHead(status, {
         "content-type": "application/json; charset=utf-8",
         "cache-control": "no-store",
         "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
@@ -60,7 +69,9 @@ export class WebSocketGateway implements AccessGateway {
       });
       response.end(
         JSON.stringify(
-          path === this.config.path
+          path === undefined
+            ? { error: "invalid_request_target" }
+            : path === this.config.path
             ? { error: "websocket_upgrade_required" }
             : { error: "not_found" },
         ),
@@ -71,7 +82,11 @@ export class WebSocketGateway implements AccessGateway {
         this.rejectUpgrade(socket, 503, "Service Unavailable");
         return;
       }
-      const path = new URL(request.url ?? "/", "http://localhost").pathname;
+      const path = requestPath(request.url);
+      if (path === undefined) {
+        this.rejectUpgrade(socket, 400, "Bad Request");
+        return;
+      }
       if (path !== this.config.path) {
         this.rejectUpgrade(socket, 404, "Not Found");
         return;
