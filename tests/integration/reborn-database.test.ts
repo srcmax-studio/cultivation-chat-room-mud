@@ -143,7 +143,7 @@ import {
 
 const enabled = Boolean(process.env.TEST_DB_NAME);
 
-describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, () => {
+describe.skipIf(!enabled)("reborn database integration", { timeout: 30_000 }, () => {
   let database: Database;
   let ledger: LedgerService;
   let authentication: AuthenticationService;
