@@ -1,6 +1,7 @@
 import { once } from "node:events";
 import type { Server as HttpServer } from "node:http";
 import { createConnection, type AddressInfo, type Server as NetServer, type Socket } from "node:net";
+import { PassThrough } from "node:stream";
 import WebSocket from "ws";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TelnetGateway } from "../../src/adapters/inbound/telnet/TelnetGateway.js";
@@ -266,6 +267,14 @@ describe("WebSocketGateway", () => {
       expect(await rejectedWebSocket(`${address.ws}/game`)).toBe(503);
       await resetRejectedUpgrade(Number(new URL(address.http).port));
       expect((await fetch(`${address.http}/game`)).status).toBe(426);
+      const rejectedTransport = new PassThrough();
+      const destroyRejectedTransport = vi.spyOn(rejectedTransport, "destroy");
+      const rejectedFinished = once(rejectedTransport, "finish");
+      (gateway as unknown as {
+        rejectUpgrade(socket: PassThrough, status: number, reason: string): void;
+      }).rejectUpgrade(rejectedTransport, 403, "Forbidden");
+      await rejectedFinished;
+      expect(destroyRejectedTransport).toHaveBeenCalledOnce();
       expect(log.values.warn).toHaveBeenCalledWith(
         "WebSocket 连接被资源边界拒绝。",
         expect.objectContaining({ reason: "GLOBAL_LIMIT" }),
@@ -477,6 +486,14 @@ describe("TelnetGateway", () => {
       await vi.waitFor(() => expect(second.output.value).toContain("服务器连接数已满"));
       await resetTcpConnection(telnetPort(gateway));
       expect(gateway.connectionCount()).toBe(1);
+      const rejectedTransport = new PassThrough();
+      const destroyRejectedTransport = vi.spyOn(rejectedTransport, "destroy");
+      const rejectedFinished = once(rejectedTransport, "finish");
+      (gateway as unknown as {
+        reject(socket: PassThrough, message: string): void;
+      }).reject(rejectedTransport, "rejected\r\n");
+      await rejectedFinished;
+      expect(destroyRejectedTransport).toHaveBeenCalledOnce();
       session.values.handleCommand.mockRejectedValueOnce(new Error("command failed"));
       first.socket.write("first\nsecond\nthird\n");
       await vi.waitFor(() => {

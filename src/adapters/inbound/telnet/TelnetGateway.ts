@@ -88,12 +88,13 @@ export class TelnetGateway implements AccessGateway {
       });
     });
     if (this.closing) {
-      socket.end("服务器正在安全退出。\r\n");
+      this.reject(socket, "服务器正在安全退出。\r\n");
       return;
     }
     const admission = this.admission.acquire(remoteIp);
     if (!admission.accepted) {
-      socket.end(
+      this.reject(
+        socket,
         admission.reason === "GLOBAL_LIMIT"
           ? "服务器连接数已满，请稍后重试。\r\n"
           : "当前网络连接数过多，请稍后重试。\r\n",
@@ -192,5 +193,11 @@ export class TelnetGateway implements AccessGateway {
         connectionId: connection.id,
       });
     });
+  }
+
+  private reject(socket: Socket, message: string): void {
+    if (socket.destroyed) return;
+    socket.once("finish", () => socket.destroy());
+    socket.end(message);
   }
 }
