@@ -12,6 +12,7 @@ import { CharacterCultivation } from "./CharacterCultivation.js";
 import { CharacterProfile } from "./CharacterProfile.js";
 import { CharacterTechnique } from "./CharacterTechnique.js";
 import { QuestInstance } from "./QuestInstance.js";
+import { QuestPeriod } from "./QuestPeriod.js";
 import { RetreatInstance } from "./RetreatInstance.js";
 import { CultivationRecord } from "./CultivationRecord.js";
 import { ChatMessage } from "./ChatMessage.js";
@@ -54,6 +55,7 @@ export function initializeModels(sequelize: Sequelize): void {
   CharacterTechnique.initialize(sequelize);
   BreakthroughInstance.initialize(sequelize);
   RetreatInstance.initialize(sequelize);
+  QuestPeriod.initialize(sequelize);
   QuestInstance.initialize(sequelize);
   AcademyEnrollment.initialize(sequelize);
   CultivationRecord.initialize(sequelize);

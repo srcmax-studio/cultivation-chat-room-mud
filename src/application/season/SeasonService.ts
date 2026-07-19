@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Op, QueryTypes, type Transaction } from "sequelize";
+import { Op, type Transaction } from "sequelize";
 import { CommandError } from "../../command/CommandError.js";
 import type { ContentCatalog } from "../../content/catalog/ContentCatalog.js";
 import type {
@@ -7,6 +7,7 @@ import type {
   SeasonRewardDefinition,
 } from "../../content/catalog/ContentTypes.js";
 import type { Database } from "../../infrastructure/database/Database.js";
+import type { DatabaseClock } from "../../infrastructure/database/DatabaseClock.js";
 import { Character } from "../../infrastructure/database/models/Character.js";
 import { RankedProfile } from "../../infrastructure/database/models/RankedProfile.js";
 import type { Currency } from "../../infrastructure/database/models/WalletAccount.js";
@@ -20,6 +21,7 @@ import {
 import type { AdminService } from "../admin/AdminService.js";
 import type { LedgerService } from "../economy/LedgerService.js";
 import type { InventoryService } from "../inventory/InventoryService.js";
+import type { QuestService } from "../quest/QuestService.js";
 
 const RUNTIME_STATE_ID = "primary";
 
@@ -50,6 +52,8 @@ export class SeasonService {
     private readonly ledger: LedgerService,
     private readonly inventory: InventoryService,
     private readonly admin: AdminService,
+    private readonly clock: DatabaseClock,
+    private readonly quests: QuestService,
   ) {}
 
   async initialize(): Promise<void> {
@@ -322,6 +326,17 @@ export class SeasonService {
         completedAt: now,
       }, { transaction });
       operation.settledCount = await this.settleProfiles(from, operation.id, now, transaction);
+      const expiredQuestCount = await this.quests.closeSeasonPeriods(
+        from.id,
+        operation.id,
+        now,
+        transaction,
+      );
+      const restoredQuestCount = await this.quests.reopenSeasonPeriods(
+        target.id,
+        now,
+        transaction,
+      );
       state.previousSeasonId = from.id;
       state.currentSeasonId = target.id;
       state.revision += 1;
@@ -333,6 +348,8 @@ export class SeasonService {
         this.audit(input, "SEASON_SWITCH", target.id, {
           fromSeasonId: from.id,
           settledCount: operation.settledCount,
+          expiredQuestCount,
+          restoredQuestCount,
           revision: state.revision,
         }, transaction),
       ]);
@@ -362,6 +379,12 @@ export class SeasonService {
         completedAt: now,
       }, { transaction });
       operation.settledCount = await this.settleProfiles(season, operation.id, now, transaction);
+      const expiredQuestCount = await this.quests.closeSeasonPeriods(
+        season.id,
+        operation.id,
+        now,
+        transaction,
+      );
       state.revision += 1;
       state.lastSwitchId = operation.id;
       await Promise.all([
@@ -369,6 +392,7 @@ export class SeasonService {
         state.save({ transaction }),
         this.audit(input, "SEASON_SETTLE", season.id, {
           settledCount: operation.settledCount,
+          expiredQuestCount,
           revision: state.revision,
         }, transaction),
       ]);
@@ -415,6 +439,17 @@ export class SeasonService {
         now,
         transaction,
       );
+      const expiredQuestCount = await this.quests.closeSeasonPeriods(
+        from.id,
+        operation.id,
+        now,
+        transaction,
+      );
+      const restoredQuestCount = await this.quests.reopenSeasonPeriods(
+        target.id,
+        now,
+        transaction,
+      );
       await RankedProfile.update(
         { settledAt: null },
         { where: { seasonId: target.id }, transaction },
@@ -430,6 +465,8 @@ export class SeasonService {
         this.audit(input, "SEASON_ROLLBACK", target.id, {
           fromSeasonId: from.id,
           compensatedCount: operation.compensatedCount,
+          expiredQuestCount,
+          restoredQuestCount,
           revision: state.revision,
         }, transaction),
       ]);
@@ -722,11 +759,7 @@ export class SeasonService {
   }
 
   private async databaseNow(transaction?: Transaction): Promise<Date> {
-    const result = await this.database.sequelize.query<{ database_now: Date | string }>(
-      "SELECT CURRENT_TIMESTAMP(3) AS database_now",
-      { type: QueryTypes.SELECT, plain: true, transaction },
-    );
-    return new Date(result?.database_now ?? Date.now());
+    return this.clock.now(transaction);
   }
 
   private requireSeason(query: string): SeasonDefinition {

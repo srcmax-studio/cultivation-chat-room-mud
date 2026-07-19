@@ -239,15 +239,15 @@ export function registerM2Commands(registry: CommandRegistry, dependencies: M2Co
     },
   })
   registry.register({
-    name: 'quests', aliases: ['任务', '委托', 'qs'], description: '查看任务目录和状态。', usage: 'quests', mutates: false,
+    name: 'quests', aliases: ['任务', '委托', 'qs'], description: '查看当前任务周期、进度和历史摘要。', usage: 'quests', mutates: false,
     async handler(context) {
-      const quests = await dependencies.quests.view(context.session.characterId)
+      const questList = await dependencies.quests.view(context.session.characterId)
       return {
         type: 'info',
         title: '任务追踪',
-        lines: renderQuestList(quests),
+        lines: renderQuestList(questList.quests),
         view: 'quests',
-        data: { quests },
+        data: questList,
       }
     },
   })

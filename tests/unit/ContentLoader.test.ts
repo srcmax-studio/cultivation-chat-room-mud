@@ -422,6 +422,9 @@ describe("ContentLoader", () => {
     expect(legacyCatalog.diagnostics).toContainEqual(expect.objectContaining({
       code: "LEGACY_EXPEDITION_DANGER",
     }));
+    expect(legacyCatalog.diagnostics).toContainEqual(expect.objectContaining({
+      code: "LEGACY_QUEST_SCHEDULE",
+    }));
     const legacyEnabled = loader.load("content", {
       enabledPackIds: new Set(legacyPacks.map((pack) => pack.packId)),
       gameVersion: "1.5.0",
@@ -444,6 +447,36 @@ describe("ContentLoader", () => {
         ...legacyPacks,
         candidate,
       ]);
+    const scheduled = loadClosure(closure);
+    expect(scheduled.findQuest("logistics_daily_trial")?.schedule).toEqual({
+      period: "DAILY",
+      timezone: "Asia/Shanghai",
+    });
+    expect(scheduled.findQuest("season_ladder_placement")?.schedule).toEqual({
+      period: "WEEKLY",
+      timezone: "Asia/Shanghai",
+      seasonId: "v15_celestial_ladder",
+    });
+    expect(scheduled.findQuest("season_heaven_trial")?.schedule?.period).toBe("SEASONAL");
+    expect(() => loadClosure({
+      ...closure,
+      questExtensions: closure.questExtensions!.filter(extension =>
+        extension.questId !== "logistics_daily_trial"),
+    })).toThrow(/logistics_daily_trial 必须声明显式 schedule/u);
+    expect(() => loadClosure({
+      ...closure,
+      questExtensions: closure.questExtensions!.map(extension =>
+        extension.questId === "logistics_daily_trial"
+          ? { ...extension, schedule: { period: "DAILY", timezone: "Mars/Olympus" } }
+          : extension),
+    })).toThrow(/周期时区无效：Mars\/Olympus/u);
+    expect(() => loadClosure({
+      ...closure,
+      questExtensions: closure.questExtensions!.map(extension =>
+        extension.questId === "season_ladder_placement"
+          ? { ...extension, schedule: { ...extension.schedule!, period: "DAILY" } }
+          : extension),
+    })).toThrow(/DAILY 周期与分类 WEEKLY 不一致/u);
     const withTarget = (
       questId: string,
       stepId: string,

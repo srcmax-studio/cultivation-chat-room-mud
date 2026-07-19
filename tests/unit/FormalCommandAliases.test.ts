@@ -101,21 +101,54 @@ describe("正式命令别名规范", () => {
         complete: false,
       }],
       rewards: {},
+      period: {
+        kind: "DAILY" as const,
+        periodKey: "D:2026-07-19",
+        label: "2026/07/19 日常",
+        startsAt: "2026-07-18T16:00:00.000Z",
+        endsAt: "2026-07-19T16:00:00.000Z",
+        refreshAt: "2026-07-19T16:00:00.000Z",
+        timezone: "Asia/Shanghai",
+        availability: "OPEN" as const,
+      },
+      history: { completedPeriods: 2 },
     }];
+    const questList = {
+      serverNow: "2026-07-19T00:00:00.000Z",
+      timeZone: "Asia/Shanghai",
+      quests,
+    };
     registerM2Commands(registry, {
-      quests: { view: async () => quests },
+      quests: { view: async () => questList },
     } as unknown as M2CommandDependencies);
 
-    const result = await registry.get("任务")!.handler({
+    const context = {
       requestId: "quest-lines",
       session: { characterId: "character" } as never,
       args: [],
-    });
+    };
+    const definitions = ["quests", "任务", "qs"].map(name => registry.get(name)!);
+    const results = await Promise.all(definitions.map(definition => definition.handler(context)));
+    const [result, chineseResult, shortResult] = results;
 
-    expect(result.lines.join("\n")).toContain(
+    expect(definitions[1]).toBe(definitions[0]);
+    expect(definitions[2]).toBe(definitions[0]);
+    expect(definitions[0]!.mutates).toBe(false);
+    expect(definitions[0]!.description).toBe("查看当前任务周期、进度和历史摘要。");
+    expect(definitions[0]!.usage).toBe("quests");
+    expect(chineseResult).toEqual(result);
+    expect(shortResult).toEqual(result);
+    expect(result!.lines.join("\n")).toContain(
       "[ ] 执行 expedition explore。（1/3）",
     );
-    expect(result.view).toBe("quests");
-    expect(result.data).toEqual({ quests });
+    expect(result!.lines.join("\n")).toContain(
+      "本期 D:2026-07-19",
+    );
+    expect(result!.lines.join("\n")).toContain(
+      "2026/07/20 00:00:00（Asia/Shanghai）",
+    );
+    expect(result!.lines.join("\n")).toContain("累计完成 2 期");
+    expect(result!.view).toBe("quests");
+    expect(result!.data).toEqual(questList);
   });
 });

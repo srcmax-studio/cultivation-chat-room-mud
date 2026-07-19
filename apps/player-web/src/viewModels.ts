@@ -83,23 +83,52 @@ export interface EquipmentView {
   }>;
 }
 
+export interface QuestPeriodView {
+  kind: "DAILY" | "WEEKLY" | "SEASONAL";
+  periodKey: string;
+  label: string;
+  startsAt: string;
+  endsAt: string;
+  refreshAt: string | null;
+  timezone: string;
+  seasonId?: string;
+  availability: "OPEN" | "UPCOMING" | "CLOSED";
+}
+
+export interface QuestHistorySummaryView {
+  completedPeriods: number;
+  previous?: {
+    periodKey: string;
+    label: string;
+    status: "COMPLETED" | "EXPIRED" | "ABANDONED";
+    completedAt: string | null;
+  };
+}
+
 export interface QuestView {
-  quests: Array<{
+  id: string;
+  title: string;
+  category: string;
+  description: string;
+  startRoom?: string;
+  startRoomName?: string;
+  status: string;
+  steps: Array<{
     id: string;
-    title: string;
-    category: string;
-    description: string;
-    startRoom?: string;
-    status: string;
-    steps: Array<{
-      id: string;
-      text: string;
-      current: number;
-      required: number;
-      complete: boolean;
-    }>;
-    rewards: unknown;
+    text: string;
+    current: number;
+    required: number;
+    complete: boolean;
   }>;
+  rewards: unknown;
+  period?: QuestPeriodView;
+  history?: QuestHistorySummaryView;
+}
+
+export interface QuestListView {
+  serverNow: string;
+  timeZone: string;
+  quests: QuestView[];
 }
 
 export interface CombatLogView {

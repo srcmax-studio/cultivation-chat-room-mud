@@ -34,6 +34,10 @@ export class RoomEntryStateRepository {
   ): Promise<Map<string, RoomEntryState>> {
     const ids = [...new Set(characterIds)].sort();
     if (!ids.length) return new Map();
+    const gateQuestIds = [...new Set(catalog.rooms.flatMap(room =>
+      (room.entryConditions ?? [])
+        .filter(condition => condition.type === "QUEST")
+        .map(condition => condition.value)))];
     const [characters, cultivations, equipment, instances, quests] =
       await Promise.all([
         Character.findAll({
@@ -63,14 +67,18 @@ export class RoomEntryStateRepository {
           transaction,
           lock: transaction.LOCK.UPDATE,
         }),
-        QuestInstance.findAll({
-          where: {
-            characterId: { [Op.in]: ids },
-            status: "COMPLETED",
-          },
-          transaction,
-          lock: transaction.LOCK.UPDATE,
-        }),
+        gateQuestIds.length
+          ? QuestInstance.findAll({
+              attributes: ["characterId", "questId"],
+              where: {
+                characterId: { [Op.in]: ids },
+                questId: { [Op.in]: gateQuestIds },
+                status: "COMPLETED",
+              },
+              group: ["characterId", "questId"],
+              transaction,
+            })
+          : Promise.resolve([]),
       ]);
     const realmByCharacter = new Map(
       cultivations.map(row => [row.characterId, row.realmId]),

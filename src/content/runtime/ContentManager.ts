@@ -1,7 +1,9 @@
-import { QueryTypes, type Transaction } from "sequelize";
+import { Op, QueryTypes, type Transaction } from "sequelize";
 import type { Database } from "../../infrastructure/database/Database.js";
 import { createExpeditionSnapshot } from "../../domain/expedition/ExpeditionSnapshot.js";
+import { resolveQuestPeriod } from "../../domain/quest/QuestPeriodPolicy.js";
 import { ExpeditionInstance } from "../../infrastructure/database/models/ExpeditionInstance.js";
+import { QuestPeriod } from "../../infrastructure/database/models/QuestPeriod.js";
 import {
   ContentPackInstallation,
   ContentPackVersion,
@@ -736,14 +738,7 @@ export class ContentManager {
     transaction: Transaction,
   ): Promise<void> {
     if (!changes.length) return;
-    if (!this.stateReconciler) {
-      if (candidate.rooms.some(room => room.entryConditions?.length)) {
-        throw new ContentValidationError([
-          "内容目录包含房间准入条件，但未配置运行态状态协调器。",
-        ]);
-      }
-      return;
-    }
+    this.assertRuntimePeriodicScheduleIdentity(candidate);
     const row = await this.database.sequelize.query<{ databaseNowMs: string | number }>(
       `SELECT CAST(
          ROUND(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000)
@@ -755,10 +750,108 @@ export class ContentManager {
     if (!Number.isSafeInteger(databaseNowMs) || databaseNowMs <= 0) {
       throw new ContentValidationError(["无法读取可靠的数据库时间，内容状态迁移已中止。"]);
     }
-    await this.stateReconciler(candidate, {
+    const context = {
       changes,
       databaseNow: new Date(databaseNowMs),
-    }, transaction);
+    } satisfies ContentActivationContext;
+    if (!this.stateReconciler) {
+      if (candidate.rooms.some(room => room.entryConditions?.length)) {
+        throw new ContentValidationError([
+          "内容目录包含房间准入条件，但未配置运行态状态协调器。",
+        ]);
+      }
+    } else {
+      // 先迁移角色房间状态，再锁任务周期；与赛季结算的 profile → period
+      // 锁顺序保持一致，失败时两者仍由同一事务原子回滚。
+      await this.stateReconciler(candidate, context, transaction);
+    }
+    await this.assertPeriodicQuestCompatibility(candidate, context.databaseNow, transaction);
+  }
+
+  private assertRuntimePeriodicScheduleIdentity(candidate: ContentCatalog): void {
+    const errors: string[] = [];
+    for (const current of this.catalog.quests) {
+      const next = candidate.quests.find(quest => quest.id === current.id);
+      if (!current.schedule && !next?.schedule) continue;
+      const currentSeason = current.schedule?.seasonId
+        ? this.catalog.findSeason(current.schedule.seasonId)
+        : undefined;
+      const nextSeason = next?.schedule?.seasonId
+        ? candidate.findSeason(next.schedule.seasonId)
+        : undefined;
+      const currentIdentity = current.schedule ? JSON.stringify({
+        period: current.schedule.period,
+        timezone: current.schedule.timezone,
+        seasonId: current.schedule.seasonId ?? null,
+        seasonStartsAt: currentSeason?.startsAt ?? null,
+        seasonEndsAt: currentSeason?.endsAt ?? null,
+      }) : null;
+      const nextIdentity = next?.schedule ? JSON.stringify({
+        period: next.schedule.period,
+        timezone: next.schedule.timezone,
+        seasonId: next.schedule.seasonId ?? null,
+        seasonStartsAt: nextSeason?.startsAt ?? null,
+        seasonEndsAt: nextSeason?.endsAt ?? null,
+      }) : null;
+      if (currentIdentity !== nextIdentity) {
+        errors.push(
+          `任务 ${current.id} 的运行态周期定义不能改变；请在周期边界通过无玩家流量的版本启动完成切换。`,
+        );
+      }
+    }
+    if (errors.length) throw new ContentValidationError(errors);
+  }
+
+  private async assertPeriodicQuestCompatibility(
+    candidate: ContentCatalog,
+    databaseNow: Date,
+    transaction: Transaction,
+  ): Promise<void> {
+    const periods = await QuestPeriod.findAll({
+      where: {
+        status: "OPEN",
+        startsAt: { [Op.lte]: databaseNow },
+        endsAt: { [Op.gt]: databaseNow },
+      },
+      order: [["questId", "ASC"], ["periodKey", "ASC"]],
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    const errors: string[] = [];
+    for (const period of periods) {
+      const quest = candidate.quests.find(item => item.id === period.questId);
+      if (!quest?.schedule) {
+        errors.push(
+          `任务 ${period.questId} 的活动周期 ${period.periodKey} 尚未结束，不能移除任务或周期定义。`,
+        );
+        continue;
+      }
+      try {
+        const season = quest.schedule.seasonId
+          ? candidate.findSeason(quest.schedule.seasonId)
+          : undefined;
+        const window = resolveQuestPeriod(quest.id, quest.schedule, databaseNow, season);
+        if (
+          !window.active ||
+          window.periodKey !== period.periodKey ||
+          window.period !== period.period ||
+          window.timezone !== period.timezone ||
+          window.seasonId !== period.seasonId ||
+          window.seed !== period.seed ||
+          window.startsAt.getTime() !== period.startsAt.getTime() ||
+          window.endsAt.getTime() !== period.endsAt.getTime()
+        ) {
+          errors.push(
+            `任务 ${period.questId} 的活动周期 ${period.periodKey} 已冻结，不能在 ${period.endsAt.toISOString()} 前改变周期、时区或赛季边界。`,
+          );
+        }
+      } catch (error) {
+        errors.push(
+          `任务 ${period.questId} 的活动周期 ${period.periodKey} 与候选内容不兼容：${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+    if (errors.length) throw new ContentValidationError(errors);
   }
 
   private logActivation(candidate: ContentCatalog): void {

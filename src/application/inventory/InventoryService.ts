@@ -85,6 +85,7 @@ export class InventoryService {
     item: ItemDefinitionData,
     transaction: Transaction,
     properties: Record<string, unknown> = {},
+    now: Date = new Date(),
   ): Promise<ItemInstance> {
     if (!item.unique) {
       throw new InventoryError('该物品不是唯一实例物品。', 'ITEM_NOT_UNIQUE')
@@ -94,7 +95,7 @@ export class InventoryService {
       itemId: item.id,
       bound: item.binding === 'ON_PICKUP',
       expiresAt: item.expiresAfterMinutes
-        ? new Date(Date.now() + item.expiresAfterMinutes * 60_000)
+        ? new Date(now.getTime() + item.expiresAfterMinutes * 60_000)
         : null,
       state: 'ACTIVE',
       propertiesData: JSON.stringify({ quality: item.quality ?? 'MUNDANE', ...properties }),

@@ -3,6 +3,7 @@ import { AuthenticationService } from "../../src/application/auth/Authentication
 import { LedgerService } from "../../src/application/economy/LedgerService.js";
 import type { AppConfig } from "../../src/bootstrap/config.js";
 import { Database } from "../../src/infrastructure/database/Database.js";
+import { DatabaseClock } from "../../src/infrastructure/database/DatabaseClock.js";
 import { LedgerEntry } from "../../src/infrastructure/database/models/LedgerEntry.js";
 import { AppLogger } from "../../src/infrastructure/logging/AppLogger.js";
 import { ContentLoader } from "../../src/content/catalog/ContentLoader.js";
@@ -13,6 +14,7 @@ import { RoomGateActivationReconciler } from "../../src/application/world/RoomGa
 import { CultivationService } from "../../src/application/cultivation/CultivationService.js";
 import { AcademyService } from "../../src/application/academy/AcademyService.js";
 import { QuestInstance } from "../../src/infrastructure/database/models/QuestInstance.js";
+import { QuestPeriod } from "../../src/infrastructure/database/models/QuestPeriod.js";
 import { CultivationRecord } from "../../src/infrastructure/database/models/CultivationRecord.js";
 import { RetreatInstance } from "../../src/infrastructure/database/models/RetreatInstance.js";
 import { CharacterCultivation } from "../../src/infrastructure/database/models/CharacterCultivation.js";
@@ -247,14 +249,23 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     inventory = new InventoryService(catalog);
     equipment = new EquipmentService(catalog, inventory);
     authentication = new AuthenticationService(database, ledger, catalog);
-    quests = new QuestService(catalog, ledger, inventory);
+    const databaseClock = new DatabaseClock(database.sequelize);
+    quests = new QuestService(catalog, ledger, inventory, databaseClock, config.timeZone);
     world = new WorldService(catalog, quests, inventory, config.timeZone);
     caves = new CaveService(catalog, ledger);
     cultivation = new CultivationService(catalog, world, quests, equipment, caves);
     academy = new AcademyService(catalog);
     targets = new TargetResolver();
     admin = new AdminService(database, ledger, targets);
-    seasons = new SeasonService(catalog, database, ledger, inventory, admin);
+    seasons = new SeasonService(
+      catalog,
+      database,
+      ledger,
+      inventory,
+      admin,
+      databaseClock,
+      quests,
+    );
     social = new SocialService(targets);
     playerTransfer = new PlayerTransferService(ledger, targets);
     const live: LiveMessagePublisher = {
@@ -295,7 +306,12 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     trade = new TradeService(catalog, inventory, ledger, targets);
     tribulation = new TribulationService(catalog, inventory);
     moderation = new ModerationService(targets);
-    groupResources = new GroupResourceService(catalog, inventory, ledger);
+    groupResources = new GroupResourceService(
+      catalog,
+      inventory,
+      ledger,
+      databaseClock,
+    );
   });
 
   beforeEach(async () => {
@@ -364,6 +380,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       "chat_messages",
       "academy_enrollments",
       "quest_instances",
+      "quest_periods",
       "retreat_instances",
       "breakthrough_instances",
       "cultivation_records",
@@ -2047,6 +2064,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       await QuestInstance.create({
         characterId,
         questId: "group_old_lane_patrol",
+        periodKey: "ONCE",
         status: "COMPLETED",
         progressData: "{}",
         acceptedAt: new Date(),
@@ -2223,6 +2241,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     await QuestInstance.create({
       characterId,
       questId: "first_steps",
+      periodKey: "ONCE",
       status: "COMPLETED",
       progressData: "{}",
       acceptedAt: new Date(),
@@ -3407,6 +3426,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     await QuestInstance.create({
       characterId,
       questId: "equipment_orientation",
+      periodKey: "ONCE",
       status: "COMPLETED",
       progressData: "{}",
       acceptedAt: new Date(),
@@ -3445,6 +3465,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     await QuestInstance.create({
       characterId,
       questId: "heaven_gate_registration",
+      periodKey: "ONCE",
       status: "COMPLETED",
       progressData: "{}",
       acceptedAt: new Date(),
@@ -3468,6 +3489,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     const prerequisite = await QuestInstance.create({
       characterId,
       questId: "starsea_navigation",
+      periodKey: "ONCE",
       status: "READY",
       progressData: "{}",
       acceptedAt: new Date(),
@@ -3496,6 +3518,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     await QuestInstance.create({
       characterId,
       questId: "dao_ruins_entry",
+      periodKey: "ONCE",
       status: "COMPLETED",
       progressData: "{}",
       acceptedAt: new Date(),
@@ -3539,6 +3562,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     await QuestInstance.create({
       characterId,
       questId: "origin_furnace_vigil",
+      periodKey: "ONCE",
       status: "COMPLETED",
       progressData: "{}",
       acceptedAt: new Date(),
@@ -3560,6 +3584,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     await QuestInstance.create({
       characterId,
       questId: "season_heaven_trial",
+      periodKey: "S:v15_celestial_ladder",
       status: "COMPLETED",
       progressData: "{}",
       acceptedAt: new Date(),
@@ -3588,6 +3613,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       await QuestInstance.create({
         characterId: qualified.character.id,
         questId: "heaven_gate_registration",
+        periodKey: "ONCE",
         status: "COMPLETED",
         progressData: "{}",
         acceptedAt: new Date("2026-07-18T00:00:00.000Z"),
@@ -3596,6 +3622,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       await QuestInstance.create({
         characterId: qualified.character.id,
         questId: "starsea_navigation",
+        periodKey: "ONCE",
         status: "COMPLETED",
         progressData: "{}",
         acceptedAt: new Date("2026-07-18T00:00:00.000Z"),
@@ -3867,6 +3894,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     const questGateInstance = await QuestInstance.create({
       characterId: traveler.character.id,
       questId: "newcomer_path",
+      periodKey: "ONCE",
       status: "READY",
       progressData: "{}",
       acceptedAt: new Date(),
@@ -4128,12 +4156,17 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
           cultivation: "7",
           items: [
             { itemId: "bamboo_dew", quantity: 1 },
-            { itemId: "removed_reward", quantity: 1 },
           ],
         },
       }],
     });
-    const questService = new QuestService(questCatalog, ledger, inventory);
+    const questService = new QuestService(
+      questCatalog,
+      ledger,
+      inventory,
+      new DatabaseClock(database.sequelize),
+      config.timeZone,
+    );
     expect((await questService.list(first.character.id))[0]).toContain("AVAILABLE");
     await expect(database.transaction(transaction =>
       questService.accept(
@@ -4242,7 +4275,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
         "quest-submit-complete",
         transaction,
       ),
-    )).toContain("不会重复发放");
+    )).toContain("奖励已发放");
     expect((await CharacterCultivation.findByPk(first.character.id))?.cultivation).toBe("7");
     expect(
       inventory.list((await Character.findByPk(first.character.id))!)
@@ -4255,6 +4288,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     await QuestInstance.create({
       characterId: first.character.id,
       questId: "removed_quest",
+      periodKey: "LEGACY",
       status: "ACTIVE",
       progressData: "{}",
       acceptedAt: new Date(),
@@ -4297,6 +4331,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     await QuestInstance.create({
       characterId: second.character.id,
       questId: "leaderboard_quest",
+      periodKey: "ONCE",
       status: "COMPLETED",
       progressData: "{}",
       acceptedAt: new Date(),
@@ -4326,7 +4361,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     const leaderboard = new LeaderboardService(catalog);
     expect((await leaderboard.list("rank"))[0]).toContain("榜单甲");
     expect((await leaderboard.list("realm"))[0]).toContain("榜单甲");
-    expect((await leaderboard.list("quest"))[0]).toContain("次");
+    expect((await leaderboard.list("quest"))[0]).toContain("个不同任务");
     expect((await leaderboard.list("expedition"))[0]).toContain("2 次");
     expect((await leaderboard.history())[0]).toContain("榜单历史记录");
     const noSeasonCatalog = new ContentCatalog({
@@ -4349,6 +4384,161 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     });
     expect(await new LeaderboardService(noSeasonCatalog).list("rank"))
       .toEqual(["当前没有启用的论道赛季。"]);
+  });
+
+  it("日常任务保留跨周期历史、冻结奖励并以实例键幂等提交", async () => {
+    let databaseNow = new Date("2026-07-19T03:00:00.000Z");
+    const fixedClock = {
+      now: vi.fn(async () => new Date(databaseNow)),
+    } as unknown as DatabaseClock;
+    const periodicQuests = new QuestService(
+      catalog,
+      ledger,
+      inventory,
+      fixedClock,
+      config.timeZone,
+    );
+    const registered = await authentication.register("daily_period", "日常委托人");
+    const characterId = registered.character.id;
+
+    const completeCurrent = async (requestId: string): Promise<string> => {
+      await database.transaction(transaction => periodicQuests.accept(
+        characterId,
+        "logistics_daily_trial",
+        "logistics_hall",
+        transaction,
+      ));
+      await database.transaction(async transaction => {
+        await periodicQuests.recordEvent(
+          characterId,
+          "TALK",
+          "npc_logistics_clerk",
+          1,
+          transaction,
+        );
+        await periodicQuests.recordEvent(
+          characterId,
+          "CRAFT",
+          "alchemy_daily_supply",
+          1,
+          transaction,
+        );
+      });
+      return database.transaction(transaction => periodicQuests.submit(
+        characterId,
+        "logistics_daily_trial",
+        requestId,
+        transaction,
+      ));
+    };
+
+    const firstResult = await completeCurrent("daily-period-submit-1");
+    expect(firstResult).toContain("奖励已发放");
+    const firstWallet = BigInt((await ledger.getCharacterWallet(
+      characterId,
+      "MUNDANE",
+    ))!.balance);
+    const firstTokens = inventory.list((await Character.findByPk(characterId))!)
+      .find(item => item.itemId === "artisan_token")?.quantity;
+
+    databaseNow = new Date("2026-07-20T03:00:00.000Z");
+    expect(await database.transaction(transaction => periodicQuests.submit(
+      characterId,
+      "logistics_daily_trial",
+      "daily-period-submit-1",
+      transaction,
+    ))).toBe(firstResult);
+    expect(BigInt((await ledger.getCharacterWallet(
+      characterId,
+      "MUNDANE",
+    ))!.balance)).toBe(firstWallet);
+    expect(inventory.list((await Character.findByPk(characterId))!)
+      .find(item => item.itemId === "artisan_token")?.quantity).toBe(firstTokens);
+
+    await completeCurrent("daily-period-submit-2");
+    const rows = await QuestInstance.findAll({
+      where: { characterId, questId: "logistics_daily_trial" },
+      order: [["periodKey", "ASC"]],
+    });
+    expect(rows.map(row => row.periodKey)).toEqual([
+      "D:2026-07-19",
+      "D:2026-07-20",
+    ]);
+    expect(rows.every(row => row.status === "COMPLETED" && row.definitionData && row.resultData))
+      .toBe(true);
+    const rewardTransactions = await LedgerTransaction.findAll({
+      where: { reason: "QUEST_REWARD" },
+    });
+    expect(rewardTransactions.every(row =>
+      /^qst:[a-f0-9]{60}$/u.test(row.requestId))).toBe(true);
+    const view = await periodicQuests.view(characterId);
+    const daily = view.quests.find(quest => quest.id === "logistics_daily_trial")!;
+    expect(daily).toMatchObject({
+      status: "COMPLETED",
+      period: { periodKey: "D:2026-07-20", availability: "OPEN" },
+      history: { completedPeriods: 2, previous: { status: "COMPLETED" } },
+    });
+    expect(await new LeaderboardService(catalog).list("quest"))
+      .toContainEqual(expect.stringContaining("1 个不同任务"));
+
+    const legacyCurrent = await authentication.register("daily_legacy", "旧日常委托人");
+    await QuestInstance.create({
+      characterId: legacyCurrent.character.id,
+      questId: "logistics_daily_trial",
+      periodKey: "LEGACY",
+      status: "COMPLETED",
+      progressData: "{}",
+      acceptedAt: new Date("2026-07-20T01:00:00.000Z"),
+      completedAt: new Date("2026-07-20T02:00:00.000Z"),
+    });
+    await database.transaction(transaction => periodicQuests.recordEvent(
+      legacyCurrent.character.id,
+      "TALK",
+      "npc_logistics_clerk",
+      1,
+      transaction,
+    ));
+    await expect(database.transaction(transaction => periodicQuests.accept(
+      legacyCurrent.character.id,
+      "logistics_daily_trial",
+      "logistics_hall",
+      transaction,
+    ))).rejects.toMatchObject({ code: "QUEST_ALREADY_ACCEPTED" });
+    expect(await QuestInstance.findOne({
+      where: { characterId: legacyCurrent.character.id },
+    })).toMatchObject({
+      periodKey: "D:2026-07-20",
+      status: "COMPLETED",
+      definitionData: expect.any(String),
+    });
+
+    const legacyExpired = await authentication.register("daily_expired", "过期日常委托人");
+    await QuestInstance.create({
+      characterId: legacyExpired.character.id,
+      questId: "logistics_daily_trial",
+      periodKey: "LEGACY",
+      status: "ACTIVE",
+      progressData: "{}",
+      acceptedAt: new Date("2026-07-19T01:00:00.000Z"),
+      completedAt: null,
+    });
+    await database.transaction(transaction => periodicQuests.recordEvent(
+      legacyExpired.character.id,
+      "TALK",
+      "npc_logistics_clerk",
+      1,
+      transaction,
+    ));
+    expect(await QuestInstance.findOne({
+      where: { characterId: legacyExpired.character.id },
+    })).toMatchObject({
+      periodKey: "D:2026-07-19",
+      status: "EXPIRED",
+      statusBeforeExpiry: "ACTIVE",
+    });
+    expect(await QuestPeriod.count({
+      where: { questId: "logistics_daily_trial" },
+    })).toBe(2);
   });
 
   it("生产任务覆盖工具校验、固定种子成败、隔离和重复结算", async () => {
@@ -4644,7 +4834,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       inventory.list((await Character.findByPk(registered.character.id))!)
         .find(item => item.itemId === "dawnleaf")?.quantity,
     ).toBeGreaterThan(0);
-    const gatheringQuest = (await quests.view(registered.character.id))
+    const gatheringQuest = (await quests.view(registered.character.id)).quests
       .find(quest => quest.id === "herbalists_first_cut")!;
     expect(gatheringQuest.steps.find(step => step.id === "craft_leaf_batch")?.current)
       .toBeGreaterThan(0);
@@ -4796,7 +4986,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       registered.character.id,
       "MUNDANE",
     ))!.balance)).toBe(walletBefore + 7_200n);
-    const orderQuest = (await quests.view(registered.character.id))
+    const orderQuest = (await quests.view(registered.character.id)).quests
       .find(quest => quest.id === "logistics_daily_trial")!;
     expect(orderQuest.steps.find(step => step.id === "complete_order")?.current).toBe(1);
   });
@@ -5217,6 +5407,120 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     expect(seasonEntries.reduce((sum, row) => sum + BigInt(row.amount), 0n)).toBe(0n);
   });
 
+  it("赛季任务随切换结算过期，并按具体关闭操作在回滚或再次激活时恢复", async () => {
+    await seasons.initialize();
+    const activePlayer = await authentication.register("season_quest_active", "赛季任务甲");
+    const completedPlayer = await authentication.register("season_quest_done", "赛季任务乙");
+    await database.transaction(transaction => quests.accept(
+      activePlayer.character.id,
+      "season_boundary_patrol",
+      "boundary_watch",
+      transaction,
+    ));
+    await database.transaction(async transaction => {
+      await quests.accept(
+        completedPlayer.character.id,
+        "season_boundary_patrol",
+        "boundary_watch",
+        transaction,
+      );
+      await quests.recordEvent(
+        completedPlayer.character.id,
+        "TALK",
+        "boundary_warden",
+        1,
+        transaction,
+      );
+      await quests.recordEvent(
+        completedPlayer.character.id,
+        "INTERACT",
+        "boundary_reading",
+        3,
+        transaction,
+      );
+      await quests.submit(
+        completedPlayer.character.id,
+        "season_boundary_patrol",
+        "season-quest-complete",
+        transaction,
+      );
+    });
+    const activeInstance = await QuestInstance.findOne({
+      where: { characterId: activePlayer.character.id, questId: "season_boundary_patrol" },
+    });
+    const completedInstance = await QuestInstance.findOne({
+      where: { characterId: completedPlayer.character.id, questId: "season_boundary_patrol" },
+    });
+    const period = await QuestPeriod.findByPk(activeInstance!.periodId!);
+    expect(activeInstance).toMatchObject({ status: "ACTIVE" });
+    expect(completedInstance).toMatchObject({ status: "COMPLETED" });
+    expect(period).toMatchObject({ status: "OPEN", seasonId: "v15_celestial_ladder" });
+
+    const operator = await AdminUser.create({
+      username: "season_quest_governor",
+      passwordHash: "test-only-hash",
+      role: "ADMIN",
+      active: true,
+      lastLoginAt: null,
+    });
+    const firstSwitch = await seasons.switchSeason("v1_opening_season", {
+      operator,
+      reason: "close active season quests",
+      requestId: "season-quest-switch-1",
+    });
+    await Promise.all([activeInstance!.reload(), completedInstance!.reload(), period!.reload()]);
+    expect(activeInstance).toMatchObject({
+      status: "EXPIRED",
+      statusBeforeExpiry: "ACTIVE",
+      expiredByOperationId: firstSwitch.id,
+    });
+    expect(completedInstance).toMatchObject({ status: "COMPLETED" });
+    expect(period).toMatchObject({ status: "CLOSED", closedByOperationId: firstSwitch.id });
+
+    await seasons.rollback({
+      operator,
+      reason: "restore active season quests",
+      requestId: "season-quest-rollback-1",
+    });
+    await Promise.all([activeInstance!.reload(), completedInstance!.reload(), period!.reload()]);
+    expect(activeInstance).toMatchObject({
+      status: "ACTIVE",
+      statusBeforeExpiry: null,
+      expiredByOperationId: null,
+      restoredAt: expect.any(Date),
+    });
+    expect(completedInstance).toMatchObject({ status: "COMPLETED" });
+    expect(period).toMatchObject({ status: "OPEN", closedByOperationId: null });
+
+    const secondSwitch = await seasons.switchSeason("v1_opening_season", {
+      operator,
+      reason: "close the restored season again",
+      requestId: "season-quest-switch-2",
+    });
+    await Promise.all([activeInstance!.reload(), period!.reload()]);
+    expect(activeInstance).toMatchObject({
+      status: "EXPIRED",
+      expiredByOperationId: secondSwitch.id,
+    });
+    expect(period).toMatchObject({ status: "CLOSED", closedByOperationId: secondSwitch.id });
+
+    await seasons.rollback({
+      operator,
+      reason: "restore the same period key again",
+      requestId: "season-quest-rollback-2",
+    });
+    await Promise.all([activeInstance!.reload(), completedInstance!.reload(), period!.reload()]);
+    expect(activeInstance).toMatchObject({ status: "ACTIVE" });
+    expect(completedInstance).toMatchObject({ status: "COMPLETED" });
+    expect(period).toMatchObject({ status: "OPEN" });
+    expect(await QuestPeriod.count({
+      where: { questId: "season_boundary_patrol" },
+    })).toBe(1);
+    expect(await LedgerTransaction.count({
+      where: { reason: "QUEST_REWARD" },
+    })).toBe(1);
+  });
+
   it("v1.5 首次运行从既有历史资料初始化上一赛季并应用继承", async () => {
     const registered = await authentication.register("season_upgrade", "继承修士");
     await RankedProfile.create({
@@ -5375,6 +5679,8 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       ledger,
       new InventoryService(basicCatalog),
       admin,
+      new DatabaseClock(database.sequelize),
+      quests,
     );
     await basicSeasons.initialize();
     const left = await authentication.register("basic_season_left", "兼容季甲");
@@ -5545,6 +5851,8 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       ledger,
       new InventoryService(noSeasonCatalog),
       admin,
+      new DatabaseClock(database.sequelize),
+      quests,
     );
     await expect(unconfigured.currentSeason()).rejects.toMatchObject({
       code: "SEASON_NOT_CONFIGURED",

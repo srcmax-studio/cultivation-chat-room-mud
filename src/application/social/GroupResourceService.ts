@@ -1,10 +1,11 @@
-import type { Transaction } from "sequelize";
+import { Op, type Transaction } from "sequelize";
 import type { ContentCatalog } from "../../content/catalog/ContentCatalog.js";
 import { CommandError } from "../../command/CommandError.js";
 import { Character } from "../../infrastructure/database/models/Character.js";
 import { GroupMember } from "../../infrastructure/database/models/GroupMember.js";
 import { PlayerGroup } from "../../infrastructure/database/models/PlayerGroup.js";
 import { QuestInstance } from "../../infrastructure/database/models/QuestInstance.js";
+import type { DatabaseClock } from "../../infrastructure/database/DatabaseClock.js";
 import type { LedgerService } from "../economy/LedgerService.js";
 import type { InventoryService } from "../inventory/InventoryService.js";
 
@@ -31,11 +32,18 @@ function tasks(value: string): GroupTaskState[] {
   }
 }
 
+function persistedTimestamp(value: Date): Date {
+  // MariaDB 的既有任务时间列使用秒精度；群任务门槛也按同一精度比较，
+  // 避免“开始于 .500、完成时间落库为 .000”造成刚完成却无法领取。
+  return new Date(Math.floor(value.getTime() / 1_000) * 1_000);
+}
+
 export class GroupResourceService {
   constructor(
     private readonly catalog: ContentCatalog,
     private readonly inventory: InventoryService,
     private readonly ledger: LedgerService,
+    private readonly clock: DatabaseClock,
   ) {}
 
   async storage(characterId: string): Promise<string[]> {
@@ -97,7 +105,8 @@ export class GroupResourceService {
     if (!quest || quest.category !== "GROUP") throw new CommandError("群任务不存在。", "GROUP_TASK_NOT_FOUND");
     const states = tasks(group.tasksData);
     if (states.some(task => task.questId === quest.id && task.status === "ACTIVE")) return "该群任务已经开启。";
-    states.push({ questId: quest.id, status: "ACTIVE", participants: [], startedAt: new Date().toISOString() });
+    const now = persistedTimestamp(await this.clock.now(transaction));
+    states.push({ questId: quest.id, status: "ACTIVE", participants: [], startedAt: now.toISOString() });
     group.tasksData = JSON.stringify(states);
     await group.save({ transaction });
     return `群任务「${quest.title}」已经开启，成员可分别接取并提交。`;
@@ -116,8 +125,19 @@ export class GroupResourceService {
     const state = states.find(task => task.questId === quest.id && task.status === "ACTIVE");
     if (!state) throw new CommandError("群任务尚未开启。", "GROUP_TASK_NOT_ACTIVE");
     if (state.participants.includes(characterId)) return "你已经领取过本次群任务贡献。";
+    const parsedStartedAt = new Date(state.startedAt);
+    if (!Number.isFinite(parsedStartedAt.getTime())) {
+      throw new CommandError("群任务开始时间损坏。", "GROUP_TASK_STATE_INVALID");
+    }
+    const startedAt = persistedTimestamp(parsedStartedAt);
     const completed = await QuestInstance.findOne({
-      where: { characterId, questId: quest.id, status: "COMPLETED" },
+      where: {
+        characterId,
+        questId: quest.id,
+        status: "COMPLETED",
+        completedAt: { [Op.gte]: startedAt },
+      },
+      order: [["completedAt", "DESC"], ["id", "DESC"]],
       transaction,
     });
     if (!completed) throw new CommandError("请先完成并提交对应任务。", "GROUP_TASK_INCOMPLETE");
@@ -130,7 +150,7 @@ export class GroupResourceService {
       amount: 50n,
       reason: "GROUP_TASK_CONTRIBUTION",
       requestId,
-      metadata: { groupId: group.id, questId: quest.id },
+      metadata: { groupId: group.id, questId: quest.id, questInstanceId: completed.id },
     }, transaction);
     state.participants.push(characterId);
     const memberCount = await GroupMember.count({

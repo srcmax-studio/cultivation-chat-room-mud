@@ -2,10 +2,10 @@
   "$schema": "../schema/content-pack-v2.schema.json",
   "schemaVersion": 2,
   "packId": "v16_gameplay_closure",
-  "packVersion": "1.6.2",
+  "packVersion": "1.6.3",
   "gameVersion": ">=1.6.0 <2.0.0",
   "name": "玩法闭环与任务指引",
-  "description": "通过显式任务、秘境与房间扩展连接玩法事件，统一撤离失败率，并按境界和已完成任务开放四艺及终局地图。",
+  "description": "通过显式任务、秘境与房间扩展连接玩法事件，统一撤离失败率，按成长开放地图，并为日常、周常和赛季任务声明数据库周期。",
   "dependencies": [
     { "packId": "v15_endgame", "version": "^1.5.0" }
   ],
@@ -183,6 +183,11 @@
     },
     {
       "questId": "season_ladder_placement",
+      "schedule": {
+        "period": "WEEKLY",
+        "timezone": "Asia/Shanghai",
+        "seasonId": "v15_celestial_ladder"
+      },
       "title": "巡天周常：五场可复验论道",
       "description": "接取后完成当前赛季的五场论道；胜负都会计数，不要求角色仍处于定级阶段。",
       "stepExtensions": [
@@ -194,6 +199,11 @@
     },
     {
       "questId": "season_heaven_trial",
+      "schedule": {
+        "period": "SEASONAL",
+        "timezone": "Asia/Shanghai",
+        "seasonId": "v15_celestial_ladder"
+      },
       "description": "参与终劫审衡化身挑战，以至少两种行动达到五次有效行动门槛，并等待事件成功结算。",
       "stepExtensions": [
         {
@@ -214,6 +224,11 @@
     },
     {
       "questId": "season_boundary_patrol",
+      "schedule": {
+        "period": "WEEKLY",
+        "timezone": "Asia/Shanghai",
+        "seasonId": "v15_celestial_ladder"
+      },
       "title": "巡天周常：界膜三次读数",
       "description": "在界膜守望站连续提交三次界膜读数，作为本周巡查记录。",
       "stepExtensions": [
@@ -222,6 +237,13 @@
           "text": "留在界膜守望站，使用 interact boundary_reading 提交三次读数。"
         }
       ]
+    },
+    {
+      "questId": "logistics_daily_trial",
+      "schedule": {
+        "period": "DAILY",
+        "timezone": "Asia/Shanghai"
+      }
     }
   ]
 }

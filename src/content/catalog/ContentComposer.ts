@@ -126,6 +126,9 @@ function extendQuest(
   if (extension.description !== undefined) {
     quest.description = extension.description;
   }
+  if (extension.schedule !== undefined) {
+    quest.schedule = clone(extension.schedule);
+  }
   const stepExtensionIds = new Set<string>();
   for (const stepExtension of extension.stepExtensions ?? []) {
     const normalizedStepId = normalizedId(stepExtension.stepId);
@@ -159,6 +162,7 @@ function questExtensionClaims(
   const claims: string[] = [];
   if (extension.title !== undefined) claims.push(`${questId}:title`);
   if (extension.description !== undefined) claims.push(`${questId}:description`);
+  if (extension.schedule !== undefined) claims.push(`${questId}:schedule`);
   for (const step of extension.stepExtensions ?? []) {
     const stepId = normalizedId(step.stepId);
     for (const field of ["type", "target", "amount", "text"] as const) {

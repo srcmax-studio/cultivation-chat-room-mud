@@ -25,6 +25,26 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
 
+function containsTerminalControlCharacter(value: string): boolean {
+  return [...value].some(character => {
+    const code = character.codePointAt(0)!;
+    return code <= 0x1f || code === 0x7f;
+  });
+}
+
+function isQuestSchedule(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const keys = Object.keys(value);
+  return (
+    keys.every(key => ["period", "timezone", "seasonId"].includes(key)) &&
+    keys.includes("period") &&
+    keys.includes("timezone") &&
+    ["DAILY", "WEEKLY", "SEASONAL"].includes(String(value.period)) &&
+    isNonEmptyString(value.timezone) &&
+    (value.seasonId === undefined || isNonEmptyString(value.seasonId))
+  );
+}
+
 function isRoomEntryCondition(value: unknown): boolean {
   if (!isRecord(value)) return false;
   const keys = Object.keys(value);
@@ -283,6 +303,18 @@ export class ContentLoader {
         message: "兼容载入 v1.5 历史秘境 danger；v1.6 内容必须显式提供 extractionFailureBps。",
       });
     }
+    if (
+      semver.lt(gameVersion, "1.6.0") &&
+      validated.quests.some(quest =>
+        ["DAILY", "WEEKLY", "WORLD"].includes(quest.category) &&
+        !quest.schedule)
+    ) {
+      diagnostics.push({
+        severity: "warning",
+        code: "LEGACY_QUEST_SCHEDULE",
+        message: "兼容载入未声明 schedule 的 v1.5 周期任务；v1.6 必须显式声明数据库周期。",
+      });
+    }
     return new ContentCatalog(
       validated,
       composed.packs,
@@ -502,8 +534,11 @@ export class ContentLoader {
         (extension.title !== undefined && !isNonEmptyString(extension.title)) ||
         (extension.description !== undefined &&
           !isNonEmptyString(extension.description)) ||
+        (extension.schedule !== undefined &&
+          !isQuestSchedule(extension.schedule)) ||
         (extension.title === undefined &&
           extension.description === undefined &&
+          extension.schedule === undefined &&
           extension.stepExtensions === undefined) ||
         (extension.stepExtensions !== undefined &&
           (!Array.isArray(extension.stepExtensions) ||
@@ -858,7 +893,9 @@ export class ContentLoader {
         typeof quest.description !== "string" ||
         !["NORMAL", "LONG", "BRANCH", "GROUP", "SECT", "PRODUCTION", "DAILY", "WEEKLY", "WORLD"].includes(String(quest.category)) ||
         !Array.isArray(quest.steps) ||
+        (quest.schedule !== undefined && !isQuestSchedule(quest.schedule)) ||
         !isRecord(quest.rewards) ||
+        quest.steps.length === 0 ||
         !quest.steps.every(
           (step) =>
             isRecord(step) &&
@@ -1607,6 +1644,62 @@ export class ContentLoader {
         if (!itemIds.has(reward.itemId) || reward.quantity < 1) {
           problems.push(`任务 ${quest.id} 的物品奖励无效：${reward.itemId}`);
         }
+      }
+      if ([quest.title, quest.description, ...quest.steps.map(step => step.text)]
+        .some(containsTerminalControlCharacter)) {
+        problems.push(`任务 ${quest.id} 的展示文本包含终端控制字符。`);
+      }
+      if (quest.schedule) {
+        try {
+          new Intl.DateTimeFormat("en-US", {
+            timeZone: quest.schedule.timezone,
+          }).format(new Date(0));
+        } catch {
+          problems.push(
+            `任务 ${quest.id} 的周期时区无效：${quest.schedule.timezone}`,
+          );
+        }
+        const expectedCategory = quest.schedule.period === "DAILY"
+          ? "DAILY"
+          : quest.schedule.period === "WEEKLY"
+            ? "WEEKLY"
+            : "WORLD";
+        if (quest.category !== expectedCategory) {
+          problems.push(
+            `任务 ${quest.id} 的 ${quest.schedule.period} 周期与分类 ${quest.category} 不一致。`,
+          );
+        }
+        if (quest.schedule.period === "SEASONAL" && !quest.schedule.seasonId) {
+          problems.push(`任务 ${quest.id} 的 SEASONAL 周期必须绑定赛季。`);
+        }
+        if (quest.schedule.seasonId) {
+          const season = seasons.find(candidate =>
+            candidate.id === quest.schedule!.seasonId);
+          const startsAt = Date.parse(season?.startsAt ?? "");
+          const endsAt = Date.parse(season?.endsAt ?? "");
+          if (!season) {
+            problems.push(
+              `任务 ${quest.id} 的周期赛季不存在：${quest.schedule.seasonId}`,
+            );
+          } else if (
+            !Number.isFinite(startsAt) ||
+            !Number.isFinite(endsAt) ||
+            startsAt >= endsAt
+          ) {
+            problems.push(
+              `任务 ${quest.id} 的周期赛季 ${season.id} 缺少有效起止时间。`,
+            );
+          } else if (!(season.questIds ?? []).includes(quest.id)) {
+            problems.push(
+              `任务 ${quest.id} 绑定赛季 ${season.id}，但未列入该赛季 questIds。`,
+            );
+          }
+        }
+      } else if (
+        semver.gte(gameVersion, "1.6.0") &&
+        ["DAILY", "WEEKLY", "WORLD"].includes(quest.category)
+      ) {
+        problems.push(`v1.6 周期任务 ${quest.id} 必须声明显式 schedule。`);
       }
     }
     for (const dialogue of dialogues) {

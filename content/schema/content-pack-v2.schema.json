@@ -217,6 +217,16 @@
         "additionalProperties": false
       }
     },
+    "questSchedule": {
+      "type": "object",
+      "required": ["period", "timezone"],
+      "properties": {
+        "period": { "enum": ["DAILY", "WEEKLY", "SEASONAL"] },
+        "timezone": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "seasonId": { "$ref": "#/$defs/id" }
+      },
+      "additionalProperties": false
+    },
     "questExtensions": {
       "type": "array",
       "items": {
@@ -226,6 +236,7 @@
           "questId": { "$ref": "#/$defs/id" },
           "title": { "type": "string", "minLength": 1 },
           "description": { "type": "string", "minLength": 1 },
+          "schedule": { "$ref": "#/$defs/questSchedule" },
           "stepExtensions": {
             "type": "array",
             "items": {
@@ -257,6 +268,7 @@
         "anyOf": [
           { "required": ["title"] },
           { "required": ["description"] },
+          { "required": ["schedule"] },
           { "required": ["stepExtensions"] }
         ],
         "additionalProperties": false

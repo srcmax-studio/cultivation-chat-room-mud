@@ -10,6 +10,7 @@ import { RoomGateActivationReconciler } from "../application/world/RoomGateActiv
 import { CommandExecutor } from "../command/CommandExecutor.js";
 import { CommandRegistry } from "../command/CommandRegistry.js";
 import { Database } from "../infrastructure/database/Database.js";
+import { DatabaseClock } from "../infrastructure/database/DatabaseClock.js";
 import { AppLogger } from "../infrastructure/logging/AppLogger.js";
 import { SessionManager } from "../session/SessionManager.js";
 import { WebSocketGateway } from "../adapters/inbound/websocket/WebSocketGateway.js";
@@ -112,7 +113,14 @@ export class Application {
     );
     const registry = new CommandRegistry();
     const commandMetrics = new CommandMetrics();
-    const quests = new QuestService(gameplayCatalog, ledger, inventory);
+    const databaseClock = new DatabaseClock(this.database.sequelize);
+    const quests = new QuestService(
+      gameplayCatalog,
+      ledger,
+      inventory,
+      databaseClock,
+      this.config.timeZone,
+    );
     const world = new WorldService(gameplayCatalog, quests, inventory, this.config.timeZone);
     const roomGateReconciler = new RoomGateActivationReconciler(inventory);
     this.contentManager.setStateReconciler((candidate, context, transaction) =>
@@ -135,6 +143,8 @@ export class Application {
       ledger,
       inventory,
       admin,
+      databaseClock,
+      quests,
     );
     const discordBindings = new DiscordBindingService();
     const progression = new ProgressionService(gameplayCatalog, ledger, inventory);
@@ -198,7 +208,12 @@ export class Application {
         transfer: new PlayerTransferService(ledger, targets),
         moderation: new ModerationService(targets),
         targets,
-        groupResources: new GroupResourceService(gameplayCatalog, inventory, ledger),
+        groupResources: new GroupResourceService(
+          gameplayCatalog,
+          inventory,
+          ledger,
+          databaseClock,
+        ),
       },
       m4: {
         combat,

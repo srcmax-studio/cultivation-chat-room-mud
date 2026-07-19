@@ -282,6 +282,18 @@ export interface QuestRewardDefinition {
   items?: Array<{ itemId: string; quantity: number }>;
 }
 
+export type QuestSchedulePeriod = "DAILY" | "WEEKLY" | "SEASONAL";
+
+/**
+ * 可重复任务的全服周期定义。周期边界按 IANA 时区计算；绑定赛季后，
+ * 任务只会在该赛季处于运行态时开放。
+ */
+export interface QuestScheduleDefinition {
+  period: QuestSchedulePeriod;
+  timezone: string;
+  seasonId?: string;
+}
+
 export interface QuestDefinition {
   id: string;
   title: string;
@@ -297,6 +309,7 @@ export interface QuestDefinition {
     | "WORLD";
   description: string;
   startRoom?: string;
+  schedule?: QuestScheduleDefinition;
   steps: QuestStepDefinition[];
   rewards: QuestRewardDefinition;
 }
@@ -313,6 +326,7 @@ export interface QuestExtensionDefinition {
   questId: string;
   title?: string;
   description?: string;
+  schedule?: QuestScheduleDefinition;
   stepExtensions?: QuestStepExtensionDefinition[];
 }
 
