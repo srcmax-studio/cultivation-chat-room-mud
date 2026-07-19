@@ -1,26 +1,139 @@
 import os
 import re
+import sys
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
-from playwright.sync_api import ConsoleMessage, Page, sync_playwright
+from playwright.sync_api import BrowserContext, ConsoleMessage, Page, Request, WebSocket, sync_playwright
 
 
 PLAYER_URL = os.environ.get("PLAYER_WEB_URL", "http://127.0.0.1:4173")
 ADMIN_URL = os.environ.get("ADMIN_WEB_URL", "http://127.0.0.1:4174")
 ADMIN_USERNAME = os.environ.get("ADMIN_BOOTSTRAP_USERNAME", "release-admin")
 ADMIN_PASSWORD = os.environ.get("ADMIN_BOOTSTRAP_PASSWORD", "local-admin-password")
+EXPECTED_WS_URL = os.environ.get("EXPECTED_WS_URL")
 ARTIFACT_DIR = Path(os.environ.get("BROWSER_ARTIFACT_DIR", "/tmp/cultivation-mud-browser-e2e"))
 ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
+for pattern in ("*.png", "*-diagnostics.txt", "*-trace.zip"):
+    for artifact in ARTIFACT_DIR.glob(pattern):
+        artifact.unlink()
 
 
-def attach_error_capture(page: Page, errors: list[str]) -> None:
+@dataclass
+class FlowDiagnostics:
+    name: str
+    context: BrowserContext
+    page: Page
+    errors: list[str]
+    websocket_urls: list[str]
+    websocket_events: list[str]
+    failed_requests: list[str]
+
+
+ACTIVE_FLOW: FlowDiagnostics | None = None
+
+
+def attach_error_capture(
+    page: Page,
+    errors: list[str],
+    websocket_urls: list[str],
+    websocket_events: list[str],
+    failed_requests: list[str],
+) -> None:
     def console(message: ConsoleMessage) -> None:
         if message.type == "error":
             errors.append(f"console: {message.text}")
 
+    def websocket_opened(websocket: WebSocket) -> None:
+        websocket_urls.append(websocket.url)
+        websocket_events.append(f"created: {websocket.url}")
+        websocket.on(
+            "socketerror",
+            lambda error: websocket_events.append(f"socketerror: {websocket.url}: {error}"),
+        )
+        websocket.on("close", lambda *_: websocket_events.append(f"closed: {websocket.url}"))
+
+    def request_failed(request: Request) -> None:
+        failed_requests.append(
+            f"{request.method} {request.url}: {request.failure or 'unknown failure'}"
+        )
+
     page.on("console", console)
     page.on("pageerror", lambda error: errors.append(f"pageerror: {error}"))
+    page.on("websocket", websocket_opened)
+    page.on("requestfailed", request_failed)
+
+
+def activate_diagnostics(
+    name: str,
+    context: BrowserContext,
+    page: Page,
+    errors: list[str],
+    websocket_urls: list[str],
+    websocket_events: list[str],
+    failed_requests: list[str],
+) -> None:
+    global ACTIVE_FLOW
+    context.tracing.start(screenshots=True, snapshots=True, sources=True)
+    ACTIVE_FLOW = FlowDiagnostics(
+        name=name,
+        context=context,
+        page=page,
+        errors=errors,
+        websocket_urls=websocket_urls,
+        websocket_events=websocket_events,
+        failed_requests=failed_requests,
+    )
+
+
+def complete_flow(context: BrowserContext) -> None:
+    global ACTIVE_FLOW
+    context.tracing.stop()
+    context.close()
+    ACTIVE_FLOW = None
+
+
+def capture_active_failure(error: Exception) -> None:
+    global ACTIVE_FLOW
+    flow = ACTIVE_FLOW
+    if flow is None:
+        return
+
+    def section(title: str, entries: list[str]) -> list[str]:
+        return [title, *(f"- {entry}" for entry in entries)] if entries else [title, "- none"]
+
+    lines = [
+        f"flow: {flow.name}",
+        f"url: {flow.page.url}",
+        f"error: {error}",
+        *section("console/page errors:", flow.errors),
+        *section("websocket urls:", flow.websocket_urls),
+        *section("websocket events:", flow.websocket_events),
+        *section("failed requests:", flow.failed_requests),
+    ]
+
+    try:
+        flow.page.screenshot(
+            path=str(ARTIFACT_DIR / f"{flow.name}-failure.png"),
+            full_page=True,
+        )
+    except Exception as screenshot_error:
+        lines.append(f"screenshot error: {screenshot_error}")
+
+    diagnostics = "\n".join(lines) + "\n"
+    diagnostics_path = ARTIFACT_DIR / f"{flow.name}-diagnostics.txt"
+    diagnostics_path.write_text(diagnostics, encoding="utf-8")
+    print(diagnostics, file=sys.stderr)
+    try:
+        flow.context.tracing.stop(path=str(ARTIFACT_DIR / f"{flow.name}-trace.zip"))
+    except Exception as trace_error:
+        print(f"trace capture error: {trace_error}", file=sys.stderr)
+    try:
+        flow.context.close()
+    except Exception:
+        pass
+    ACTIVE_FLOW = None
 
 
 def inspect(page: Page, screenshot: str) -> None:
@@ -31,16 +144,33 @@ def inspect(page: Page, screenshot: str) -> None:
 
 def player_flow(browser) -> None:
     errors: list[str] = []
+    websocket_urls: list[str] = []
+    websocket_events: list[str] = []
+    failed_requests: list[str] = []
     context = browser.new_context(
         viewport={"width": 1440, "height": 900},
         permissions=["clipboard-read", "clipboard-write"],
     )
     page = context.new_page()
-    attach_error_capture(page, errors)
+    attach_error_capture(page, errors, websocket_urls, websocket_events, failed_requests)
+    activate_diagnostics(
+        "player",
+        context,
+        page,
+        errors,
+        websocket_urls,
+        websocket_events,
+        failed_requests,
+    )
     page.goto(PLAYER_URL)
     inspect(page, "player-auth-desktop.png")
     page.get_by_role("heading", name="修真聊天群 MUD").wait_for()
     page.get_by_text("已连接", exact=True).wait_for()
+    if EXPECTED_WS_URL:
+        assert EXPECTED_WS_URL in websocket_urls, (
+            f"玩家网页连接了非预期 WebSocket：expected={EXPECTED_WS_URL} "
+            f"actual={sorted(set(websocket_urls))}"
+        )
 
     suffix = str(int(time.time() * 1000))[-8:]
     account = f"web_{suffix}"
@@ -144,14 +274,26 @@ def player_flow(browser) -> None:
     assert scroll_width <= viewport_width, f"玩家移动页横向溢出：viewport={viewport_width} scroll={scroll_width} offenders={offenders}"
     page.screenshot(path=str(ARTIFACT_DIR / "player-game-mobile.png"), full_page=True)
     assert not errors, "玩家网页浏览器错误：" + " | ".join(errors)
-    context.close()
+    complete_flow(context)
 
 
 def admin_flow(browser) -> None:
     errors: list[str] = []
+    websocket_urls: list[str] = []
+    websocket_events: list[str] = []
+    failed_requests: list[str] = []
     context = browser.new_context(viewport={"width": 1440, "height": 900})
     page = context.new_page()
-    attach_error_capture(page, errors)
+    attach_error_capture(page, errors, websocket_urls, websocket_events, failed_requests)
+    activate_diagnostics(
+        "admin",
+        context,
+        page,
+        errors,
+        websocket_urls,
+        websocket_events,
+        failed_requests,
+    )
     page.goto(ADMIN_URL)
     inspect(page, "admin-login-desktop.png")
     page.get_by_role("heading", name="管理与运营控制台").wait_for()
@@ -234,7 +376,7 @@ def admin_flow(browser) -> None:
     assert scroll_width <= viewport_width, f"管理移动页横向溢出：viewport={viewport_width} scroll={scroll_width} offenders={offenders}"
     page.screenshot(path=str(ARTIFACT_DIR / "admin-audit-mobile.png"), full_page=True)
     assert not errors, "管理网页浏览器错误：" + " | ".join(errors)
-    context.close()
+    complete_flow(context)
 
 
 with sync_playwright() as playwright:
@@ -242,6 +384,9 @@ with sync_playwright() as playwright:
     try:
         player_flow(browser)
         admin_flow(browser)
+    except Exception as error:
+        capture_active_failure(error)
+        raise
     finally:
         browser.close()
 
