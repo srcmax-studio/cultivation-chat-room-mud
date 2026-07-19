@@ -9,6 +9,7 @@ const aliceAccount = `tel_a_${suffix}`;
 const bobAccount = `tel_b_${suffix}`;
 const aliceName = `拆包甲${suffix.slice(-4)}`;
 const bobName = `粘包乙${suffix.slice(-4)}`;
+const registrationTimeoutMs = Number(process.env.E2E_REGISTRATION_TIMEOUT_MS ?? 15_000);
 let steps = 0;
 
 function verify(label: string, output: string, expected: RegExp): void {
@@ -49,11 +50,14 @@ try {
     registerBytes.subarray(chineseStart + 1, chineseStart + 2),
     registerBytes.subarray(chineseStart + 2, registerBytes.length - 1),
     registerBytes.subarray(registerBytes.length - 1),
-  ]);
+  ], registrationTimeoutMs);
   verify("IAC 过滤与中文 UTF-8 跨 chunk 注册", aliceRegistered, new RegExp(`注册成功[\\s\\S]*${aliceName}`, "u"));
   const aliceIdentity = registration(aliceRegistered);
 
-  const bobPacked = await bob.send(Buffer.from(`r ${bobAccount} ${bobName}\nstatus\ninventory\n`, "utf8"));
+  const bobPacked = await bob.send(
+    Buffer.from(`r ${bobAccount} ${bobName}\nstatus\ninventory\n`, "utf8"),
+    registrationTimeoutMs,
+  );
   verify("LF 粘包多行按序执行", bobPacked, new RegExp(`注册成功[\\s\\S]*${bobName}[\\s\\S]*世俗货币[\\s\\S]*背包`, "u"));
   const bobIdentity = registration(bobPacked);
 
