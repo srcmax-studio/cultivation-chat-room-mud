@@ -26,6 +26,7 @@ import type { LiveMessagePublisher } from "../../src/application/social/LiveMess
 import { ChatMessage } from "../../src/infrastructure/database/models/ChatMessage.js";
 import { ContractRecord } from "../../src/infrastructure/database/models/ContractRecord.js";
 import { GroupMember } from "../../src/infrastructure/database/models/GroupMember.js";
+import { GroupTaskClaim } from "../../src/infrastructure/database/models/GroupTaskClaim.js";
 import { PlayerGroup } from "../../src/infrastructure/database/models/PlayerGroup.js";
 import { CombatService } from "../../src/application/combat/CombatService.js";
 import { ExpeditionService } from "../../src/application/expedition/ExpeditionService.js";
@@ -373,6 +374,7 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
       "moderation_appeals",
       "moderation_actions",
       "player_reports",
+      "group_task_claims",
       "group_members",
       "player_groups",
       "contracts",
@@ -2060,6 +2062,9 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
         transaction,
       ),
     )).rejects.toThrow(/先完成/u);
+    const startedGroup = await PlayerGroup.findOne({ where: { ownerId: owner.character.id } });
+    const [startedTask] = JSON.parse(startedGroup!.tasksData) as Array<{ startedAt: string }>;
+    const completedAt = new Date(new Date(startedTask.startedAt).getTime() + 1_000);
     for (const characterId of [owner.character.id, member.character.id]) {
       await QuestInstance.create({
         characterId,
@@ -2067,8 +2072,8 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
         periodKey: "ONCE",
         status: "COMPLETED",
         progressData: "{}",
-        acceptedAt: new Date(),
-        completedAt: new Date(),
+        acceptedAt: completedAt,
+        completedAt,
       });
     }
     expect(await database.transaction(transaction =>
@@ -2087,6 +2092,14 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
         transaction,
       ),
     )).toContain("已经领取过");
+    await expect(database.transaction(transaction =>
+      groupResources.claimTask(
+        member.character.id,
+        "group_old_lane_patrol",
+        "group-task-owner",
+        transaction,
+      ),
+    )).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
     expect(await database.transaction(transaction =>
       groupResources.claimTask(
         member.character.id,
@@ -2095,7 +2108,9 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
         transaction,
       ),
     )).toContain("领取成功");
-    expect((await groupResources.taskList(owner.character.id)).join(" ")).toContain("COMPLETED");
+    const completedTaskList = (await groupResources.taskList(owner.character.id)).join(" ");
+    expect(completedTaskList).toContain("COMPLETED");
+    expect(completedTaskList).toContain("不可重复开启");
     expect(
       (await ledger.getCharacterWallet(owner.character.id, "SECT_CONTRIBUTION"))?.balance,
     ).toBe("50");
@@ -2104,11 +2119,175 @@ describe.skipIf(!enabled)("reborn database integration", { timeout: 15_000 }, ()
     ).toBe("50");
 
     const group = await PlayerGroup.findOne({ where: { ownerId: owner.character.id } });
+    const taskState = JSON.parse(group!.tasksData) as Array<{
+      runId?: string;
+      questId: string;
+      status: string;
+    }>;
+    expect(taskState).toEqual([expect.objectContaining({
+      runId: expect.stringMatching(/^[a-f0-9-]{36}$/u),
+      questId: "group_old_lane_patrol",
+      status: "COMPLETED",
+    })]);
+    const claims = await GroupTaskClaim.findAll({
+      where: { groupId: group!.id },
+      order: [["characterId", "ASC"]],
+    });
+    expect(claims).toHaveLength(2);
+    expect(claims.every(claim => claim.ledgerTransactionId)).toBe(true);
+    const contributionTransactions = await LedgerTransaction.findAll({
+      where: { reason: "GROUP_TASK_CONTRIBUTION" },
+    });
+    expect(contributionTransactions).toHaveLength(2);
+    expect(contributionTransactions.every(transaction =>
+      /^gqt:[a-f0-9]{60}$/u.test(transaction.requestId))).toBe(true);
+    expect(await database.transaction(transaction =>
+      groupResources.startTask(
+        owner.character.id,
+        "group_old_lane_patrol",
+        transaction,
+      ),
+    )).toContain("已经完成，不能重复开启");
+    expect(await database.transaction(transaction =>
+      groupResources.claimTask(
+        member.character.id,
+        "group_old_lane_patrol",
+        "group-task-member",
+        transaction,
+      ),
+    )).toContain("已经领取过");
+
     group!.storageData = "invalid";
     group!.tasksData = "invalid";
     await group!.save();
     expect(await groupResources.storage(owner.character.id)).toEqual(["群仓库为空。"]);
     expect((await groupResources.taskList(owner.character.id)).every(line => !line.includes("进行记录"))).toBe(true);
+
+    await GroupMember.destroy({ where: { characterId: owner.character.id } });
+    const secondGroup = await PlayerGroup.create({
+      name: "资源复用防护群",
+      ownerId: owner.character.id,
+      announcement: "",
+      storageData: "{}",
+      tasksData: "[]",
+    });
+    await GroupMember.create({
+      groupId: secondGroup.id,
+      characterId: owner.character.id,
+      role: "OWNER",
+      status: "ACTIVE",
+    });
+    await database.transaction(transaction => groupResources.startTask(
+      owner.character.id,
+      "group_old_lane_patrol",
+      transaction,
+    ));
+    await secondGroup.reload();
+    const legacyActiveState = JSON.parse(secondGroup.tasksData) as Array<{
+      runId?: string;
+      questId: string;
+      status: string;
+      participants: string[];
+      startedAt: string;
+    }>;
+    secondGroup.tasksData = JSON.stringify([
+      {
+        questId: "group_old_lane_patrol",
+        status: "COMPLETED",
+        participants: [owner.character.id],
+        startedAt: "2026-01-01T00:00:00.000Z",
+      },
+      { ...legacyActiveState[0], runId: undefined },
+    ]);
+    await secondGroup.save();
+    expect((await groupResources.taskList(owner.character.id))[0]).toContain("已开启");
+    expect(await database.transaction(transaction => groupResources.startTask(
+      owner.character.id,
+      "group_old_lane_patrol",
+      transaction,
+    ))).toContain("已经开启");
+    const completed = await QuestInstance.findOne({
+      where: {
+        characterId: owner.character.id,
+        questId: "group_old_lane_patrol",
+        status: "COMPLETED",
+      },
+    });
+    completed!.completedAt = new Date(new Date(legacyActiveState[0].startedAt).getTime() + 1_000);
+    await completed!.save();
+    await expect(database.transaction(transaction => groupResources.claimTask(
+      owner.character.id,
+      "group_old_lane_patrol",
+      "group-task-cross-group",
+      transaction,
+    ))).rejects.toMatchObject({ code: "GROUP_TASK_INSTANCE_ALREADY_CLAIMED" });
+    expect(await GroupTaskClaim.count({ where: { questInstanceId: completed!.id } })).toBe(1);
+    expect(
+      (await ledger.getCharacterWallet(owner.character.id, "SECT_CONTRIBUTION"))?.balance,
+    ).toBe("50");
+
+    const thirdGroup = await PlayerGroup.create({
+      name: "幂等竞态防护群",
+      ownerId: outsider.character.id,
+      announcement: "",
+      storageData: "{}",
+      tasksData: "[]",
+    });
+    await GroupMember.create({
+      groupId: thirdGroup.id,
+      characterId: outsider.character.id,
+      role: "OWNER",
+      status: "ACTIVE",
+    });
+    await Promise.all([
+      database.transaction(transaction => groupResources.startTask(
+        owner.character.id,
+        "dao_ruins_entry",
+        transaction,
+      )),
+      database.transaction(transaction => groupResources.startTask(
+        outsider.character.id,
+        "dao_ruins_entry",
+        transaction,
+      )),
+    ]);
+    await Promise.all([secondGroup.reload(), thirdGroup.reload()]);
+    const concurrentRuns = [
+      { group: secondGroup, characterId: owner.character.id },
+      { group: thirdGroup, characterId: outsider.character.id },
+    ];
+    for (const run of concurrentRuns) {
+      const task = (JSON.parse(run.group.tasksData) as Array<{
+        questId: string;
+        startedAt: string;
+      }>).find(candidate => candidate.questId === "dao_ruins_entry")!;
+      const taskCompletedAt = new Date(new Date(task.startedAt).getTime() + 1_000);
+      await QuestInstance.create({
+        characterId: run.characterId,
+        questId: "dao_ruins_entry",
+        periodKey: "ONCE",
+        status: "COMPLETED",
+        progressData: "{}",
+        acceptedAt: taskCompletedAt,
+        completedAt: taskCompletedAt,
+      });
+    }
+    const concurrentRequestId = "group-task-concurrent-request";
+    const concurrentClaims = await Promise.allSettled(concurrentRuns.map(run =>
+      database.transaction(transaction => groupResources.claimTask(
+        run.characterId,
+        "dao_ruins_entry",
+        concurrentRequestId,
+        transaction,
+      )),
+    ));
+    expect(concurrentClaims.filter(result => result.status === "fulfilled")).toHaveLength(1);
+    expect(concurrentClaims.find(result => result.status === "rejected")).toMatchObject({
+      status: "rejected",
+      reason: { code: "IDEMPOTENCY_CONFLICT" },
+    });
+    expect(await GroupTaskClaim.count({ where: { requestId: concurrentRequestId } })).toBe(1);
+    expect(await LedgerTransaction.count({ where: { reason: "GROUP_TASK_CONTRIBUTION" } })).toBe(3);
   });
 
   it("角色进度恢复、引导、道心、邮件、治疗与成就覆盖完整状态分支", async () => {

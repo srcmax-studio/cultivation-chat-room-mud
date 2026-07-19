@@ -20,6 +20,7 @@ import { SocialRelation } from "./SocialRelation.js";
 import { ContractRecord } from "./ContractRecord.js";
 import { PlayerGroup } from "./PlayerGroup.js";
 import { GroupMember } from "./GroupMember.js";
+import { GroupTaskClaim } from "./GroupTaskClaim.js";
 import { PlayerReport } from "./PlayerReport.js";
 import { ModerationAction } from "./ModerationAction.js";
 import { ModerationAppeal } from "./ModerationAppeal.js";
@@ -64,6 +65,7 @@ export function initializeModels(sequelize: Sequelize): void {
   ContractRecord.initialize(sequelize);
   PlayerGroup.initialize(sequelize);
   GroupMember.initialize(sequelize);
+  GroupTaskClaim.initialize(sequelize);
   PlayerReport.initialize(sequelize);
   ModerationAction.initialize(sequelize);
   ModerationAppeal.initialize(sequelize);

@@ -79,6 +79,7 @@ describe.skipIf(!enabled)("v1.4 operations database integration", { timeout: 30_
     "operations_event_runs",
     "operations_calendar_events",
     "moderation_appeals",
+    "group_task_claims",
     "group_members",
     "player_groups",
     "world_event_instances",

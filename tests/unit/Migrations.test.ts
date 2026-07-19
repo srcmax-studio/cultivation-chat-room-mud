@@ -16,6 +16,7 @@ import { createV14OperationsMigration } from "../../src/infrastructure/database/
 import { createV15SeasonsMigration } from "../../src/infrastructure/database/migrations/014-create-v15-seasons.js";
 import { addExpeditionDefinitionSnapshotsMigration } from "../../src/infrastructure/database/migrations/015-add-expedition-definition-snapshots.js";
 import { createQuestPeriodsMigration } from "../../src/infrastructure/database/migrations/016-create-quest-periods.js";
+import { createGroupTaskClaimsMigration } from "../../src/infrastructure/database/migrations/017-create-group-task-claims.js";
 
 const migrations = [
   createRebornCoreMigration,
@@ -34,6 +35,7 @@ const migrations = [
   createV15SeasonsMigration,
   addExpeditionDefinitionSnapshotsMigration,
   createQuestPeriodsMigration,
+  createGroupTaskClaimsMigration,
 ];
 
 function queryInterface(): {
@@ -205,7 +207,7 @@ describe("database migrations", () => {
       await migration.down(fake.query);
     }
 
-    expect(fake.methods.createTable).toHaveBeenCalledTimes(86);
+    expect(fake.methods.createTable).toHaveBeenCalledTimes(87);
     expect(fake.methods.addIndex).toHaveBeenCalled();
     expect(fake.methods.addColumn).toHaveBeenCalled();
     expect(fake.methods.dropTable).toHaveBeenCalledTimes(85);
@@ -348,5 +350,53 @@ describe("database migrations", () => {
       await expect(createQuestPeriodsMigration.down(unsafe.query))
         .rejects.toThrow(/拒绝破坏性降级/u);
     }
+  });
+
+  it("017 可在建表后中断续跑，并拒绝删除已有领取凭据", async () => {
+    const fake = queryInterface();
+    const tables = new Set<string>();
+    let columns: Record<string, unknown> = {};
+    const indexes: Array<{
+      name: string;
+      unique: boolean;
+      fields: Array<{ attribute: string }>;
+    }> = [];
+    fake.methods.showAllTables = vi.fn(async () => [...tables]);
+    fake.methods.createTable = vi.fn(async (
+      table: string,
+      definitions: Record<string, unknown>,
+    ) => {
+      tables.add(table);
+      columns = definitions;
+    });
+    fake.methods.describeTable = vi.fn(async () => columns);
+    fake.methods.showIndex = vi.fn(async () => indexes);
+    fake.methods.addIndex = vi.fn(async (
+      _table: string,
+      fields: string[],
+      options: { name: string; unique?: boolean },
+    ) => {
+      indexes.push({
+        name: options.name,
+        unique: Boolean(options.unique),
+        fields: fields.map(attribute => ({ attribute })),
+      });
+    });
+    fake.methods.dropTable = vi.fn(async (table: string) => {
+      tables.delete(table);
+    });
+
+    await createGroupTaskClaimsMigration.up(fake.query);
+    await createGroupTaskClaimsMigration.up(fake.query);
+    expect(fake.methods.createTable).toHaveBeenCalledTimes(1);
+    expect(fake.methods.addIndex).toHaveBeenCalledTimes(4);
+
+    fake.sql.mockResolvedValueOnce({ total: 1 });
+    await expect(createGroupTaskClaimsMigration.down(fake.query))
+      .rejects.toThrow(/领取凭据.*拒绝破坏性降级/u);
+    fake.sql.mockResolvedValueOnce({ total: 0 });
+    await createGroupTaskClaimsMigration.down(fake.query);
+    await createGroupTaskClaimsMigration.down(fake.query);
+    expect(fake.methods.dropTable).toHaveBeenCalledTimes(1);
   });
 });

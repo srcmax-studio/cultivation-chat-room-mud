@@ -1,15 +1,18 @@
-import { Op, type Transaction } from "sequelize";
+import { createHash, randomUUID } from "node:crypto";
+import { Op, UniqueConstraintError, type Transaction } from "sequelize";
 import type { ContentCatalog } from "../../content/catalog/ContentCatalog.js";
 import { CommandError } from "../../command/CommandError.js";
 import { Character } from "../../infrastructure/database/models/Character.js";
 import { GroupMember } from "../../infrastructure/database/models/GroupMember.js";
 import { PlayerGroup } from "../../infrastructure/database/models/PlayerGroup.js";
+import { GroupTaskClaim } from "../../infrastructure/database/models/GroupTaskClaim.js";
 import { QuestInstance } from "../../infrastructure/database/models/QuestInstance.js";
 import type { DatabaseClock } from "../../infrastructure/database/DatabaseClock.js";
 import type { LedgerService } from "../economy/LedgerService.js";
 import type { InventoryService } from "../inventory/InventoryService.js";
 
 interface GroupTaskState {
+  runId?: string;
   questId: string;
   status: "ACTIVE" | "COMPLETED";
   participants: string[];
@@ -36,6 +39,19 @@ function persistedTimestamp(value: Date): Date {
   // MariaDB 的既有任务时间列使用秒精度；群任务门槛也按同一精度比较，
   // 避免“开始于 .500、完成时间落库为 .000”造成刚完成却无法领取。
   return new Date(Math.floor(value.getTime() / 1_000) * 1_000);
+}
+
+function legacyRunId(groupId: string, task: GroupTaskState): string {
+  return createHash("sha256")
+    .update(`group-task-run:v1:${groupId}:${task.questId}:${task.startedAt}`)
+    .digest("hex");
+}
+
+function rewardRequestId(questInstanceId: string): string {
+  return `gqt:${createHash("sha256")
+    .update(`group-task-claim:v1:${questInstanceId}`)
+    .digest("hex")
+    .slice(0, 60)}`;
 }
 
 export class GroupResourceService {
@@ -91,7 +107,14 @@ export class GroupResourceService {
     const states = tasks(group.tasksData);
     const available = this.catalog.quests.filter(quest => quest.category === "GROUP");
     return [
-      ...available.map(quest => `可开启 ${quest.id} / ${quest.title}`),
+      ...available.map(quest => {
+        const active = states.find(task => task.questId === quest.id && task.status === "ACTIVE");
+        if (active) return `已开启 ${quest.id} / ${quest.title}`;
+        if (states.some(task => task.questId === quest.id && task.status === "COMPLETED")) {
+          return `已完成 ${quest.id} / ${quest.title} / 不可重复开启`;
+        }
+        return `可开启 ${quest.id} / ${quest.title}`;
+      }),
       ...states.map(task => `进行记录 ${task.questId} / ${task.status} / 参与 ${task.participants.length}`),
     ];
   }
@@ -104,9 +127,20 @@ export class GroupResourceService {
     const quest = this.catalog.findQuest(questQuery);
     if (!quest || quest.category !== "GROUP") throw new CommandError("群任务不存在。", "GROUP_TASK_NOT_FOUND");
     const states = tasks(group.tasksData);
-    if (states.some(task => task.questId === quest.id && task.status === "ACTIVE")) return "该群任务已经开启。";
+    if (states.some(task => task.questId === quest.id && task.status === "ACTIVE")) {
+      return "该群任务已经开启。";
+    }
+    if (states.some(task => task.questId === quest.id && task.status === "COMPLETED")) {
+      return "该群任务已经完成，不能重复开启。";
+    }
     const now = persistedTimestamp(await this.clock.now(transaction));
-    states.push({ questId: quest.id, status: "ACTIVE", participants: [], startedAt: now.toISOString() });
+    states.push({
+      runId: randomUUID(),
+      questId: quest.id,
+      status: "ACTIVE",
+      participants: [],
+      startedAt: now.toISOString(),
+    });
     group.tasksData = JSON.stringify(states);
     await group.save({ transaction });
     return `群任务「${quest.title}」已经开启，成员可分别接取并提交。`;
@@ -123,7 +157,26 @@ export class GroupResourceService {
     if (!quest || quest.category !== "GROUP") throw new CommandError("群任务不存在。", "GROUP_TASK_NOT_FOUND");
     const states = tasks(group.tasksData);
     const state = states.find(task => task.questId === quest.id && task.status === "ACTIVE");
-    if (!state) throw new CommandError("群任务尚未开启。", "GROUP_TASK_NOT_ACTIVE");
+    const runId = state ? state.runId ?? legacyRunId(group.id, state) : undefined;
+    const replay = await GroupTaskClaim.findOne({
+      where: { requestId },
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    if (replay) {
+      if (
+        replay.groupId !== group.id ||
+        replay.questId !== quest.id ||
+        replay.characterId !== characterId ||
+        (runId !== undefined && replay.runId !== runId)
+      ) {
+        throw new CommandError("requestId 已用于不同的群任务领取。", "IDEMPOTENCY_CONFLICT");
+      }
+      return "你已经领取过本次群任务贡献。";
+    }
+    if (!state || runId === undefined) {
+      throw new CommandError("群任务尚未开启。", "GROUP_TASK_NOT_ACTIVE");
+    }
     if (state.participants.includes(characterId)) return "你已经领取过本次群任务贡献。";
     const parsedStartedAt = new Date(state.startedAt);
     if (!Number.isFinite(parsedStartedAt.getTime())) {
@@ -139,19 +192,85 @@ export class GroupResourceService {
       },
       order: [["completedAt", "DESC"], ["id", "DESC"]],
       transaction,
+      lock: transaction.LOCK.UPDATE,
     });
     if (!completed) throw new CommandError("请先完成并提交对应任务。", "GROUP_TASK_INCOMPLETE");
+    const claimedAt = await this.clock.now(transaction);
+    let claim: GroupTaskClaim;
+    try {
+      claim = await GroupTaskClaim.create({
+        runId,
+        groupId: group.id,
+        questId: quest.id,
+        characterId,
+        questInstanceId: completed.id,
+        ledgerTransactionId: null,
+        requestId,
+        claimedAt,
+      }, { transaction });
+    } catch (error) {
+      if (error instanceof UniqueConstraintError) {
+        const requestClaim = await GroupTaskClaim.findOne({
+          where: { requestId },
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
+        if (requestClaim) {
+          if (
+            requestClaim.runId === runId &&
+            requestClaim.groupId === group.id &&
+            requestClaim.questId === quest.id &&
+            requestClaim.characterId === characterId
+          ) {
+            return "你已经领取过本次群任务贡献。";
+          }
+          throw new CommandError("requestId 已用于不同的群任务领取。", "IDEMPOTENCY_CONFLICT");
+        }
+        const runClaim = await GroupTaskClaim.findOne({
+          where: { runId, characterId },
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
+        if (runClaim) return "你已经领取过本次群任务贡献。";
+        const instanceClaim = await GroupTaskClaim.findOne({
+          where: { questInstanceId: completed.id },
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
+        if (!instanceClaim) throw error;
+        throw new CommandError(
+          "该任务完成记录已经用于其他群任务贡献。",
+          "GROUP_TASK_INSTANCE_ALREADY_CLAIMED",
+        );
+      }
+      throw error;
+    }
     const player = await this.ledger.getOrCreateWallet("CHARACTER", characterId, "SECT_CONTRIBUTION", transaction);
     const system = await this.ledger.getSystemWallet("SECT_CONTRIBUTION", transaction);
-    await this.ledger.transfer({
+    const transfer = await this.ledger.transfer({
       fromAccountId: system.id,
       toAccountId: player.id,
       currency: "SECT_CONTRIBUTION",
       amount: 50n,
       reason: "GROUP_TASK_CONTRIBUTION",
-      requestId,
-      metadata: { groupId: group.id, questId: quest.id, questInstanceId: completed.id },
+      requestId: rewardRequestId(completed.id),
+      metadata: {
+        groupId: group.id,
+        runId,
+        questId: quest.id,
+        questInstanceId: completed.id,
+        commandRequestId: requestId,
+      },
     }, transaction);
+    if (transfer.duplicate) {
+      throw new CommandError(
+        "该任务完成记录已经用于其他群任务贡献。",
+        "GROUP_TASK_INSTANCE_ALREADY_CLAIMED",
+      );
+    }
+    claim.ledgerTransactionId = transfer.transactionId;
+    await claim.save({ transaction });
+    state.runId = runId;
     state.participants.push(characterId);
     const memberCount = await GroupMember.count({
       where: { groupId: group.id, status: "ACTIVE" },
